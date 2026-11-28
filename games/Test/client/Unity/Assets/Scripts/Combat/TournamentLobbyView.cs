@@ -34,6 +34,7 @@ namespace Test.Client.Combat
 
         public string Page => currentPage;
         public string Status => status.text;
+        internal string ReportText => rounds.text;
         internal bool IsOpen => gameObject.activeSelf;
         internal Task Joining { get; private set; } = Task.CompletedTask;
         internal InputField Server => server;
@@ -269,15 +270,17 @@ namespace Test.Client.Combat
         private static void AppendBackpack(StringBuilder lines, string name, string[] items)
         {
             var cells = new Dictionary<(int, int), string>();
+            bool laneBackpack = items.Any(item => item.StartsWith("Cat:", StringComparison.Ordinal));
             foreach (var placement in items)
             {
                 var fields = placement.Split(':');
                 if (fields.Length == 3 && int.TryParse(fields[1], out int x) && int.TryParse(fields[2], out int y))
-                    cells[(x, y)] = fields[0];
+                    cells[(x, y)] = fields[0] == "ReserveFish" ? "Fish 2" : fields[0];
             }
+            int columns = laneBackpack ? Test.Application.Combat.Pvp.BBadsPvpNetworkMatch.BoardColumns : 3;
             lines.AppendLine("    " + name + " backpack");
             for (int row = 0; row < 2; row++)
-                lines.AppendLine("    " + string.Join("   /   ", Enumerable.Range(0, 3)
+                lines.AppendLine("    " + string.Join("   /   ", Enumerable.Range(0, columns)
                     .Select(column => cells.TryGetValue((column, row), out var item) ? item : "Empty")));
         }
     }

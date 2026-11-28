@@ -21,7 +21,9 @@ namespace Test.Client.Combat
         private PvpClientShowcase client;
         private string endReason;
         private string sessionFailure;
+        private string laneCapture;
         private bool splitSeries;
+        private bool repeatLane;
         private int readyVersion;
         private string lastActiveRound;
         private PvpTournamentState finishedTournament;
@@ -48,6 +50,8 @@ namespace Test.Client.Combat
                 report.unityVersion = UnityEngine.Application.unityVersion;
                 report.batchMode = UnityEngine.Application.isBatchMode;
                 splitSeries = Array.IndexOf(Environment.GetCommandLineArgs(), "-pvp-split") >= 0;
+                repeatLane = Array.IndexOf(Environment.GetCommandLineArgs(), "-pvp-repeat-lane") >= 0;
+                laneCapture = RainPassCamp.Argument("-pvp-lane-capture");
                 if (report.mode != PvpClientShowcase.RainPassMode && report.mode != PvpClientShowcase.BBadsMode &&
                     report.mode != PvpTournamentRules.Tournament)
                     throw new ArgumentException("-pvp-smoke expects rain-pass, bbads or tournament.");
@@ -76,11 +80,12 @@ namespace Test.Client.Combat
 
                 bool tournament = report.mode == PvpTournamentRules.Tournament;
                 await WaitForAsync(() => (tournament ? finishedTournament != null : report.finalSnapshot != null) || sessionFailure != null,
-                    tournament ? 90 : 35,
+                    tournament ? 110 : 65,
                     "Timed out waiting for the final PvP snapshot.");
                 if (sessionFailure != null) throw new InvalidOperationException(sessionFailure);
                 if (tournament) ValidateTournament();
                 else ValidateResult();
+                if (repeatLane) await PlayLaneAgainAsync();
                 report.passed = true;
             }
             catch (Exception exception)
@@ -96,6 +101,25 @@ namespace Test.Client.Combat
                 }
                 Finish();
             }
+        }
+
+        private async Task PlayLaneAgainAsync()
+        {
+            var first = report.finalSnapshot;
+            var lane = client.BBadsLane;
+            int before = lane.ReusedCount;
+            report.roundFinals.Add(first);
+            report.finalSnapshot = null;
+            await client.PlayAgainAsync();
+            await WaitForAsync(() => report.finalSnapshot != null || sessionFailure != null, 65,
+                "Timed out waiting for the BBads rematch.");
+            if (sessionFailure != null) throw new InvalidOperationException(sessionFailure);
+            ValidateResult();
+            if (report.finalSnapshot.matchId == first.matchId || report.laneResets == 0 ||
+                report.activeAfterReset != 0 || lane.ReusedCount <= before)
+                throw new InvalidOperationException("BBads borrowed or retained presentation objects incorrectly across rounds.");
+            report.laneReuseAfterRematch = true;
+            report.roundFinals.Add(report.finalSnapshot);
         }
 
         private static async Task WaitForAsync(Func<bool> completed, float seconds, string timeout)
@@ -131,6 +155,12 @@ namespace Test.Client.Combat
 
         internal void RecordSentInput() => report.inputsSent++;
         internal void RecordFailure(string message) => sessionFailure = message;
+
+        internal void RecordLaneReset(BBadsPvpLaneView lane)
+        {
+            report.laneResets++;
+            report.activeAfterReset = lane.ActiveCount;
+        }
 
         internal void RecordTournament(PvpTournamentState state)
         {
@@ -176,6 +206,33 @@ namespace Test.Client.Combat
                 cueCount = snapshot.CueCount,
                 players = new[] { RecordPlayer(players[0]), RecordPlayer(players[1]) }
             };
+            if (snapshot.Mode == PvpTournamentRules.BBads && client.BBadsLane?.State is BBadsLaneState lane)
+            {
+                evidence.spawned = lane.Spawned;
+                evidence.removed = lane.Removed;
+                evidence.projectiles = lane.Launched;
+                evidence.baseHits = lane.BaseHits;
+                evidence.living = lane.Units.Length;
+                evidence.firstUnits = lane.Units.Count(unit => unit.Side == 0);
+                evidence.secondUnits = lane.Units.Count(unit => unit.Side == 1);
+                evidence.presentationObjects = client.BBadsLane.ActiveCount;
+                if (repeatLane)
+                    evidence.laneSignature = string.Join(",", lane.Units.Select(unit => FormattableString.Invariant(
+                        $"{unit.Id}/{unit.Side}/{unit.Position:R}/{unit.Health:R}"))) + "|" +
+                        string.Join(",", lane.Projectiles.Select(shot => FormattableString.Invariant($"{shot.Id}/{shot.Position:R}")));
+                if (snapshot.PeerConnected && evidence.firstUnits > 0 && evidence.secondUnits > 0 &&
+                    evidence.projectiles > 0 && snapshot.MatchId != lastLaneSkirmish)
+                {
+                    lastLaneSkirmish = snapshot.MatchId;
+                    Debug.Log($"PVP_SMOKE_BBADS_SKIRMISH matchId={snapshot.MatchId} tick={snapshot.ServerTick}");
+                    if (!string.IsNullOrEmpty(laneCapture))
+                    {
+                        try { client.BBadsLane.Capture(laneCapture); }
+                        catch (Exception exception) { RecordFailure(exception.ToString()); }
+                        laneCapture = null;
+                    }
+                }
+            }
             report.snapshots.Add(evidence);
             if (!string.IsNullOrEmpty(evidence.phase) && !report.phases.Contains(evidence.phase))
                 report.phases.Add(evidence.phase);
@@ -210,8 +267,7 @@ namespace Test.Client.Combat
         internal InputFrame BuildInput(PvpSnapshotMessage snapshot, PlayerSnapshot[] players, int slot, long tick)
         {
             if (snapshot.Mode == PvpClientShowcase.BBadsMode)
-                return BuildBackpackInput(snapshot, players[slot], slot, tick,
-                    splitSeries ? (slot == 1 ? 1 : 2) : slot + 1);
+                return BuildBackpackInput(snapshot, players[slot], tick, slot == (splitSeries ? 1 : 0));
 
             var local = players[slot];
             var peer = players[1 - slot];
@@ -241,19 +297,20 @@ namespace Test.Client.Combat
             };
         }
 
-        private static InputFrame BuildBackpackInput(PvpSnapshotMessage snapshot, PlayerSnapshot local, int slot, long tick, int fishColumn)
+        private static InputFrame BuildBackpackInput(PvpSnapshotMessage snapshot, PlayerSnapshot local, long tick, bool stronger)
         {
             if (snapshot.Phase != "Preparing" || local.Ready) return null;
             var placements = local.Backpack ?? Array.Empty<string>();
-            if (Array.IndexOf(placements, "Weapon:0:0") < 0)
-                return new InputFrame { SimulationTick = tick, Buttons = (int)(PvpButtons.EquipSword | PvpButtons.AttackPressed) };
-            if (Array.IndexOf(placements, $"Fish:{fishColumn}:0") < 0)
+            if (Array.IndexOf(placements, "Cat:1:0") < 0)
+                return new InputFrame { SimulationTick = tick, MoveX = 1000, Buttons = (int)(PvpButtons.EquipSword | PvpButtons.AttackPressed) };
+            if (Array.IndexOf(placements, "Fish:0:0") < 0)
                 return new InputFrame
                 {
                     SimulationTick = tick,
-                    Buttons = (int)(PvpButtons.EquipBow | PvpButtons.AttackPressed),
-                    MoveX = fishColumn * 1000
+                    Buttons = (int)(PvpButtons.EquipBow | PvpButtons.AttackPressed)
                 };
+            if (stronger && Array.IndexOf(placements, "ReserveFish:3:0") < 0)
+                return new InputFrame { SimulationTick = tick, MoveX = 3000, Buttons = (int)(PvpButtons.EquipReserveFish | PvpButtons.AttackPressed) };
             return new InputFrame { SimulationTick = tick, Buttons = (int)PvpButtons.Finish };
         }
 
@@ -265,6 +322,7 @@ namespace Test.Client.Combat
                 !lobby.Details.isActiveAndEnabled)
                 throw new InvalidOperationException("The native lobby did not present the completed tournament.");
             lobby.Details.onClick.Invoke();
+            if (!lobby.ReportText.Contains("Fish 2")) throw new InvalidOperationException("The tournament report did not show the fourth backpack column.");
             int expectedSecond = splitSeries ? 1 : 0;
             if (state.EndReason != "Completed" || state.Winner != 0 || state.FirstScore != 2 ||
                 state.SecondScore != expectedSecond || state.Rounds.Length != 2 + expectedSecond)
@@ -300,7 +358,10 @@ namespace Test.Client.Combat
                 (!report.phases.Contains("Preparing") || !report.phases.Contains("Countdown") ||
                  !report.phases.Contains("Fighting") || !report.phases.Contains(Finished) ||
                  final.localSimulationTick != 0 ||
-                 !HasPreparedBackpack(final.players[0], 1) || !HasPreparedBackpack(final.players[1], 2)))
+                 !HasPreparedBackpack(final.players[0], stronger: true) || !HasPreparedBackpack(final.players[1], stronger: false) ||
+                 final.spawned < 2 || final.projectiles < 2 || final.removed == 0 || final.baseHits == 0 ||
+                 !report.snapshots.Any(snapshot => snapshot.matchId == final.matchId && snapshot.firstUnits > 0 && snapshot.secondUnits > 0) ||
+                 final.presentationObjects != final.living))
                 throw new InvalidOperationException("BBads snapshot did not confirm both backpacks and all battle phases.");
             if (report.mode == PvpClientShowcase.RainPassMode &&
                 (final.localSimulationTick != final.serverTick ||
@@ -309,9 +370,11 @@ namespace Test.Client.Combat
                 throw new InvalidOperationException("Rain Pass did not confirm movement, bow use and a locally simulated final frame.");
         }
 
-        private static bool HasPreparedBackpack(Player player, int fishColumn) =>
-            player.ready && Array.IndexOf(player.backpack, "Weapon:0:0") >= 0 &&
-            Array.IndexOf(player.backpack, $"Fish:{fishColumn}:0") >= 0;
+        private string lastLaneSkirmish;
+
+        private static bool HasPreparedBackpack(Player player, bool stronger) =>
+            player.ready && Array.IndexOf(player.backpack, "Cat:1:0") >= 0 && Array.IndexOf(player.backpack, "Fish:0:0") >= 0 &&
+            (Array.IndexOf(player.backpack, "ReserveFish:3:0") >= 0) == stronger;
 
         private void Finish()
         {
@@ -342,8 +405,10 @@ namespace Test.Client.Combat
             public string error, mode, server, roomId, playerId, matchId, unityVersion, endReason;
             public bool batchMode;
             public bool nativeJoin;
+            public bool laneReuseAfterRematch;
             public int nativeReady;
             public int slot = -1, winner = -1, inputsSent;
+            public int laneResets, activeAfterReset;
             public string tournamentId;
             public int firstScore, secondScore;
             public long joinEpoch;
@@ -359,6 +424,8 @@ namespace Test.Client.Combat
         {
             public long sequence, serverTick, sessionEpoch, confirmedInputSequence;
             public int localSimulationTick;
+            public int spawned, removed, projectiles, baseHits, living, firstUnits, secondUnits, presentationObjects;
+            public string laneSignature;
             public string stateHash, roomState, phase, matchId;
             public bool peerConnected;
             public int remainingTicks, cueCount;

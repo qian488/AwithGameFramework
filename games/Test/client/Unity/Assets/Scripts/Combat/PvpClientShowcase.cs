@@ -9,6 +9,7 @@ using Test.Application.Combat;
 using Test.Application.Combat.Pvp;
 using Test.Application.Protocol;
 using Test.Domain.Combat;
+using Test.Domain.BBads;
 using Test.Domain.Combat.Pvp;
 using UnityEngine;
 using WireCue = Test.Application.Protocol.PvpCombatCue;
@@ -62,6 +63,8 @@ namespace Test.Client.Combat
         private PvpButtons backpackItem = PvpButtons.EquipSword;
         private PvpButtons backpackCommand;
         private Vector2Int backpackCell;
+        private BBadsPvpLaneView bbadsLane;
+        internal BBadsPvpLaneView BBadsLane => bbadsLane;
 
         public bool IsConnected => connection?.Session.IsConnected == true;
         public string ServerUrl => serverUrl;
@@ -178,6 +181,7 @@ namespace Test.Client.Combat
             current.Session.PlayerReceived += value => current.Post(() => ReceivePlayer(value));
             current.Session.CueReceived += value => current.Post(() => ReceiveCue(value));
             current.Session.ArrowsReceived += value => current.Post(() => ReceiveArrows(value));
+            current.Session.BBadsLaneReceived += (header, lane) => current.Post(() => ReceiveBBadsLane(header, lane));
             current.Session.TournamentChanged += value => current.Post(() => ReceiveTournament(value));
             current.Session.RecoveryReceived += value => current.Post(() =>
             {
@@ -271,6 +275,7 @@ namespace Test.Client.Combat
                 }
             }
             UpdateTournamentLobby();
+            if (bbadsLane != null && GameplayMode == BBadsMode && bbadsLane.State != null) bbadsLane.Show();
             bool inCombat = InCombat && !TournamentLobbyVisible;
             if (owner != null) SetCursor(inCombat);
             if (arena != null && GameplayMode == RainPassMode)
@@ -429,11 +434,25 @@ namespace Test.Client.Combat
             if (pendingPlayers[0] == null || pendingPlayers[1] == null) return;
 
             Array.Copy(pendingPlayers, players, players.Length);
+            if (GameplayMode == BBadsMode && bbadsLane != null)
+                for (int side = 0; side < players.Length; side++) bbadsLane.SetBaseHealth(side, players[side].Health);
             snapshot = pendingSnapshot;
             pendingSnapshot = null;
             if (snapshot.RoomState == Finished || snapshot.Phase == Finished) EndMatch(snapshot.Winner);
             else if (!IsFinished) roomState = string.IsNullOrEmpty(snapshot.RoomState) ? Running : snapshot.RoomState;
             smoke?.RecordSnapshot(snapshot, players, pendingSimulationTick);
+        }
+
+        private void ReceiveBBadsLane(PvpSnapshotMessage header, BBadsLaneState lane)
+        {
+            if (!IsCurrent(header.MatchId) || lens == null || GameplayMode != BBadsMode) return;
+            if (bbadsLane == null)
+            {
+                var root = PassWorld.Group("BBads PvP lane", transform);
+                bbadsLane = root.gameObject.AddComponent<BBadsPvpLaneView>();
+                bbadsLane.Initialize(lens);
+            }
+            bbadsLane.Apply(lane);
         }
 
         private void ReceiveCue(WireCue value)
@@ -522,6 +541,11 @@ namespace Test.Client.Combat
 
         private void ResetRoundView()
         {
+            if (bbadsLane != null)
+            {
+                bbadsLane.Clear();
+                smoke?.RecordLaneReset(bbadsLane);
+            }
             snapshot = pendingSnapshot = null;
             Array.Clear(players, 0, players.Length);
             Array.Clear(pendingPlayers, 0, pendingPlayers.Length);
@@ -564,8 +588,10 @@ namespace Test.Client.Combat
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
             float width = Screen.width / scale;
             float height = Screen.height / scale;
-            DrawPlayer(0, new Rect(20, 20, 270, 140));
-            DrawPlayer(1, new Rect(width - 290, 20, 270, 140));
+            bool bbads = GameplayMode == BBadsMode && snapshot != null;
+            float playerWidth = bbads ? 310 : 270;
+            DrawPlayer(0, new Rect(20, 20, playerWidth, 140));
+            DrawPlayer(1, new Rect(width - 20 - playerWidth, 20, playerWidth, 140));
             if (InCombat)
             {
                 var label = snapshot?.PeerConnected == false ? "Opponent reconnecting" :
@@ -575,7 +601,9 @@ namespace Test.Client.Combat
             else
             {
                 float panelHeight = IsTournament ? 468 : 340;
-                GUILayout.BeginArea(new Rect(width * .5f - 205, height * .5f - panelHeight / 2, 410, panelHeight), GUI.skin.box);
+                bool laneVisible = bbads && snapshot.Phase != "Preparing";
+                float top = laneVisible ? height - 143 : height * .5f - panelHeight / 2;
+                GUILayout.BeginArea(new Rect(width * .5f - 205, top, 410, laneVisible ? 128 : panelHeight), GUI.skin.box);
                 GUILayout.Label(IsTournament ? "Dual-Mode Tournament" : mode == RainPassMode ? "Rain Pass PvP" : "BBads PvP");
                 if (connection == null && joined == null)
                 {
@@ -634,7 +662,7 @@ namespace Test.Client.Combat
             }
             else
             {
-                GUILayout.Label($"HP {player.Health}   {(player.Ready ? "Ready" : "Preparing")}");
+                GUILayout.Label($"Base {player.Health}/{BBadsBattleLane.BaseHealth}   {(player.Ready ? "Ready" : "Preparing")}");
                 DrawBackpack(player, editable: false);
             }
             GUILayout.EndArea();
@@ -649,14 +677,21 @@ namespace Test.Client.Combat
             {
                 case "Preparing":
                     GUILayout.Label("Prepare your backpack");
+                    GUILayout.Label("Place a fish beside the cat to unlock Ready.");
                     var local = players[joined.PlayerSlot];
                     if (local != null && !local.Ready && IsConnected && snapshot.PeerConnected)
                     {
-                        backpackItem = GUILayout.Toolbar(backpackItem == PvpButtons.EquipSword ? 0 : 1,
-                            new[] { "Weapon", "Fish" }) == 0 ? PvpButtons.EquipSword : PvpButtons.EquipBow;
+                        int selected = backpackItem == PvpButtons.EquipSword ? 0 : backpackItem == PvpButtons.EquipBow ? 1 : 2;
+                        backpackItem = GUILayout.Toolbar(selected, new[] { "Cat", "Fish 1", "Fish 2" }) switch
+                        {
+                            0 => PvpButtons.EquipSword,
+                            1 => PvpButtons.EquipBow,
+                            _ => PvpButtons.EquipReserveFish
+                        };
                         bool wasEnabled = GUI.enabled;
                         GUI.enabled = wasEnabled && backpackCommand == PvpButtons.None;
                         DrawBackpack(local, editable: true);
+                        GUI.enabled = GUI.enabled && HasAdjacentFish(local.Backpack);
                         if (GUILayout.Button("Ready")) backpackCommand = PvpButtons.Finish;
                         GUI.enabled = wasEnabled;
                     }
@@ -672,22 +707,32 @@ namespace Test.Client.Combat
 
         private void DrawBackpack(PlayerSnapshot player, bool editable)
         {
-            var slots = new string[3, 2];
+            var slots = new string[BBadsPvpNetworkMatch.BoardColumns, BBadsPvpNetworkMatch.BoardRows];
             foreach (var placement in player.Backpack ?? Array.Empty<string>())
             {
                 if (string.IsNullOrEmpty(placement)) continue;
                 var parts = placement.Split(':');
                 if (parts.Length == 3 && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out int x) &&
-                    int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int z) && x < 3 && z < 2)
+                    int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out int z) &&
+                    x < BBadsPvpNetworkMatch.BoardColumns && z < BBadsPvpNetworkMatch.BoardRows)
+                {
                     slots[x, z] = parts[0];
+                    if (parts[0] == "Cat" && x + 1 < slots.GetLength(0) && z + 1 < slots.GetLength(1))
+                    {
+                        slots[x + 1, z] = "Cat";
+                        slots[x + 1, z + 1] = "Cat";
+                    }
+                    if ((parts[0] == "Fish" || parts[0] == "ReserveFish") && z + 1 < slots.GetLength(1))
+                        slots[x, z + 1] = parts[0];
+                }
             }
-            for (int z = 0; z < 2; z++)
+            for (int z = 0; z < slots.GetLength(1); z++)
             {
                 GUILayout.BeginHorizontal();
-                for (int x = 0; x < 3; x++)
+                for (int x = 0; x < slots.GetLength(0); x++)
                 {
-                    var label = slots[x, z] ?? "Empty";
-                    if (!editable) GUILayout.Box(label, GUILayout.Width(78));
+                    var label = slots[x, z] == "ReserveFish" ? "Fish 2" : slots[x, z] ?? "Empty";
+                    if (!editable) GUILayout.Box(label, GUILayout.Width(66));
                     else if (GUILayout.Button(label))
                     {
                         backpackCell = new Vector2Int(x, z);
@@ -696,6 +741,20 @@ namespace Test.Client.Combat
                 }
                 GUILayout.EndHorizontal();
             }
+        }
+
+        private static bool HasAdjacentFish(string[] placements)
+        {
+            int cat = -1;
+            var fishColumns = new List<int>(2);
+            foreach (string placement in placements ?? Array.Empty<string>())
+            {
+                var fields = placement.Split(':');
+                if (fields.Length != 3 || !int.TryParse(fields[1], out int x)) continue;
+                if (fields[0] == "Cat") cat = x;
+                if (fields[0] == "Fish" || fields[0] == "ReserveFish") fishColumns.Add(x);
+            }
+            return cat >= 0 && fishColumns.Exists(x => x == cat - 1 || x == cat + 2);
         }
 
         private static string Field(string label, string value)

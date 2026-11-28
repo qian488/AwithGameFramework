@@ -194,6 +194,36 @@
       ]
     },
     {
+      "name": "BBadsLaneUnit",
+      "fields": [
+        { "name": "Id", "wireName": "id", "type": "int" },
+        { "name": "Side", "wireName": "side", "type": "int" },
+        { "name": "Position", "wireName": "position", "type": "double" },
+        { "name": "Health", "wireName": "health", "type": "double" },
+        { "name": "MaxHealth", "wireName": "maxHealth", "type": "double" },
+        { "name": "Attacking", "wireName": "attacking", "type": "bool" }
+      ]
+    },
+    {
+      "name": "BBadsLaneProjectile",
+      "fields": [
+        { "name": "Id", "wireName": "id", "type": "int" },
+        { "name": "Side", "wireName": "side", "type": "int" },
+        { "name": "Position", "wireName": "position", "type": "double" }
+      ]
+    },
+    {
+      "name": "BBadsLaneState",
+      "fields": [
+        { "name": "Units", "wireName": "units", "type": "BBadsLaneUnit[]" },
+        { "name": "Projectiles", "wireName": "projectiles", "type": "BBadsLaneProjectile[]" },
+        { "name": "Spawned", "wireName": "spawned", "type": "int" },
+        { "name": "Removed", "wireName": "removed", "type": "int" },
+        { "name": "Launched", "wireName": "launched", "type": "int" },
+        { "name": "BaseHits", "wireName": "baseHits", "type": "int" }
+      ]
+    },
+    {
       "name": "PvpSnapshotMessage",
       "fields": [
         { "name": "ProtocolVersion", "wireName": "protocolVersion", "type": "int" },

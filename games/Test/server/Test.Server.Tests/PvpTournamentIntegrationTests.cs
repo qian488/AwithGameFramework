@@ -33,7 +33,7 @@ namespace Test.Server.Tests
         [Test]
         public async Task TournamentRecoversCommittedScoreAndRestartsTheInterruptedRound()
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
             var token = deadline.Token;
             using var save = new TournamentTestDirectory();
             await using var server = await ServerProcess.StartAsync(token, tournamentDirectory: save.Path);
@@ -100,14 +100,12 @@ namespace Test.Server.Tests
             Assert.That(newMatch, Is.Not.EqualTo(lostMatch));
             await Until(() => first.View.Current?.MatchId == newMatch && second.View.Current?.MatchId == newMatch &&
                 first.View.Current.PeerConnected && second.View.Current.PeerConnected, token);
-            await SendAndConfirm(first.Session, first.View, PvpButtons.EquipSword | PvpButtons.AttackPressed, 0, token);
-            await SendAndConfirm(first.Session, first.View, PvpButtons.EquipBow | PvpButtons.AttackPressed, 1000, token);
-            await SendAndConfirm(first.Session, first.View, PvpButtons.Finish, 0, token);
-            await SendAndConfirm(second.Session, second.View, PvpButtons.Finish, 0, token);
+            await ReadyBBadsBackpack(first.Session, first.View, true, token);
+            await ReadyBBadsBackpack(second.Session, second.View, false, token);
             await Until(() => first.State.Phase == PvpTournament.Finished && second.State.Phase == PvpTournament.Finished, token);
             Assert.That(first.State.FirstScore, Is.EqualTo(2));
             Assert.That(second.State.FirstScore, Is.EqualTo(2));
-            Assert.That(first.State.Rounds[1].FirstBackpack, Does.Contain("Fish:1:0"));
+            Assert.That(first.State.Rounds[1].FirstBackpack, Does.Contain("ReserveFish:3:0"));
             Assert.That(second.State.Rounds[1].StateHash, Is.EqualTo(first.State.Rounds[1].StateHash));
 
             var store = new VersionedSaveService<SavedTournament>(System.IO.Path.Combine(save.Path, TournamentRoom),

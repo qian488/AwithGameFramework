@@ -47,7 +47,7 @@ namespace Test.Server.Tests
         [TestCase("bbads")]
         public async Task TwoApplicationClientsPlayAndSeeTheSameAuthoritativeResult(string mode)
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(25));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode == "bbads" ? 65 : 25));
             await using var server = await ServerProcess.StartAsync(deadline.Token);
             var connection = new InterruptibleTransportFactory();
             await using var first = new PvpClientSession(server.Session, connection);
@@ -84,13 +84,16 @@ namespace Test.Server.Tests
 
             if (mode == "bbads")
             {
-                await SendAndConfirm(first, firstView, PvpButtons.EquipSword | PvpButtons.AttackPressed, 0, deadline.Token);
-                await SendAndConfirm(first, firstView, PvpButtons.EquipBow | PvpButtons.AttackPressed, 1000, deadline.Token);
-                await SendAndConfirm(second, secondView, PvpButtons.EquipSword | PvpButtons.AttackPressed, 0, deadline.Token);
-                await Until(() => firstView.Players.TryGetValue(0, out var player) && player.Backpack?.Length == 2, deadline.Token);
-                await SendAndConfirm(first, firstView, PvpButtons.Finish, 0, deadline.Token);
-                await SendAndConfirm(second, secondView, PvpButtons.Finish, 0, deadline.Token);
+                await ReadyBBadsBackpack(first, firstView, true, deadline.Token);
+                await ReadyBBadsBackpack(second, secondView, false, deadline.Token);
                 await Until(() => firstView.Snapshots.Values.Any(snapshot => snapshot.Phase == "Countdown" && snapshot.RemainingTicks > 0), deadline.Token);
+                await Until(() => firstView.Lane?.Projectiles.Length > 0 && firstView.Lane.Units.Any(unit => unit.Side == 1), deadline.Token);
+                long previousEpoch = first.SessionEpoch;
+                connection.Interrupt();
+                await Until(() => first.SessionEpoch > previousEpoch && firstView.LaneHeader?.SessionEpoch == first.SessionEpoch, deadline.Token);
+                var resumed = firstView.LaneHeader;
+                await Until(() => secondView.Snapshots.ContainsKey(resumed.SnapshotSequence), deadline.Token);
+                Assert.That(firstView.Lane.Units, Is.Not.Empty);
             }
             else
             {
@@ -125,10 +128,22 @@ namespace Test.Server.Tests
                 Assert.That(connection.FramePushes, Is.Zero);
                 Assert.That(first.SimulationTick, Is.Zero);
                 Assert.That(second.SimulationTick, Is.Zero);
+                Assert.That(firstView.Lane.Removed, Is.Positive);
+                Assert.That(firstView.Lane.BaseHits, Is.Positive);
+                Assert.That(firstView.Lane.BaseHits, Is.EqualTo(secondView.Lane.BaseHits));
             }
 
             await first.LeaveAsync();
             await second.LeaveAsync();
+        }
+
+        private static async Task ReadyBBadsBackpack(PvpClientSession session, View view, bool stronger, CancellationToken token)
+        {
+            await SendAndConfirm(session, view, PvpButtons.EquipSword | PvpButtons.AttackPressed, 1000, token);
+            await SendAndConfirm(session, view, PvpButtons.EquipBow | PvpButtons.AttackPressed, 0, token);
+            if (stronger)
+                await SendAndConfirm(session, view, PvpButtons.EquipReserveFish | PvpButtons.AttackPressed, 3000, token);
+            await SendAndConfirm(session, view, PvpButtons.Finish, 0, token);
         }
 
         private static async Task<long> SendAndConfirm(PvpClientSession session, View view, PvpButtons buttons, int x, CancellationToken token)
@@ -149,6 +164,10 @@ namespace Test.Server.Tests
         {
             private PvpSnapshotMessage current;
             private PvpMatchResultMessage result;
+            private (PvpSnapshotMessage Header, BBadsLaneState State) lane;
+            private readonly object laneGate = new();
+            internal BBadsLaneState Lane { get { lock (laneGate) return lane.State; } }
+            internal PvpSnapshotMessage LaneHeader { get { lock (laneGate) return lane.Header; } }
             internal readonly ConcurrentDictionary<long, PvpSnapshotMessage> Snapshots = new();
             internal readonly ConcurrentDictionary<int, WirePlayer> Players = new();
             internal readonly ConcurrentQueue<(long Sequence, string Type)> Cues = new();
@@ -163,6 +182,7 @@ namespace Test.Server.Tests
                 session.PlayerReceived += player => Players[player.PlayerSlot] = player;
                 session.CueReceived += cue => Cues.Enqueue((cue.CueSequence, cue.CueType));
                 session.ResultReceived += message => Volatile.Write(ref result, message);
+                session.BBadsLaneReceived += (header, state) => { lock (laneGate) lane = (header, state); };
             }
 
             internal PvpSnapshotMessage Current => Volatile.Read(ref current);
@@ -294,7 +314,7 @@ namespace Test.Server.Tests
                     CreateNoWindow = true, UseShellExecute = false
                 };
                 foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Test.Server.dll"),
-                    "--config", config, "--run-for-seconds", "30" })
+                    "--config", config, "--run-for-seconds", "75" })
                     start.ArgumentList.Add(argument);
 
                 var process = new Process { StartInfo = start };

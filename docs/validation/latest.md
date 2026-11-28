@@ -1,5 +1,12 @@
 # 最近验证
 
+## Test BBads 联机基地攻防（2026-11-28）
+
+- Unity **2022.3.16f1** 后台隔离导入、EditMode **16/16**、PlayMode **33/33** 和 Windows Release 构建通过。两个 Windows Player 在单位交战时断开其中一端，重连后对齐同一序号的基地血量、单位 ID、位置、生命、投射物和状态哈希。两端的本地模拟步均为零。
+- 同一组 Player 重新开局前，两端活动表现对象均归零。第二局验证了对象复用及独立结算。无图形客户端完成双局，图形客户端在隐藏批处理中通过相机离屏采集 1280×720 交战画面，像素检查要求出现双方基地颜色。截图复核后修正了猫的 Spine 朝向。
+- 擂台赛在 BBads 局内重启 Test.Server，保留已确认的 Rain Pass 局分，重开 BBads 后进入决胜局，以 **2 比 1** 结束。战报核对了两边背包及第四列的第二条鱼。
+- Test.Domain **60/60**、Test.Application **107/107**、Test.Server **11/11**，仓库标准检查通过。背包操作手感及实机窗口观感留待人工试玩。 [复跑入口](../../games/Test/design/pvp-framework-validation/integration.md)
+
 ## Test 擂台赛大厅 Web 原型与 Unity 交付（2026-11-28）
 
 - 无头 Chromium 从 DevPanel 的 Test 入口修改就绪按钮的宽度、文字和背包图标。重启 DevPanel 后重新读出改动，重复节点提交返回错误且保留原设计。浏览器的「Unity 预检」按钮启动后台导入并显示通过及报告。

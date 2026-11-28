@@ -6,6 +6,51 @@ using AwithGameFrame.Networking;
 namespace Test.Application.Protocol
 {
     [DataContract]
+    public sealed class BBadsLaneProjectile
+    {
+        [DataMember(Name = "id", IsRequired = true)]
+        public int Id { get; set; }
+        [DataMember(Name = "side", IsRequired = true)]
+        public int Side { get; set; }
+        [DataMember(Name = "position", IsRequired = true)]
+        public double Position { get; set; }
+    }
+
+    [DataContract]
+    public sealed class BBadsLaneState
+    {
+        [DataMember(Name = "units", IsRequired = true)]
+        public BBadsLaneUnit[] Units { get; set; }
+        [DataMember(Name = "projectiles", IsRequired = true)]
+        public BBadsLaneProjectile[] Projectiles { get; set; }
+        [DataMember(Name = "spawned", IsRequired = true)]
+        public int Spawned { get; set; }
+        [DataMember(Name = "removed", IsRequired = true)]
+        public int Removed { get; set; }
+        [DataMember(Name = "launched", IsRequired = true)]
+        public int Launched { get; set; }
+        [DataMember(Name = "baseHits", IsRequired = true)]
+        public int BaseHits { get; set; }
+    }
+
+    [DataContract]
+    public sealed class BBadsLaneUnit
+    {
+        [DataMember(Name = "id", IsRequired = true)]
+        public int Id { get; set; }
+        [DataMember(Name = "side", IsRequired = true)]
+        public int Side { get; set; }
+        [DataMember(Name = "position", IsRequired = true)]
+        public double Position { get; set; }
+        [DataMember(Name = "health", IsRequired = true)]
+        public double Health { get; set; }
+        [DataMember(Name = "maxHealth", IsRequired = true)]
+        public double MaxHealth { get; set; }
+        [DataMember(Name = "attacking", IsRequired = true)]
+        public bool Attacking { get; set; }
+    }
+
+    [DataContract]
     public sealed class ExpeditionLeaderboardEntry
     {
         [DataMember(Name = "playerId", IsRequired = true)]

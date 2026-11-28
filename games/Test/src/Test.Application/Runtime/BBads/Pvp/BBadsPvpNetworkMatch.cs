@@ -1,17 +1,22 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Numerics;
 using System.Security.Cryptography;
 using System.Text;
+using Test.Application.BBads.Configuration;
+using Test.Application.BBads.Session;
+using Test.Application.Protocol;
 using Test.Domain.BBads;
 using Test.Domain.Combat;
 using Test.Domain.Combat.Pvp;
+using PvpInputFrame = Test.Domain.Combat.Pvp.PvpInputFrame;
 
 namespace Test.Application.Combat.Pvp
 {
     public enum BBadsPvpPhase { Preparing, Countdown, Fighting, Finished }
-    public enum BBadsPvpItem { Weapon, Fish }
+    public enum BBadsPvpItem { Cat, Fish, ReserveFish }
 
     public sealed class BBadsPvpPlacement
     {
@@ -49,25 +54,46 @@ namespace Test.Application.Combat.Pvp
     public sealed class BBadsPvpNetworkMatch : IPvpNetworkMatch
     {
         public const int CountdownTicks = 3 * CombatRun.StepsPerSecond;
-        private const int AttackInterval = 12;
-        private const int BaseDamage = 6;
-        private const int WeaponBonus = 6;
-        private const int AdjacentFishBonus = 4;
-        private static readonly BackpackItemDefinition Weapon = new BackpackItemDefinition("starter-weapon");
-        private static readonly BackpackItemDefinition Fish = new BackpackItemDefinition("starter-fish");
+        public const int BoardColumns = 4;
+        public const int BoardRows = 2;
+        private static readonly BackpackItemDefinition Cat = new BackpackItemDefinition("CatGangster1",
+            new[] { new GridCell(0, 0), new GridCell(1, 0), new GridCell(1, 1) });
+        private static readonly BackpackItemDefinition Fish = new BackpackItemDefinition("Fish1",
+            new[] { new GridCell(0, 0), new GridCell(0, 1) });
+        private static readonly Lazy<BBadsConfiguration> Content = new Lazy<BBadsConfiguration>(() => BBadsConfiguration.Load(table =>
+        {
+            using var stream = typeof(BBadsPvpNetworkMatch).Assembly.GetManifestResourceStream($"Test.BBads.{table}.csv")
+                ?? throw new InvalidDataException($"Missing embedded BBads table '{table}'.");
+            using var reader = new StreamReader(stream);
+            return reader.ReadToEnd();
+        }));
 
-        private readonly Fighter[] fighters = { new Fighter(-1.1f), new Fighter(1.1f) };
+        private readonly Fighter[] fighters = { new Fighter(), new Fighter() };
+        private readonly BBadsBattleLane lane;
+        private readonly int fishInterval;
+        private readonly float fishAmount, catCost;
         private int tick;
         private int countdown;
-        private int ticksUntilAttack;
+        private int nextCharge;
         private int cueSequence;
         private BBadsPvpPhase phase;
         private PvpNetworkMatchResult result;
 
         public BBadsPvpNetworkMatch()
         {
+            var catItem = Content.Value.Items.Single(item => item.Id == Cat.Id);
+            var fishItem = Content.Value.Items.Single(item => item.Id == Fish.Id);
+            var unit = Content.Value.Units.Single(item => item.Id == catItem.SummonUnitId);
+            var attack = Content.Value.AttackProfiles.Single(item => item.Id == unit.AttackProfileId);
+            lane = new BBadsBattleLane(unit.Attack, unit.MoveSpeed / CombatRun.StepsPerSecond, unit.AttackRange, unit.MaxHealth,
+                attack.ProjectileSpeed / CombatRun.StepsPerSecond, Ticks(unit.AttackInterval), Ticks(attack.HitDelay));
+            fishInterval = Ticks(fishItem.Cooldown);
+            fishAmount = fishItem.ActivationAmount;
+            catCost = catItem.FishCost;
             Snapshot = Capture();
         }
+
+        private static int Ticks(float seconds) => Math.Max(1, (int)Math.Ceiling(seconds * CombatRun.StepsPerSecond));
 
         public PvpNetworkSnapshot Snapshot { get; private set; }
 
@@ -95,12 +121,27 @@ namespace Test.Application.Combat.Pvp
                     if (--countdown == 0)
                     {
                         phase = BBadsPvpPhase.Fighting;
-                        ticksUntilAttack = 1;
-                        foreach (var fighter in fighters) fighter.Damage = CalculateDamage(fighter);
+                        nextCharge = tick + fishInterval;
+                        foreach (var fighter in fighters)
+                        {
+                            var cat = fighter.Items[(int)BBadsPvpItem.Cat];
+                            fighter.AdjacentFish = cat == null ? 0 : fighter.Grid.GetAdjacentItems(cat).Count;
+                        }
                     }
                     break;
                 case BBadsPvpPhase.Fighting:
-                    if (--ticksUntilAttack == 0) cues = AttackRound();
+                    if (tick >= nextCharge)
+                    {
+                        for (int side = 0; side < fighters.Length; side++)
+                        {
+                            var fighter = fighters[side];
+                            var charge = BBadsSummonCharge.Apply(fighter.Charge, fighter.AdjacentFish * fishAmount, catCost);
+                            fighter.Charge = charge.Remaining;
+                            for (int summon = 0; summon < charge.Summons; summon++) lane.Summon(side);
+                        }
+                        nextCharge += fishInterval;
+                    }
+                    cues = AdvanceLane();
                     break;
             }
 
@@ -111,12 +152,15 @@ namespace Test.Application.Combat.Pvp
         private static void Prepare(Fighter fighter, PvpInputFrame input)
         {
             if (fighter.Ready) return;
-            if ((input.Buttons & PvpButtons.EquipSword) != 0) fighter.Selected = BBadsPvpItem.Weapon;
+            if ((input.Buttons & PvpButtons.EquipSword) != 0) fighter.Selected = BBadsPvpItem.Cat;
             else if ((input.Buttons & PvpButtons.EquipBow) != 0) fighter.Selected = BBadsPvpItem.Fish;
+            else if ((input.Buttons & PvpButtons.EquipReserveFish) != 0) fighter.Selected = BBadsPvpItem.ReserveFish;
 
             if ((input.Buttons & PvpButtons.AttackPressed) != 0)
                 Place(fighter, input.Move);
-            fighter.Ready = (input.Buttons & PvpButtons.Finish) != 0;
+            var cat = fighter.Items[(int)BBadsPvpItem.Cat];
+            fighter.Ready = (input.Buttons & PvpButtons.Finish) != 0 && cat != null &&
+                fighter.Grid.GetAdjacentItems(cat).Count > 0;
         }
 
         private static void Place(Fighter fighter, Vector3 move)
@@ -130,52 +174,50 @@ namespace Test.Application.Combat.Pvp
             var placement = fighter.Items[index];
             if (placement != null)
                 fighter.Grid.TryMove(placement.InstanceId, cell);
-            else if (fighter.Grid.TryPlaceNew(fighter.Selected == BBadsPvpItem.Weapon ? Weapon : Fish, cell, out placement))
+            else if (fighter.Grid.TryPlaceNew(fighter.Selected == BBadsPvpItem.Cat ? Cat : Fish, cell, out placement))
                 fighter.Items[index] = placement;
         }
 
         private static bool IsGridCoordinate(float value, int size) =>
             value >= 0 && value < size && value == MathF.Truncate(value);
 
-        private static int CalculateDamage(Fighter fighter)
+        private IReadOnlyList<PvpNetworkCue> AdvanceLane()
         {
-            var weapon = fighter.Items[(int)BBadsPvpItem.Weapon];
-            if (weapon == null) return BaseDamage;
-            var fish = fighter.Items[(int)BBadsPvpItem.Fish];
-            foreach (var adjacent in fighter.Grid.GetAdjacentItems(weapon))
-                if (adjacent == fish) return BaseDamage + WeaponBonus + AdjacentFishBonus;
-            return BaseDamage + WeaponBonus;
-        }
-
-        private IReadOnlyList<PvpNetworkCue> AttackRound()
-        {
-            ticksUntilAttack = AttackInterval;
-            var first = Attack(0);
-            // Slot 0 has initiative on shared attack ticks, including a lethal tie.
-            if (result != null) return Array.AsReadOnly(new[] { first });
-            return Array.AsReadOnly(new[] { first, Attack(1) });
-        }
-
-        private PvpNetworkCue Attack(int attacker)
-        {
-            int target = 1 - attacker;
-            var damage = BBadsCombatRules.ApplyDamage(fighters[target].Health, fighters[attacker].Damage);
-            fighters[target].Health = damage.RemainingHealth;
-            if (damage.Defeated)
+            var hits = lane.Advance(tick);
+            bool firstLost = lane.Health(0) <= 0, secondLost = lane.Health(1) <= 0;
+            if (firstLost || secondLost)
             {
-                result = new PvpNetworkMatchResult(tick, attacker, target);
+                int winner = firstLost == secondLost ? -1 : firstLost ? 1 : 0;
+                result = new PvpNetworkMatchResult(tick, winner, winner < 0 ? -1 : 1 - winner);
                 phase = BBadsPvpPhase.Finished;
-                ticksUntilAttack = 0;
+                lane.ClearShots();
             }
-            return new PvpNetworkCue(++cueSequence, tick, attacker, target,
-                damage.Defeated ? ContactResult.Finish : ContactResult.Hit);
+            if (!hits.FirstHit && !hits.SecondHit) return Array.Empty<PvpNetworkCue>();
+            var cues = new List<PvpNetworkCue>(2);
+            if (hits.FirstHit) cues.Add(new PvpNetworkCue(++cueSequence, tick, 1, 0, firstLost ? ContactResult.Finish : ContactResult.Hit));
+            if (hits.SecondHit) cues.Add(new PvpNetworkCue(++cueSequence, tick, 0, 1, secondLost ? ContactResult.Finish : ContactResult.Hit));
+            return cues.AsReadOnly();
         }
 
         private PvpNetworkSnapshot Capture()
         {
             var first = CapturePlayer(0);
             var second = CapturePlayer(1);
-            return new PvpNetworkSnapshot(tick, HashState(first, second), first, second, result, phase, countdown);
+            var battle = new BBadsLaneState
+            {
+                Units = lane.Units.Select(unit => new BBadsLaneUnit
+                {
+                    Id = unit.Id, Side = unit.Side, Position = unit.Position, Health = unit.Health, MaxHealth = lane.UnitHealth,
+                    Attacking = unit.NextShot > 0 && unit.NextShot - tick > Math.Max(1, CombatRun.StepsPerSecond / 2)
+                }).ToArray(),
+                Projectiles = lane.Shots.Where(shot => shot.LaunchTick <= tick).Select(shot => new BBadsLaneProjectile
+                {
+                    Id = shot.Id, Side = shot.Side, Position = shot.Position
+                }).ToArray(),
+                Spawned = lane.Spawned, Removed = lane.Removed, Launched = lane.ProjectilesLaunched, BaseHits = lane.BaseHits
+            };
+            return new PvpNetworkSnapshot(tick, HashState(first, second), first, second, result, phase, countdown)
+                { BBadsLane = battle };
         }
 
         private PvpNetworkPlayerState CapturePlayer(int slot)
@@ -189,8 +231,9 @@ namespace Test.Application.Combat.Pvp
             }
             var backpack = new BBadsPvpBackpackSnapshot(fighter.Grid.Columns, fighter.Grid.Rows,
                 fighter.Ready, fighter.Selected, placements.AsReadOnly());
-            return new PvpNetworkPlayerState(slot, fighter.Health, 0, 0, ticksUntilAttack > 1 ? 1 : 0,
-                fighter.Position, fighter.Health > 0, backpack);
+            float health = lane.Health(slot);
+            return new PvpNetworkPlayerState(slot, health, 0, 0, 0,
+                new Vector3(BBadsBattleLane.PositionOfBase(slot), 0, 0), health > 0, backpack);
         }
 
         private string HashState(PvpNetworkPlayerState first, PvpNetworkPlayerState second)
@@ -200,10 +243,32 @@ namespace Test.Application.Combat.Pvp
             writer.Write(tick);
             writer.Write((int)phase);
             writer.Write(countdown);
-            writer.Write(ticksUntilAttack);
+            writer.Write(nextCharge);
             writer.Write(cueSequence);
-            WritePlayer(writer, first, fighters[0].Damage);
-            WritePlayer(writer, second, fighters[1].Damage);
+            WritePlayer(writer, first, fighters[0].Charge);
+            WritePlayer(writer, second, fighters[1].Charge);
+            writer.Write(lane.Spawned);
+            writer.Write(lane.Removed);
+            writer.Write(lane.ProjectilesLaunched);
+            writer.Write(lane.BaseHits);
+            writer.Write(lane.Units.Count);
+            foreach (var unit in lane.Units)
+            {
+                writer.Write(unit.Id);
+                writer.Write(unit.Side);
+                writer.Write(unit.Position);
+                writer.Write(unit.Health);
+                writer.Write(unit.NextShot);
+            }
+            writer.Write(lane.Shots.Count);
+            foreach (var shot in lane.Shots)
+            {
+                writer.Write(shot.Id);
+                writer.Write(shot.Side);
+                writer.Write(shot.Position);
+                writer.Write(shot.TargetId);
+                writer.Write(shot.LaunchTick);
+            }
             writer.Write(result?.Winner ?? -1);
             writer.Flush();
             stream.Position = 0;
@@ -211,11 +276,11 @@ namespace Test.Application.Combat.Pvp
             return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", string.Empty).ToLowerInvariant();
         }
 
-        private static void WritePlayer(BinaryWriter writer, PvpNetworkPlayerState player, int damage)
+        private static void WritePlayer(BinaryWriter writer, PvpNetworkPlayerState player, float charge)
         {
             var backpack = player.Backpack;
             writer.Write(player.Health);
-            writer.Write(damage);
+            writer.Write(charge);
             writer.Write(backpack.Columns);
             writer.Write(backpack.Rows);
             writer.Write(backpack.Ready);
@@ -231,13 +296,10 @@ namespace Test.Application.Combat.Pvp
 
         private sealed class Fighter
         {
-            public Fighter(float x) => Position = new Vector3(x, 0, 0);
-
-            public readonly BackpackGrid Grid = new BackpackGrid(3, 2);
-            public readonly BackpackPlacement[] Items = new BackpackPlacement[2];
-            public readonly Vector3 Position;
-            public float Health = 100;
-            public int Damage;
+            public readonly BackpackGrid Grid = new BackpackGrid(BoardColumns, BoardRows);
+            public readonly BackpackPlacement[] Items = new BackpackPlacement[3];
+            public float Charge;
+            public int AdjacentFish;
             public bool Ready;
             public BBadsPvpItem Selected;
         }

@@ -75,6 +75,7 @@ namespace Test.Application.Combat.Pvp
         public PvpNetworkMatchResult Result { get; }
         public BBadsPvpPhase? Phase { get; }
         public int CountdownTicksRemaining { get; }
+        public Protocol.BBadsLaneState BBadsLane { get; internal set; }
         public IReadOnlyList<PvpArrowSnapshot> Arrows { get; internal set; } = Array.Empty<PvpArrowSnapshot>();
     }
 

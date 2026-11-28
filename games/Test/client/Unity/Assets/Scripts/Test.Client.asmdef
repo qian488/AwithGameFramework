@@ -1,6 +1,6 @@
 {
   "name": "Test.Client",
-  "references": ["AwithGameFrame.Unity", "AwithGameFrame.Extensions", "UnityEngine.UI", "Unity.InputSystem"],
+  "references": ["AwithGameFrame.Unity", "AwithGameFrame.Extensions", "UnityEngine.UI", "Unity.InputSystem", "BBads.Runtime"],
   "overrideReferences": true,
   "precompiledReferences": ["AwithGameFrame.Core.dll", "AwithGameFrame.Data.dll", "AwithGameFrame.Gameplay.dll", "AwithGameFrame.Networking.dll", "Test.Application.dll", "Test.Domain.dll"]
 }

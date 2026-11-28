@@ -60,6 +60,7 @@ namespace Test.Application.Combat.Pvp
         public event Action<PvpRecoveryResponse> RecoveryReceived;
         public event Action<PvpMatchResultMessage> ResultReceived;
         public event Action<PvpTournamentState> TournamentChanged;
+        public event Action<PvpSnapshotMessage, BBadsLaneState> BBadsLaneReceived;
 
         public async Task<PvpJoinResponse> JoinAsync(string requestedRoomId, string requestedPlayerId, string mode = "rain-pass",
             CancellationToken cancellationToken = default, string resumeToken = null)
@@ -275,6 +276,13 @@ namespace Test.Application.Combat.Pvp
                 throw new RealtimeProtocolException("Incomplete PvP snapshot.");
             var positions = message["arrows"].Select(arrow =>
                 new Vector3((float)arrow["x"], (float)arrow["y"], (float)arrow["z"])).ToArray();
+            if (header.Mode == PvpTournamentRules.BBads)
+            {
+                var lane = message["bbadsLane"]?.ToObject<BBadsLaneState>();
+                if (lane?.Units == null || lane.Projectiles == null)
+                    throw new RealtimeProtocolException("Incomplete BBads battle state.");
+                BBadsLaneReceived?.Invoke(header, lane);
+            }
             Publish(header, joined, players, cues, positions, (string)message["endReason"]);
         }
 

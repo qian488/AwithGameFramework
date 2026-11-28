@@ -53,6 +53,8 @@ Test.Domain 处理格子、合并与伤害。Test.Application 处理配置、刷
 
 从 `CombatShowcase` 选关页的 `Online PvP` 可进入采用帧同步的 Rain Pass 双人决斗，或采用状态同步的 BBads 双背包自动对战。 [启动和验证](design/pvp-framework-validation/integration.md) · [框架验证结论](design/pvp-framework-validation/framework-feedback.md)
 
+联机 BBads 的鱼为相邻的猫充能。召唤单位会沿战线攻击对方单位和基地。可从独立联机入口进入，也可在擂台赛打完 Rain Pass 后进入。 [BBads 基地攻防](design/pvp-framework-validation/bbads-pvp.md)
+
 同一入口选择 **Tournament** 可以打一场双玩法擂台赛。两名玩家用相同房间码、不同玩家名入场，按局就绪，最后查看比分、各局胜负和 BBads 终局背包。 [双玩法擂台赛](design/dual-mode-tournament/verification.md)
 
 擂台赛大厅由 `ui-prototypes/tournament.json` 生成，DevPanel 提供四种状态的浏览器预览。调整设计后可后台预检并更新 uGUI Prefab。 [界面编辑与验收](design/tournament-ui-pipeline/verification.md)

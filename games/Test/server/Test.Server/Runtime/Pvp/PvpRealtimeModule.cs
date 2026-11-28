@@ -395,6 +395,7 @@ namespace Test.Server.Pvp
             long tick = room?.Match?.Snapshot.Tick ?? 0;
             const int buttonMask = (int)(PvpButtons.Attack | PvpButtons.Guard | PvpButtons.Dodge | PvpButtons.Lock |
                 PvpButtons.Finish | PvpButtons.EquipSword | PvpButtons.EquipBow | PvpButtons.AttackPressed | PvpButtons.AttackReleased);
+            int allowedButtons = room?.Mode == "bbads" ? buttonMask | (int)PvpButtons.EquipReserveFish : buttonMask;
             string reason = null;
             if (input.ProtocolVersion != GameProtocol.Version) reason = "ProtocolVersion";
             else if (room == null || seat == null) reason = "SessionNotAttached";
@@ -402,7 +403,7 @@ namespace Test.Server.Pvp
                 reason = "SessionMismatch";
             else if (room.State != "Running" || room.Pending != null || room.StorageFailed ||
                 !room.Players.All(candidate => candidate?.Peer != null)) reason = "NotRunning";
-            else if (input.InputSequence <= 0 || (input.Buttons & ~buttonMask) != 0 ||
+            else if (input.InputSequence <= 0 || (input.Buttons & ~allowedButtons) != 0 ||
                 !ValidMoveX(room, input.MoveX) || !ValidAxis(input.MoveY) || !ValidAxis(input.AimX) || !ValidAxis(input.AimY))
                 reason = "InvalidInput";
             else if (input.InputSequence <= seat.LastReceived) reason = "Duplicate";
@@ -427,7 +428,7 @@ namespace Test.Server.Pvp
 
         private static bool ValidAxis(int value) => value >= -1000 && value <= 1000;
         private static bool ValidMoveX(Room room, int value) =>
-            room.Mode == "bbads" ? value >= 0 && value <= 2000 : ValidAxis(value);
+            room.Mode == "bbads" ? value >= 0 && value <= (BBadsPvpNetworkMatch.BoardColumns - 1) * 1000 : ValidAxis(value);
 
         private void Detach(Peer peer, bool leave)
         {
@@ -514,6 +515,7 @@ namespace Test.Server.Pvp
                 header,
                 players,
                 cues = events,
+                bbadsLane = snapshot.BBadsLane,
                 arrows = snapshot.Arrows.Select(arrow => new { x = arrow.Position.X, y = arrow.Position.Y, z = arrow.Position.Z }).ToArray(),
                 endReason = room.EndReason
             });

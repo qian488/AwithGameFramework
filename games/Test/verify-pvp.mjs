@@ -1,12 +1,12 @@
 import { spawn } from 'node:child_process';
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
-import { createServer } from 'node:net';
+import { createConnection, createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [serverDll, playerExe, reportPath, mode = 'rain-pass', scenario] = process.argv.slice(2);
 if (!serverDll || !playerExe || !reportPath || !['rain-pass', 'bbads', 'tournament'].includes(mode) ||
-    scenario && (mode !== 'tournament' || scenario !== 'split-restart'))
+    scenario && !(mode === 'tournament' && scenario === 'split-restart' || mode === 'bbads' && scenario === 'lane-rematch'))
     throw new Error('Pass Test.Server.dll, the Windows Player, a new report directory and the mode.');
 
 const output = resolve(reportPath);
@@ -25,6 +25,8 @@ await writeFile(config, JSON.stringify({ pvpPort: port, pvpTournamentDirectory: 
 const processes = [];
 const report = { mode, scenario, passed: false };
 const logs = [];
+const proxySockets = new Set();
+let proxy, proxyEnabled = true;
 
 function launch(executable, args) {
     const child = spawn(executable, args, { windowsHide: true });
@@ -36,7 +38,7 @@ function launch(executable, args) {
 }
 
 async function startServer() {
-    const server = launch('dotnet', [serverAssembly, '--config', config, '--run-for-seconds', '105']);
+    const server = launch('dotnet', [serverAssembly, '--config', config, '--run-for-seconds', '155']);
     server.child.stdout.on('data', data => logs.push(data.toString()));
     server.child.stderr.on('data', data => logs.push(data.toString()));
     let ready = false;
@@ -50,10 +52,10 @@ async function startServer() {
     return server;
 }
 
-async function interruptedRound(clients) {
+async function interruptedRound(clients, marker = /PVP_SMOKE_ROUND_ACTIVE mode=bbads matchId=([a-z0-9]+)/) {
     for (let attempt = 0; attempt < 300; attempt++) {
         const text = await readFile(clients[0].log, 'utf8').catch(() => '');
-        const match = text.match(/PVP_SMOKE_ROUND_ACTIVE mode=bbads matchId=([a-z0-9]+)/);
+        const match = text.match(marker);
         if (match) return match[1];
         if (clients.some(client => client.child.exitCode !== null))
             throw new Error('A Player stopped before BBads started.');
@@ -62,16 +64,38 @@ async function interruptedRound(clients) {
     throw new Error('BBads did not start before the restart deadline.');
 }
 
+async function startDisconnectProxy() {
+    proxy = createServer(client => {
+        if (!proxyEnabled) { client.destroy(); return; }
+        const upstream = createConnection({ host: '127.0.0.1', port });
+        for (const [socket, peer] of [[client, upstream], [upstream, client]]) {
+            proxySockets.add(socket);
+            socket.on('error', () => peer.destroy());
+            socket.on('close', () => { proxySockets.delete(socket); peer.destroy(); });
+        }
+        client.pipe(upstream).pipe(client);
+    });
+    await new Promise((ok, fail) => proxy.once('error', fail).listen(0, '127.0.0.1', ok));
+    return 'http://127.0.0.1:' + proxy.address().port;
+}
+
 try {
     await cp(dirname(resolve(serverDll)), stagedDirectory, { recursive: true });
     const server = await startServer();
+    const firstUrl = scenario === 'lane-rematch' ? await startDisconnectProxy() : serverUrl;
     const clients = ['alpha', 'beta'].map(player => {
         const result = join(output, player + '.json');
         const log = join(output, player + '.log');
+        const drawLane = player === 'beta' && scenario === 'lane-rematch';
+        const graphics = drawLane
+            ? ['-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720',
+                '-pvp-lane-capture', join(output, 'lane.png')]
+            : ['-nographics'];
         const launched = launch(resolve(playerExe), [
-            '-batchmode', '-nographics', '-logFile', log,
-            '-pvp-smoke', mode, '-pvp-server', serverUrl, '-pvp-room', 'player-smoke',
-            '-pvp-player', player, '-pvp-report', result, ...(scenario ? ['-pvp-split'] : [])
+            '-batchmode', ...graphics, '-logFile', log,
+            '-pvp-smoke', mode, '-pvp-server', player === 'alpha' ? firstUrl : serverUrl, '-pvp-room', 'player-smoke',
+            '-pvp-player', player, '-pvp-report', result,
+            ...(scenario === 'split-restart' ? ['-pvp-split'] : scenario === 'lane-rematch' ? ['-pvp-repeat-lane'] : [])
         ]);
         launched.child.stdout.resume();
         launched.child.stderr.resume();
@@ -83,11 +107,19 @@ try {
         await server.finished;
         await startServer();
     }
+    if (scenario === 'lane-rematch') {
+        report.interruptedMatchId = await interruptedRound(clients, /PVP_SMOKE_BBADS_SKIRMISH matchId=([a-z0-9]+)/);
+        proxyEnabled = false;
+        for (const socket of proxySockets) socket.destroy();
+        await delay(250);
+        proxyEnabled = true;
+    }
     const timeout = new AbortController();
     try {
         const exits = await Promise.race([
             Promise.all(clients.map(client => client.finished)),
-            delay(mode === 'tournament' ? 95000 : 45000, undefined, { signal: timeout.signal })
+            delay(scenario === 'lane-rematch' ? 140000 : mode === 'tournament' ? 115000 : 70000,
+                undefined, { signal: timeout.signal })
                 .then(() => { throw new Error('Windows PvP clients timed out.'); })
         ]);
         report.clientExits = exits;
@@ -122,11 +154,32 @@ try {
             first.finalSnapshot.serverTick !== second.finalSnapshot?.serverTick) {
             throw new Error('The two Windows clients did not report the same completed match.');
         }
+        if (scenario === 'lane-rematch') {
+            const before = first.snapshots.filter(snapshot => snapshot.matchId === report.interruptedMatchId);
+            const resumed = before.find(snapshot => snapshot.sessionEpoch > before[0].sessionEpoch &&
+                snapshot.firstUnits > 0 && snapshot.secondUnits > 0 && snapshot.localSimulationTick === 0);
+            const peer = resumed && second.snapshots.find(snapshot => snapshot.matchId === resumed.matchId &&
+                snapshot.sequence === resumed.sequence);
+            if (!peer || peer.stateHash !== resumed.stateHash || peer.laneSignature !== resumed.laneSignature ||
+                peer.players[0].health !== resumed.players[0].health || peer.players[1].health !== resumed.players[1].health ||
+                !second.snapshots.some(snapshot => snapshot.matchId === resumed.matchId && !snapshot.peerConnected) ||
+                !report.clients.every(client => client.roundFinals.length === 2 && client.laneResets > 0 &&
+                    client.activeAfterReset === 0 && client.laneReuseAfterRematch))
+                throw new Error('BBads did not restore a shared live lane and release presentation objects before the rematch.');
+            const png = await readFile(join(output, 'lane.png'));
+            if (png.length < 32 || png.readUInt32BE(0) !== 0x89504e47)
+                throw new Error('The graphics-enabled Player did not capture the live BBads lane.');
+            report.capture = 'lane.png';
+        }
     } finally { timeout.abort(); }
     report.passed = true;
 } catch (error) {
     report.error = error.message;
 } finally {
+    if (proxy) {
+        for (const socket of proxySockets) socket.destroy();
+        await new Promise(resolveClose => proxy.close(resolveClose));
+    }
     for (const { child, finished } of processes.reverse()) {
         if (child.exitCode === null && child.signalCode === null) child.kill();
         await finished.catch(() => {});

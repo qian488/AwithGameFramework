@@ -16,7 +16,8 @@ namespace Test.Domain.Combat.Pvp
         EquipSword = 32,
         EquipBow = 64,
         AttackPressed = 128,
-        AttackReleased = 256
+        AttackReleased = 256,
+        EquipReserveFish = 512
     }
 
     public enum PvpMatchStatus
