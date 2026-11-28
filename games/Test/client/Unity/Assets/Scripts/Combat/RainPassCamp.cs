@@ -75,6 +75,11 @@ namespace Test.Client.Combat
         internal CombatShowcase ActiveShowcase => showcase;
         internal UserSettingsService PlayerSettings => settings;
         internal Task SettingsOperation => settingsOperation;
+        internal bool CampInitialized { get; private set; }
+        internal bool CanLeaveCamp => CampInitialized && (Phase is ContractPhase.Opening or ContractPhase.Camp) && operation.IsCompleted &&
+            settingsOperation.IsCompleted && settingsView == null && leaderboardOperation.IsCompleted &&
+            leaderboardView == null && replayView == null && replayOperation.IsCompleted &&
+            expeditionView == null && expeditionViewOperation.IsCompleted;
         internal bool SettingsOpen => settingsView != null;
         internal Task ContentOperation => contentOperation;
         internal string ContentIssue => contentIssue;
@@ -171,6 +176,7 @@ namespace Test.Client.Combat
                 catch (Exception exception) { Debug.LogWarning($"Rain Pass leaderboard cache: {exception.Message}", this); }
             }
             if (downloads != null) await BeginContent(RefreshOffersAsync);
+            CampInitialized = true;
             if (Argument("-contract-evidence") != null || Argument("-scores-evidence") != null || Argument("-contract-replay-evidence") != null)
                 gameObject.AddComponent<ContractDownloadEvidence>().Run(this);
             if (Argument("-settings-evidence") != null) gameObject.AddComponent<PlayerSettingsEvidence>().Run(this);

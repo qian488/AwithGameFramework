@@ -14,6 +14,14 @@ namespace Test.Client.Combat
         private TournamentLobbyView tournamentLobby;
         internal TournamentLobbyView TournamentLobby => tournamentLobby;
         private bool TournamentLobbyVisible => tournamentLobby != null && tournamentLobby.IsOpen;
+        internal bool TournamentExitForfeits => joined != null && tournament?.Phase is not
+            (PvpTournament.Finished or PvpTournament.StorageError);
+
+        internal void OpenTournamentLobby()
+        {
+            SelectMode(PvpTournamentRules.Tournament);
+            UpdateTournamentLobby();
+        }
 
         private bool IsTournament => mode == PvpTournamentRules.Tournament;
         private string GameplayMode => IsTournament ? tournament?.Mode : mode;
@@ -55,7 +63,7 @@ namespace Test.Client.Combat
 
         private void UpdateTournamentLobby()
         {
-            if (!IsTournament || tournament?.Phase == Running && IsConnected &&
+            if (hubExitPrompt || !IsTournament || tournament?.Phase == Running && IsConnected &&
                 tournament.ConnectedMask == 3 && snapshot?.PeerConnected != false)
             {
                 if (TournamentLobbyVisible) tournamentLobby.Hide();

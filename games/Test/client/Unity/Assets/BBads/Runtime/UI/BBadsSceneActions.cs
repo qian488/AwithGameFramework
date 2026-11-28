@@ -33,15 +33,21 @@ namespace Test.Client.BBads
             ownedScenes.TryGetValue(scene.handle, out NavigationSession session) ? session.Host : null;
 
         public static bool IsTransitioning { get; private set; }
+        public static event Func<Scene, bool, bool> HostedBattleAction;
 
         public static bool TryEnterBattle() =>
             SceneManager.GetActiveScene().path != BattleScene && TryLoad(BattleScene);
 
-        public static bool TryRestart() =>
-            SceneManager.GetActiveScene().path == BattleScene && TryLoad(BattleScene);
+        public static bool TryRestart() => TryBattleAction(restart: true);
 
-        public static bool TryExit() =>
-            SceneManager.GetActiveScene().path == BattleScene && TryLoad(ExitScene);
+        public static bool TryExit() => TryBattleAction(restart: false);
+
+        static bool TryBattleAction(bool restart)
+        {
+            Scene scene = SceneManager.GetActiveScene();
+            if (scene.path != BattleScene) return false;
+            return HostedBattleAction?.Invoke(scene, restart) == true || TryLoad(restart ? BattleScene : ExitScene);
+        }
 
         static bool TryLoad(string path)
         {
@@ -189,6 +195,7 @@ namespace Test.Client.BBads
         {
             IsTransitioning = false;
             ownedScenes.Clear();
+            HostedBattleAction = null;
             CreateSceneBackend = CreateUnitySceneBackend;
             SceneManager.sceneLoaded -= InstallSceneButtons;
             SceneManager.sceneLoaded += InstallSceneButtons;
@@ -213,7 +220,7 @@ namespace Test.Client.BBads
 
             AddButton(hud, waveText, frame, RestartButton, "Restart", -306f, () => TryRestart());
             Button exit = AddButton(hud, waveText, frame, ExitButton, "Exit", 306f, () => TryExit());
-            exit.interactable = UnityEngine.Application.CanStreamedLevelBeLoaded(ExitScene);
+            exit.interactable = HostedBattleAction != null || UnityEngine.Application.CanStreamedLevelBeLoaded(ExitScene);
         }
 
         static void InstallEntryButton(Scene scene)

@@ -6,6 +6,7 @@ namespace Test.Client.Combat
     {
         private PvpClientShowcase pvp;
         private Transform soloActors;
+        private System.Action hostedPvpBack;
 
         internal PvpClientShowcase ActivePvp => pvp != null && pvp.isActiveAndEnabled ? pvp : null;
 
@@ -20,7 +21,9 @@ namespace Test.Client.Combat
             if (selected) OpenPvp();
         }
 
-        public bool OpenPvp()
+        public bool OpenPvp() => OpenPvp(null);
+
+        internal bool OpenPvp(System.Action hostedBack)
         {
             if (!IsReady || !IsTrialSelection || commission || playingReplay != null || trials?.IsSaving == true)
                 return false;
@@ -32,6 +35,7 @@ namespace Test.Client.Combat
                 pvp.Initialize(this, world, lens, characterScale);
             }
             soloActors = space.Fighter(0).Root.parent;
+            hostedPvpBack = hostedBack;
             soloActors.gameObject.SetActive(false);
             audio.Sleep();
             pvp.gameObject.SetActive(true);
@@ -41,10 +45,17 @@ namespace Test.Client.Combat
         internal void ClosePvp()
         {
             if (ActivePvp == null) return;
+            if (hostedPvpBack != null)
+            {
+                hostedPvpBack();
+                return;
+            }
             pvp.gameObject.SetActive(false);
             if (soloActors != null) soloActors.gameObject.SetActive(true);
             soloActors = null;
             ResetPresentation();
         }
+
+        internal bool OnlineSelectionReady => opponents != null && IsTrialSelection;
     }
 }

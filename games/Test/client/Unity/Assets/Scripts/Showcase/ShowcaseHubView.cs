@@ -1,0 +1,233 @@
+using System;
+using Test.Application.Showcase;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.UI;
+
+namespace Test.Client.Showcase
+{
+    internal sealed class ShowcaseHubView
+    {
+        private static readonly Color Ink = new Color32(231, 238, 244, 255);
+        private static readonly Color Muted = new Color32(160, 184, 203, 255);
+        private static readonly Color Night = new Color32(15, 23, 35, 255);
+        private static readonly Color Surface = new Color32(31, 45, 63, 255);
+        private static readonly Color Mint = new Color32(140, 225, 186, 255);
+        private static readonly string[] Titles = { "Effect Library", "Rain Pass", "BBads Battle", "Dual-Mode Tournament" };
+        private static readonly string[] Descriptions =
+            { "Preview nine particle effects", "Take a contract and challenge the Cedar Sentinel",
+                "Arrange your backpack and defend the base", "Play two combat modes with a second player" };
+        private static readonly Color32[] Accents =
+            { new Color32(129, 174, 251, 255), new Color32(140, 225, 186, 255),
+                new Color32(252, 195, 118, 255), new Color32(221, 159, 249, 255) };
+
+        private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+        private readonly RectTransform lobby, prompt;
+        private readonly EventSystem input;
+        private readonly Text status;
+        private readonly Action cancelLoad, cancelReturn, goBack;
+        private GameObject focusBeforePrompt;
+        private ShowcasePhase? previous;
+        private bool promptWasVisible;
+
+        internal readonly Canvas Canvas;
+        internal readonly Button[] Cards = new Button[Titles.Length];
+        internal readonly Button Cancel, Back, Retry, Stay, Forfeit;
+
+        internal ShowcaseHubView(Transform owner, Action<ShowcaseRoute> enter, Action cancel, Action back,
+            Action retry, Action stay, Action forfeit)
+        {
+            cancelLoad = cancel;
+            cancelReturn = stay;
+            goBack = back;
+            var canvas = new GameObject("Showcase UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler),
+                typeof(GraphicRaycaster));
+            canvas.transform.SetParent(owner, false);
+            Canvas = canvas.GetComponent<Canvas>();
+            Canvas.renderMode = RenderMode.ScreenSpaceOverlay;
+            Canvas.sortingOrder = 90;
+            var scaler = canvas.GetComponent<CanvasScaler>();
+            scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
+            scaler.referenceResolution = new Vector2(1280, 720);
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
+            RectTransform root = (RectTransform)canvas.transform;
+            lobby = Fill(root, "Lobby", Night);
+            Label(lobby, "Test Showcase", 48, Ink, new Rect(-466, 190, 930, 68), FontStyle.Bold);
+            for (int i = 0; i < Cards.Length; i++)
+            {
+                var route = (ShowcaseRoute)i;
+                float left = i % 2 == 0 ? -464 : 12;
+                float bottom = i < 2 ? -14 : -154;
+                var card = MakeButton(lobby, Titles[i], "", new Rect(left, bottom, 452, 116), () => enter(route));
+                Cards[i] = card;
+                var rect = (RectTransform)card.transform;
+                var accent = Fill(rect, "Accent", Accents[i]);
+                accent.anchorMax = new Vector2(0, 1);
+                accent.sizeDelta = new Vector2(5, 0);
+                accent.GetComponent<Image>().raycastTarget = false;
+                Label(rect, Titles[i], 25, Ink, new Rect(-198, 3, 392, 38), FontStyle.Bold);
+                Label(rect, Descriptions[i], 17, Muted, new Rect(-198, -37, 392, 34));
+            }
+            for (int i = 0; i < Cards.Length; i++)
+            {
+                int otherColumn = i ^ 1;
+                var links = new Navigation
+                {
+                    mode = Navigation.Mode.Explicit,
+                    selectOnLeft = Cards[otherColumn], selectOnRight = Cards[otherColumn],
+                    selectOnUp = Cards[i ^ 2], selectOnDown = Cards[i ^ 2]
+                };
+                Cards[i].navigation = links;
+            }
+            status = Label(lobby, "", 20, Ink, new Rect(-464, -251, 706, 68));
+            Cancel = MakeButton(lobby, "Cancel loading", "Cancel", new Rect(256, -239, 208, 50), cancel);
+            Retry = MakeButton(lobby, "Retry transition", "Retry", new Rect(256, -239, 208, 50), retry);
+
+            Back = MakeButton(root, "Return to showcase", "Back to Showcase", new Rect(0, 0, 206, 44), back);
+            RectTransform backRect = (RectTransform)Back.transform;
+            backRect.anchorMin = backRect.anchorMax = new Vector2(1, 0);
+            backRect.pivot = new Vector2(1, 0);
+            backRect.anchoredPosition = new Vector2(-22, 22);
+            prompt = Fill(root, "Confirm exit", new Color32(9, 15, 22, 200));
+            var dialog = Place(prompt, "Confirmation", new Rect(-270, -118, 540, 236));
+            dialog.gameObject.AddComponent<Image>().color = Surface;
+            Label(dialog, "Leave tournament?", 30, Ink, new Rect(-232, 50, 464, 46), FontStyle.Bold);
+            Label(dialog, "Leaving now forfeits the tournament.", 20, Muted, new Rect(-232, 4, 464, 40));
+            Stay = MakeButton(dialog, "Stay in tournament", "Stay", new Rect(-232, -82, 220, 50), stay);
+            Forfeit = MakeButton(dialog, "Confirm tournament exit", "Forfeit and Leave", new Rect(12, -82, 220, 50), forfeit);
+
+            var eventHost = new GameObject("Showcase Input");
+            eventHost.transform.SetParent(owner, false);
+            input = eventHost.AddComponent<EventSystem>();
+            eventHost.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+        }
+
+        internal void Show(ShowcasePhase phase, ShowcaseRoute route, bool allowBack, bool confirming)
+        {
+            bool inLobby = phase != ShowcasePhase.Playing;
+            bool loading = phase == ShowcasePhase.Loading;
+            bool error = phase is ShowcasePhase.LoadFailed or ShowcasePhase.ReturnFailed;
+            bool selectable = phase is ShowcasePhase.Lobby or ShowcasePhase.LoadFailed;
+            bool changingPhase = previous != phase;
+            if (confirming && !promptWasVisible) focusBeforePrompt = EventSystem.current?.currentSelectedGameObject;
+
+            lobby.gameObject.SetActive(inLobby);
+            Back.gameObject.SetActive(allowBack && !inLobby && !confirming);
+            prompt.gameObject.SetActive(confirming);
+            Cancel.gameObject.SetActive(loading);
+            Retry.gameObject.SetActive(error);
+            foreach (var card in Cards) card.interactable = selectable;
+            status.text = phase switch
+            {
+                ShowcasePhase.Loading => $"Loading {Titles[(int)route]}…",
+                ShowcasePhase.Returning => "Returning to the showcase…",
+                ShowcasePhase.LoadFailed => $"Could not open {Titles[(int)route]}. Retry or choose another demo.",
+                ShowcasePhase.ReturnFailed => "Could not finish closing the demo. Retry to return.",
+                _ => ""
+            };
+
+            bool ownInput = inLobby || ((allowBack || confirming) && (EventSystem.current == null || EventSystem.current == input));
+            SetInput(ownInput);
+            if (confirming && !promptWasVisible) Select(Stay.gameObject);
+            else if (!confirming && promptWasVisible && !inLobby)
+            {
+                var currentFocus = EventSystem.current?.currentSelectedGameObject;
+                if (currentFocus == null || !currentFocus.activeInHierarchy)
+                    Select(focusBeforePrompt != null && focusBeforePrompt.activeInHierarchy ? focusBeforePrompt :
+                        Back.gameObject.activeSelf ? Back.gameObject : null);
+                focusBeforePrompt = null;
+            }
+            else if (changingPhase && inLobby)
+                Select(loading ? Cancel.gameObject : error ? Retry.gameObject : selectable ? Cards[(int)route].gameObject : null);
+            else if (changingPhase && allowBack && EventSystem.current == input)
+                Select(Back.gameObject);
+
+            previous = phase;
+            promptWasVisible = confirming;
+        }
+
+        internal void UpdateInput(ShowcasePhase phase, ShowcaseRoute route, bool confirming)
+        {
+            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+            {
+                if (confirming) cancelReturn();
+                else if (phase == ShowcasePhase.Loading) cancelLoad();
+                else if (route != ShowcaseRoute.Tournament && Back.gameObject.activeSelf) goBack();
+            }
+        }
+
+        internal void SuspendLobbyInput()
+        {
+            SetInput(false);
+        }
+
+        private void SetInput(bool enabled)
+        {
+            if (enabled == input.gameObject.activeSelf) return;
+            if (!enabled && EventSystem.current == input) input.SetSelectedGameObject(null);
+            input.gameObject.SetActive(enabled);
+        }
+
+        private static void Select(GameObject target) => EventSystem.current?.SetSelectedGameObject(target);
+
+        private Button MakeButton(RectTransform parent, string name, string caption, Rect bounds, Action action)
+        {
+            var rect = Place(parent, name, bounds);
+            var image = rect.gameObject.AddComponent<Image>();
+            image.color = Color.white;
+            var button = rect.gameObject.AddComponent<Button>();
+            button.targetGraphic = image;
+            button.colors = new ColorBlock
+            {
+                normalColor = Surface, highlightedColor = new Color32(52, 75, 97, 255),
+                selectedColor = new Color32(52, 92, 101, 255), pressedColor = new Color32(54, 105, 97, 255),
+                disabledColor = new Color32(22, 32, 45, 255), colorMultiplier = 1, fadeDuration = 0
+            };
+            if (!string.IsNullOrEmpty(caption))
+            {
+                var text = Label(rect, caption, 19, Mint,
+                    new Rect(-bounds.width / 2, -bounds.height / 2, bounds.width, bounds.height), FontStyle.Bold);
+                text.alignment = TextAnchor.MiddleCenter;
+            }
+            button.onClick.AddListener(() => action());
+            return button;
+        }
+
+        private Text Label(RectTransform parent, string value, int size, Color color, Rect bounds, FontStyle style = FontStyle.Normal)
+        {
+            var rect = Place(parent, "Label", bounds);
+            var text = rect.gameObject.AddComponent<Text>();
+            text.font = font;
+            text.fontSize = size;
+            text.fontStyle = style;
+            text.color = color;
+            text.alignment = TextAnchor.MiddleLeft;
+            text.raycastTarget = false;
+            text.text = value;
+            return text;
+        }
+
+        private static RectTransform Place(RectTransform parent, string name, Rect bounds)
+        {
+            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
+            rect.SetParent(parent, false);
+            rect.anchorMin = rect.anchorMax = new Vector2(.5f, .5f);
+            rect.pivot = Vector2.zero;
+            rect.sizeDelta = bounds.size;
+            rect.anchoredPosition = bounds.position;
+            return rect;
+        }
+
+        private static RectTransform Fill(RectTransform parent, string name, Color color)
+        {
+            var rect = Place(parent, name, default);
+            rect.anchorMin = Vector2.zero;
+            rect.anchorMax = Vector2.one;
+            rect.offsetMin = rect.offsetMax = Vector2.zero;
+            rect.gameObject.AddComponent<Image>().color = color;
+            return rect;
+        }
+    }
+}

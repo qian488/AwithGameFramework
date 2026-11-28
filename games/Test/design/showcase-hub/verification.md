@@ -1,0 +1,35 @@
+# Test 统一试玩大厅验证
+
+在 Unity 2022.3.16f1 打开 `Assets/Scenes/ShowcaseHub.unity` 后进入 Play。也可以启动从该场景构建的 Windows Player。用键盘方向键或手柄方向键移动焦点，以 Enter 或 A 确认。
+
+- **Effect Library** 打开九个粒子预设。右下 **Back to Showcase** 返回。
+- **Rain Pass** 从营地接取委托。战斗暂停后撤退，或完成结算后回营地，再用 **Back to Showcase** 返回。
+- **BBads Battle** 使用战斗顶部的 **Restart** 和 **Exit**。从大厅进入时，重开仍属于同一试玩路线，退出后返回大厅。
+- **Dual-Mode Tournament** 进入擂台赛建房界面。两端连接同一个 Test.Server，用相同房间码和不同用户名加入。战报页使用 **Back** 返回。赛程中点 **Back to Showcase**，选择 **Stay** 继续当前赛程，或 **Forfeit and Leave** 弃权回大厅。
+
+## 后台复跑
+
+从仓库根目录在 PowerShell 执行。使用本机 Unity 可执行文件路径，选择新的证据目录。
+
+```powershell
+$editor = '<Unity.exe>'
+$scenes = @(
+    'Assets/Scenes/EffectShowcase.unity'
+    'Assets/Scenes/RainPassCamp.unity'
+    'Assets/BBads/Scenes/BBadsBattle.unity'
+    'Assets/Scenes/CombatShowcase.unity'
+    'Assets/Scenes/SampleScene.unity'
+)
+& tools/verify-game-unity.ps1 -Name Test -EditorPath $editor -RunTests -ReleasePlayer `
+    -BuildScene 'Assets/Scenes/ShowcaseHub.unity' -AdditionalBuildScenes $scenes
+$summary = Get-Content -Raw '<本次 Unity 验证目录>/summary.json' | ConvertFrom-Json
+dotnet build games/Test/server/Test.Server/Test.Server.csproj
+node games/Test/verify-showcase.mjs 'artifacts/bin/Test.Server/Debug/net8.0/Test.Server.dll' `
+    $summary.player 'artifacts/ShowcaseHub'
+```
+
+汇总报告为证据目录下的 `report.json`。单机用例记录三轮进出、焦点、场景与资源计数、存档损坏时的返回路径，以及两种分辨率的大厅、加载和错误截图。两组联机用例使用本机 Test.Server，分别检查完赛和主动弃权。隔离工程由构建命令清理，Player 只供本次复跑使用。复跑完成后清理同批次的 Player，保留报告、日志和截图。 [仓库验证命令](../../../../docs/reference/verification.md) · [实测记录](../../../../docs/validation/latest.md)
+
+## 人工体验
+
+从大厅场景启动 Play。用实体手柄进入四项玩法，检查退出后焦点、转场时的画面与音频。联机体验按上面的双人入口操作。 [需求及预期](brief.md)

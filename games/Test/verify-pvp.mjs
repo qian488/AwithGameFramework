@@ -6,9 +6,12 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const [serverDll, playerExe, reportPath, mode = 'rain-pass', scenario] = process.argv.slice(2);
 if (!serverDll || !playerExe || !reportPath || !['rain-pass', 'bbads', 'tournament'].includes(mode) ||
-    scenario && !(mode === 'tournament' && scenario === 'split-restart' || mode === 'bbads' && scenario === 'lane-rematch'))
+    scenario && !(mode === 'tournament' && ['split-restart', 'showcase', 'showcase-forfeit'].includes(scenario) ||
+        mode === 'bbads' && scenario === 'lane-rematch'))
     throw new Error('Pass Test.Server.dll, the Windows Player, a new report directory and the mode.');
 
+const fromShowcase = scenario === 'showcase' || scenario === 'showcase-forfeit';
+const forfeit = scenario === 'showcase-forfeit';
 const output = resolve(reportPath);
 await mkdir(output);
 const portProbe = createServer();
@@ -95,7 +98,9 @@ try {
             '-batchmode', ...graphics, '-logFile', log,
             '-pvp-smoke', mode, '-pvp-server', player === 'alpha' ? firstUrl : serverUrl, '-pvp-room', 'player-smoke',
             '-pvp-player', player, '-pvp-report', result,
-            ...(scenario === 'split-restart' ? ['-pvp-split'] : scenario === 'lane-rematch' ? ['-pvp-repeat-lane'] : [])
+            ...(scenario === 'split-restart' ? ['-pvp-split'] : scenario === 'lane-rematch' ? ['-pvp-repeat-lane'] : []),
+            ...(fromShowcase ? ['-pvp-from-showcase', 'yes'] : []),
+            ...(forfeit ? ['-pvp-forfeit', 'yes'] : [])
         ]);
         launched.child.stdout.resume();
         launched.child.stderr.resume();
@@ -126,8 +131,13 @@ try {
         report.clients = await Promise.all(clients.map(async client => JSON.parse(await readFile(client.result, 'utf8'))));
         const [first, second] = report.clients;
         if (exits.some(code => code !== 0) || !first.passed || !second.passed || first.slot === second.slot ||
-            first.winner !== second.winner) throw new Error('A Windows client did not report the expected result.');
-        if (mode === 'tournament') {
+            !forfeit && first.winner !== second.winner) throw new Error('A Windows client did not report the expected result.');
+        if (fromShowcase && !report.clients.every(client => client.hubReturned))
+            throw new Error('Both tournament members must return to the showcase and release their sessions.');
+        if (forfeit) {
+            if (second.forfeitReason !== 'PlayerLeft' || second.winner !== second.slot || !second.tournamentId)
+                throw new Error('The other player did not receive the authoritative forfeit result.');
+        } else if (mode === 'tournament') {
             const summary = client => client.roundFinals.map(round =>
                 [round.matchId, round.serverTick, round.stateHash, round.localSimulationTick]);
             if (!first.tournamentId || first.tournamentId !== second.tournamentId ||

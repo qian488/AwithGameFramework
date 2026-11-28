@@ -43,6 +43,7 @@ namespace Test.Client.Combat
         internal Button Join => join;
         internal Button Ready => ready;
         internal Button Details => details;
+        internal Button Back => back;
 
         public void Initialize(string address, string roomCode, string playerName,
             Func<Task> connect, Func<Task> confirm, Func<Task> reconnect, Action close)

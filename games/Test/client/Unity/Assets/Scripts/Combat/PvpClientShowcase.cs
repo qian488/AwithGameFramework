@@ -57,6 +57,7 @@ namespace Test.Client.Combat
         private int winner = -1, occupancy;
         private float cueUntil, disconnectedAt = -1;
         private bool menu;
+        private bool hubExitPrompt;
         private float forward, back, left, right;
         private bool attack, guard;
         private PvpButtons edges;
@@ -288,11 +289,12 @@ namespace Test.Client.Combat
             }
         }
 
-        private bool ControlsEnabled => joined != null && roomState == Running && !menu && GameplayMode == RainPassMode;
+        private bool ControlsEnabled => joined != null && roomState == Running && !menu && !hubExitPrompt && GameplayMode == RainPassMode;
         private bool InCombat => ControlsEnabled && IsConnected;
 
         internal void ReceiveInput(InputActionEvent action)
         {
+            if (hubExitPrompt) return;
             bool pressed = action.Phase == InputActionPhase.Pressed;
             bool held = action.Phase != InputActionPhase.Released;
             if (action.Action == "pause" && pressed)
@@ -582,7 +584,7 @@ namespace Test.Client.Combat
 
         private void OnGUI()
         {
-            if (TournamentLobbyVisible) return;
+            if (hubExitPrompt || TournamentLobbyVisible) return;
             var matrix = GUI.matrix;
             float scale = Mathf.Min(1.4f, Screen.width / 730f, Screen.height / 690f);
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale, scale, 1));
@@ -786,6 +788,15 @@ namespace Test.Client.Combat
             tournament = null;
             ResetMatchView();
             return closing;
+        }
+
+        internal void ShowHubExitPrompt(bool visible)
+        {
+            hubExitPrompt = visible;
+            ResetInput();
+            backpackCommand = PvpButtons.None;
+            if (visible) SetCursor(false);
+            UpdateTournamentLobby();
         }
 
         private sealed class Connection : IDisposable

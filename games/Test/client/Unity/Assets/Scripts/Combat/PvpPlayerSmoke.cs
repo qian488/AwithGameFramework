@@ -5,6 +5,8 @@ using System.Linq;
 using System.Threading.Tasks;
 using Test.Application.Combat.Pvp;
 using Test.Application.Protocol;
+using Test.Application.Showcase;
+using Test.Client.Showcase;
 using Test.Domain.Combat.Pvp;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -27,6 +29,7 @@ namespace Test.Client.Combat
         private int readyVersion;
         private string lastActiveRound;
         private PvpTournamentState finishedTournament;
+        private ShowcaseHub showcaseHub;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void StartFromCommandLine()
@@ -59,25 +62,40 @@ namespace Test.Client.Combat
                 UnityEngine.Application.runInBackground = true;
                 QualitySettings.vSyncCount = 0;
                 UnityEngine.Application.targetFrameRate = 60;
-                if (SceneManager.GetActiveScene().path != CombatShowcase.ScenePath)
-                    SceneManager.LoadScene(CombatShowcase.ScenePath, LoadSceneMode.Single);
-
-                CombatShowcase showcase = null;
-                await WaitForAsync(() =>
+                if (RainPassCamp.Argument("-pvp-from-showcase") == "yes")
                 {
-                    if (showcase == null) showcase = FindObjectOfType<CombatShowcase>();
-                    if (showcase != null && showcase.Failure != null)
-                        throw new InvalidOperationException("CombatShowcase failed to start.", showcase.Failure);
-                    return showcase != null && showcase.IsReady;
-                }, 30, "CombatShowcase did not become ready.");
-                if (!showcase.OpenPvp()) throw new InvalidOperationException("Could not open Online PvP from CombatShowcase.");
+                    showcaseHub = await ShowcasePlayerSmoke.ReadyAsync();
+                    ShowcasePlayerSmoke.Click(showcaseHub.View.Cards[(int)ShowcaseRoute.Tournament]);
+                    await ShowcasePlayerSmoke.Playing(showcaseHub);
+                }
+                else
+                {
+                    if (SceneManager.GetActiveScene().path != CombatShowcase.ScenePath)
+                        SceneManager.LoadScene(CombatShowcase.ScenePath, LoadSceneMode.Single);
 
-                client = showcase.ActivePvp;
+                    CombatShowcase showcase = null;
+                    await WaitForAsync(() =>
+                    {
+                        if (showcase == null) showcase = FindObjectOfType<CombatShowcase>();
+                        if (showcase != null && showcase.Failure != null)
+                            throw new InvalidOperationException("CombatShowcase failed to start.", showcase.Failure);
+                        return showcase != null && showcase.IsReady;
+                    }, 30, "CombatShowcase did not become ready.");
+                    if (!showcase.OpenPvp()) throw new InvalidOperationException("Could not open Online PvP from CombatShowcase.");
+                    client = showcase.ActivePvp;
+                }
+                if (showcaseHub != null) client = showcaseHub.Tournament;
                 await client.StartSmokeAsync(this, report.server, report.roomId, report.playerId, report.mode);
                 if (report.mode == PvpTournamentRules.Tournament)
                     report.nativeJoin = client.TournamentLobby != null && client.TournamentLobby.Joining.IsCompletedSuccessfully;
                 if (report.slot < 0) throw new InvalidOperationException(client.ConnectionError ?? "PvP join failed.");
 
+                if (showcaseHub != null && RainPassCamp.Argument("-pvp-forfeit") == "yes")
+                {
+                    await VerifyForfeitAsync();
+                    report.passed = true;
+                    return;
+                }
                 bool tournament = report.mode == PvpTournamentRules.Tournament;
                 await WaitForAsync(() => (tournament ? finishedTournament != null : report.finalSnapshot != null) || sessionFailure != null,
                     tournament ? 110 : 65,
@@ -86,6 +104,14 @@ namespace Test.Client.Combat
                 if (tournament) ValidateTournament();
                 else ValidateResult();
                 if (repeatLane) await PlayLaneAgainAsync();
+                if (showcaseHub != null)
+                {
+                    await ReturnToShowcaseAsync();
+                    ShowcasePlayerSmoke.Click(showcaseHub.View.Cards[(int)ShowcaseRoute.Tournament]);
+                    await ShowcasePlayerSmoke.Playing(showcaseHub);
+                    ShowcasePlayerSmoke.Need(showcaseHub.Tournament.TournamentLobby.Page == "join", "A fresh tournament can be opened");
+                    await ReturnToShowcaseAsync();
+                }
                 report.passed = true;
             }
             catch (Exception exception)
@@ -101,6 +127,41 @@ namespace Test.Client.Combat
                 }
                 Finish();
             }
+        }
+
+        private async Task VerifyForfeitAsync()
+        {
+            if (report.playerId == "alpha")
+            {
+                await WaitForAsync(() => lastActiveRound != null && showcaseHub.View.Back.isActiveAndEnabled, 45,
+                    "Did not enter an active tournament round.");
+                ShowcasePlayerSmoke.Click(showcaseHub.View.Back);
+                ShowcasePlayerSmoke.Need(showcaseHub.View.Forfeit.isActiveAndEnabled, "Forfeit confirmation was not displayed");
+                ShowcasePlayerSmoke.Click(showcaseHub.View.Stay);
+                ShowcasePlayerSmoke.Need(client.IsConnected && showcaseHub.Phase == ShowcasePhase.Playing, "Cancelling forfeit closed the game");
+                ShowcasePlayerSmoke.Click(showcaseHub.View.Back);
+                ShowcasePlayerSmoke.Click(showcaseHub.View.Forfeit);
+                showcaseHub.View.Forfeit.onClick.Invoke();
+                await ShowcasePlayerSmoke.Returned(showcaseHub, ShowcaseRoute.Tournament);
+                report.hubReturned = true;
+            }
+            else
+            {
+                await WaitForAsync(() => finishedTournament != null || sessionFailure != null, 60, "Missing opponent forfeit result.");
+                if (finishedTournament?.EndReason != "PlayerLeft" || finishedTournament.Winner != report.slot)
+                    throw new InvalidOperationException("The server did not record the remaining player as the winner.");
+                report.winner = finishedTournament.Winner;
+                report.tournamentId = finishedTournament.TournamentId;
+                report.forfeitReason = finishedTournament.EndReason;
+                await ReturnToShowcaseAsync();
+            }
+        }
+
+        private async Task ReturnToShowcaseAsync()
+        {
+            ShowcasePlayerSmoke.Click(showcaseHub.Tournament.TournamentLobby.Back);
+            await ShowcasePlayerSmoke.Returned(showcaseHub, ShowcaseRoute.Tournament);
+            report.hubReturned = true;
         }
 
         private async Task PlayLaneAgainAsync()
@@ -405,6 +466,8 @@ namespace Test.Client.Combat
             public string error, mode, server, roomId, playerId, matchId, unityVersion, endReason;
             public bool batchMode;
             public bool nativeJoin;
+            public bool hubReturned;
+            public string forfeitReason;
             public bool laneReuseAfterRematch;
             public int nativeReady;
             public int slot = -1, winner = -1, inputsSent;

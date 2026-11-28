@@ -28,6 +28,7 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 ## 演示场景
 
+- `Assets/Scenes/ShowcaseHub.unity` 是 Windows Player 的默认入口。大厅可依次试玩特效库、雨夜委托、BBads 单机和双玩法擂台赛，返回时焦点回到入口卡片。 [操作与后台复跑](design/showcase-hub/verification.md)
 - `Assets/Scenes/EffectShowcase.unity` 用于比较九个预设。进入 Play Mode 后，在 Game 窗口左侧切换效果。天气、火焰和星光会持续发射，闪电与爆发结束后可点 `Replay` 重播。
 - `Assets/Scenes/SampleScene.unity` 用于验证 `GameHost`。场景中的星环实例关闭了 `Play On Enable`，由宿主控制首播和每 3 秒重播。
 - `Assets/Scenes/CombatShowcase.unity` 包含雨夜试炼和原版 Rain Pass。打开后点击 Play，或使用 `Tools > Test > Rain Pass > Open and Play`。
@@ -36,7 +37,7 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 ## BBads 背包战斗
 
-在 Unity 中打开 `BBadsBattle.unity` 并点击 Play，也可从 `SampleScene` 的 **Open BBads** 进入。战斗上方的 **Restart** 重开，**Exit** 返回 Test 的粒子场景。默认按源配置自动摆放和合并。要检查手动拖放，在战斗场景的 `BattleDemoBootstrap` 上关闭 **Auto Place Items**，再将道具拖入背包。相邻的鱼给猫道具充能，猫道具召唤单位，敌人按波次产生，基地毁坏后停止刷怪。
+从试玩大厅的 **BBads Battle** 或 `SampleScene` 的 **Open BBads** 可以进入背包战斗，也可在 Unity 直接打开 `BBadsBattle.unity` 并点击 Play。战斗上方的 **Restart** 重开，**Exit** 返回入口场景。直接打开战斗场景时，**Exit** 返回 `SampleScene`。默认按源配置自动摆放和合并。要检查手动拖放，在战斗场景的 `BattleDemoBootstrap` 上关闭 **Auto Place Items**，再将道具拖入背包。相邻的鱼给猫道具充能，猫道具召唤单位，敌人按波次产生，基地毁坏后停止刷怪。
 
 Test.Domain 处理格子、合并与伤害。Test.Application 处理配置、刷怪、召唤顺序和充能。Unity 负责拖拽、场景接线、碰撞、动画、HUD 和资源表现。修改 CSV 后运行 `tools/game.ps1 config -Name Test`，修改外部 C# 后运行 `tools/game.ps1 sync -Name Test`。 [BBads 配置](configuration/BBads/README.md)
 

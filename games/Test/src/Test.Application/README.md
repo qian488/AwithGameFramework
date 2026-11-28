@@ -4,6 +4,8 @@
 
 `PvpTournament` 将逐局结果转换为可恢复的赛程状态与战报。客户端通过同一会话接收阶段切换，按对局标识重置本地演算和输入游标。 [擂台赛](../../design/dual-mode-tournament/verification.md)
 
+`ShowcaseNavigation` 管理试玩路线、取消、返回和失败重试。它用 `NavigationStack` 提交进入成功的路线，等待旧请求和场景清理完成后再启动下一条路线。客户端提供原生场景打开与关闭操作。 [统一试玩大厅](../../design/showcase-hub/brief.md)
+
 本游戏的命令式应用层，目标为 .NET Standard 2.1 / C# 9。依赖 Domain 和公共框架。当前客户端接入保留 Core、Data、Gameplay 作为现代适配器的构建基线；Networking 是可选能力，可按需求同时调整项目引用和游戏 `module.json` 的模块依赖。
 
 `Runtime` 是唯一源码目录。应用层负责采集事实、调用领域规则、提交状态以及执行显式效果。接口使用普通 C# 数据和 `Task`，不要引入 Unity、Godot 或服务端基础设施类型。
