@@ -14,6 +14,7 @@
 ```powershell
 $editor = '<Unity.exe>'
 $scenes = @(
+    'Assets/Scenes/RainPassRaid.unity'
     'Assets/Scenes/EffectShowcase.unity'
     'Assets/Scenes/RainPassCamp.unity'
     'Assets/BBads/Scenes/BBadsBattle.unity'
