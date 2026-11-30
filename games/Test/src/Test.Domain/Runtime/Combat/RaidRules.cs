@@ -104,6 +104,7 @@ namespace Test.Domain.Combat
         public bool RescueUsed { get; internal set; }
         public RaidOutcome Outcome { get; internal set; }
         public ArrowFlight? Arrow { get; internal set; }
+        public int? ArrowsRemaining { get; internal set; }
         internal int Chain, ChainMove, NextAttack;
         internal int Pattern;
     }
@@ -124,6 +125,24 @@ namespace Test.Domain.Combat
             NextAttack = 35
         };
 
+        public static RaidState Start(RaidBalance rules, Vitality sword, Vitality bow, int arrows)
+        {
+            if (arrows < 0) throw new ArgumentOutOfRangeException(nameof(arrows));
+            var state = Start(rules);
+            var first = state.Sword;
+            var second = state.Bow;
+            first.Vitality = Carry(sword);
+            second.Vitality = Carry(bow);
+            state.Sword = first;
+            state.Bow = second;
+            state.ArrowsRemaining = arrows;
+            return state;
+
+            Vitality Carry(Vitality actor) => new Vitality(
+                actor.Alive ? Math.Min(actor.Health, rules.Health) : rules.RescuedHealth,
+                Math.Clamp(actor.Posture, 0, rules.Posture - 1));
+        }
+
         public static RaidState Step(RaidBalance rules, RaidState state, RaidInput swordInput, RaidInput bowInput)
         {
             if (state.Outcome != RaidOutcome.Fighting) return state;
@@ -133,6 +152,8 @@ namespace Test.Domain.Combat
             var boss = state.Boss;
             sword.Contact = bow.Contact = boss.Contact = ContactResult.Miss;
             UpdatePlayer(ref sword, swordInput, boss.Position, SwordStrike, state.Tick, rules.Posture);
+            if (state.ArrowsRemaining == 0 && bowInput.Attack)
+                bowInput = new RaidInput(bowInput.Move, guard: bowInput.Guard, dodge: bowInput.Dodge, rescue: bowInput.Rescue);
             UpdatePlayer(ref bow, bowInput, boss.Position, BowRules.Shot, state.Tick, rules.Posture);
             UpdateBoss(rules, ref state, ref boss, sword, bow);
 
@@ -247,8 +268,11 @@ namespace Test.Domain.Combat
         private static void AdvanceArrow(RaidBalance rules, ref RaidState state, ref RaidActor bow, ref RaidActor boss)
         {
             if (bow.Vitality.Alive && bow.Phase == AttackPhase.Active && bow.Elapsed == bow.Move.Windup && state.Arrow == null)
+            {
                 state.Arrow = BowRules.Launch(Point(bow.Position, 1.16f), Point(boss.Position, 1.1f),
                     Point(Direction(boss.Position - bow.Position, bow.Facing), 0));
+                if (state.ArrowsRemaining.HasValue) state.ArrowsRemaining--;
+            }
             if (state.Arrow is not ArrowFlight flight) return;
             var next = BowRules.Advance(flight, 1f / StepsPerSecond);
             Vector3 segment = next.Position - flight.Position;

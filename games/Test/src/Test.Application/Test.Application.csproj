@@ -11,6 +11,7 @@
     <Compile Include="Runtime/**/*.cs" />
     <EmbeddedResource Include="../../configuration/rain-pass-opponents.json" LogicalName="Test.RainPass.Opponents.json" />
     <EmbeddedResource Include="../../configuration/rain-pass-coop.json" LogicalName="Test.RainPass.Coop.json" />
+    <EmbeddedResource Include="../../configuration/expedition.json" LogicalName="Test.RainPass.Expedition.json" />
     <EmbeddedResource Include="../../configuration/BBads/*.csv" LogicalName="Test.BBads.%(Filename).csv" />
     <EmbeddedResource Include="Runtime/Generated/Configuration/*.json" LogicalName="Test.RainPass.%(Filename)%(Extension)" />
     <ProjectReference Include="../Test.Domain/Test.Domain.csproj" />

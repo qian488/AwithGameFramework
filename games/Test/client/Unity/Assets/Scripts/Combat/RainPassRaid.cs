@@ -5,15 +5,17 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Unity.Hosting;
 using Test.Application.Combat;
+using Test.Application.Expedition;
 using Test.Domain.Combat;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
 namespace Test.Client.Combat
 {
-    public sealed class RainPassRaid : GameHostBehaviour
+    public sealed partial class RainPassRaid : GameHostBehaviour
     {
         public const string ScenePath = "Assets/Scenes/RainPassRaid.unity";
+        public const string ExpeditionScenePath = "Assets/Scenes/RainPassCoopExpedition.unity";
         [SerializeField] private Shader surfaceShader;
         [SerializeField] private Shader effectsShader;
         private RaidContent content;
@@ -25,6 +27,8 @@ namespace Test.Client.Combat
         private Task saving = Task.CompletedTask;
         private string saveIssue;
         private bool mounted, closing;
+        private bool expeditionMode;
+        private CoopExpeditionSession expedition;
 
         internal bool Initialized { get; private set; }
         internal RaidSession Session => session;
@@ -35,18 +39,23 @@ namespace Test.Client.Combat
 
         protected override async Task OnStartedAsync()
         {
+            expeditionMode = gameObject.scene.path == ExpeditionScenePath;
             var loaded = await RaidContent.LoadAsync();
             if (closing || this == null) return;
             content = loaded;
             string profile = RainPassCamp.Argument("-contract-data") ?? UnityEngine.Application.persistentDataPath;
             session = new RaidSession(content.Balance, Path.Combine(profile, "RainPassCoop"), Host.Events);
-            try { await session.OpenAsync(); }
-            catch (Exception error) { Debug.LogWarning($"Rain Pass co-op could not read its best time: {error}", this); }
+            if (expeditionMode) await OpenExpeditionAsync(profile);
+            else
+            {
+                try { await session.OpenAsync(); }
+                catch (Exception error) { Debug.LogWarning($"Rain Pass co-op could not read its best time: {error}", this); }
+            }
             if (closing || this == null) return;
             arena = new RaidArena(transform, content, surfaceShader, effectsShader);
             devices = new RaidDevices(session);
             session.Stepped += arena.PlayCues;
-            view = new RaidView(transform, ConfirmMenu, Leave);
+            view = new RaidView(transform, ConfirmMenu, Leave, ChangeExpeditionOption);
             arena.Present(session);
             Initialized = true;
             mounted = SceneManager.GetActiveScene() == gameObject.scene && SceneManager.sceneCount == 1;
@@ -62,6 +71,7 @@ namespace Test.Client.Combat
             if (!IsReady || !Initialized || !mounted || closing) return;
             bool focused = UnityEngine.Application.isFocused || UnityEngine.Application.isBatchMode;
             session.SetFocus(focused);
+            if (expeditionMode && UpdateExpeditionMenu(focused)) return;
             var original = session.Phase;
             bool claimedFirst = focused && devices.Poll();
             var first = devices.PlayerOne;
@@ -84,7 +94,9 @@ namespace Test.Client.Combat
             var bow = devices.Read(1);
             session.Advance(Time.unscaledDeltaTime, sword, bow, RaidDevices.Neutral(sword) && RaidDevices.Neutral(bow));
             if (original != RaidPhase.Result && session.Phase == RaidPhase.Result && session.State.Outcome == RaidOutcome.Victory)
-                saving = SaveAsync();
+            {
+                saving = expeditionMode ? RunExpeditionActionAsync(FinishExpeditionLegAsync) : SaveAsync();
+            }
             arena.Present(session);
             view.Show(session, content, devices, mounted, !saving.IsCompleted, saveIssue);
         }
@@ -92,11 +104,12 @@ namespace Test.Client.Combat
         private void ConfirmMenu()
         {
             if (!saving.IsCompleted || closing) return;
+            if (expeditionMode && HandleExpeditionConfirm()) return;
             if (session.Phase == RaidPhase.Paused) session.TogglePause();
             else if (session.Phase == RaidPhase.Result)
             {
                 if (saveIssue != null) saving = SaveAsync();
-                else session.Retry();
+                else if (session.Retry() && expeditionMode) StartRecording();
             }
         }
 
@@ -137,14 +150,16 @@ namespace Test.Client.Combat
             {
                 raid.closing = true;
                 raid.view?.Dispose();
-                raid.devices?.Dispose();
+                raid.expeditionCancellation.Cancel();
                 await raid.saving;
+                raid.devices?.Dispose();
                 if (raid.session != null)
                 {
                     if (raid.arena != null) raid.session.Stepped -= raid.arena.PlayCues;
                     raid.session.Dispose();
                 }
                 raid.arena?.Dispose();
+                await raid.DisposeExpeditionAsync();
             }
         }
     }

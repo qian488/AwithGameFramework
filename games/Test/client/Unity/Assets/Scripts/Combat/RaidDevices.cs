@@ -20,7 +20,7 @@ namespace Test.Client.Combat
         internal string Label(int seat) => devices[seat] is Keyboard ? "Keyboard + mouse" :
             devices[seat] is Gamepad gamepad ? gamepad.displayName : "No device";
 
-        internal bool Poll()
+        internal bool Poll(bool startWhenReady = true)
         {
             for (int seat = 0; seat < devices.Length; seat++)
             {
@@ -39,7 +39,7 @@ namespace Test.Client.Combat
                 int seat = Array.IndexOf(devices, device);
                 if (seat >= 0)
                 {
-                    if (session.Phase == RaidPhase.Lobby) session.ToggleReady(seat);
+                    if (session.Phase == RaidPhase.Lobby) session.ToggleReady(seat, startWhenReady);
                     continue;
                 }
                 if (device is Keyboard && Array.Exists(devices, candidate => candidate is Keyboard)) continue;
@@ -99,6 +99,13 @@ namespace Test.Client.Combat
         {
             Gamepad pad => pad.startButton.wasPressedThisFrame,
             Keyboard keyboard => keyboard.escapeKey.wasPressedThisFrame,
+            _ => false
+        };
+
+        internal static bool ChangeOption(InputDevice device) => device switch
+        {
+            Gamepad pad => pad.buttonNorth.wasPressedThisFrame,
+            Keyboard key => key.gKey.wasPressedThisFrame,
             _ => false
         };
 

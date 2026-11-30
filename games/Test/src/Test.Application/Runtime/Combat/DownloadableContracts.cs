@@ -43,8 +43,8 @@ namespace Test.Application.Combat
 
         public DownloadableContracts(Uri feed, string directory)
         {
-            if (!feed.IsAbsoluteUri || !feed.AbsolutePath.EndsWith("/", StringComparison.Ordinal) ||
-                (feed.Scheme != Uri.UriSchemeHttp && feed.Scheme != Uri.UriSchemeHttps))
+            if (feed != null && (!feed.IsAbsoluteUri || !feed.AbsolutePath.EndsWith("/", StringComparison.Ordinal) ||
+                (feed.Scheme != Uri.UriSchemeHttp && feed.Scheme != Uri.UriSchemeHttps)))
                 throw new ArgumentException("The contract feed needs an HTTP(S) directory URL ending in /.", nameof(feed));
             this.feed = feed;
             this.directory = directory;
@@ -52,7 +52,7 @@ namespace Test.Application.Combat
 
         public async Task<IReadOnlyList<DownloadableContractOffer>> ReadOffersAsync(CancellationToken token)
         {
-            var bytes = await GetAsync(new Uri(feed, "index.json"), token);
+            var bytes = await GetAsync(new Uri(RequireFeed(), "index.json"), token);
             var offers = await ReadOffersAsync(bytes);
             var path = Path.Combine(directory, "index.json");
             Directory.CreateDirectory(directory);
@@ -66,6 +66,8 @@ namespace Test.Application.Combat
             finally { File.Delete(pending); }
             return offers;
         }
+
+        public bool HasFeed => feed != null;
 
         public async Task<IReadOnlyList<DownloadableContractOffer>> ReadCachedOffersAsync()
         {
@@ -99,7 +101,7 @@ namespace Test.Application.Combat
         public async Task<InstalledContract> InstallAsync(DownloadableContractOffer offer, CancellationToken token)
         {
             if (!Valid(offer.Id) || !Valid(offer.Version)) throw new InvalidDataException("Invalid contract offer.");
-            var source = new Uri(feed, offer.Id + "/" + offer.Version + "/");
+            var source = new Uri(RequireFeed(), offer.Id + "/" + offer.Version + "/");
             var manifest = ContentManifest.FromJson(await GetAsync(new Uri(source, "content-manifest.json"), token));
             if (manifest.Version != offer.Version) throw new InvalidDataException("The manifest version differs from the offer.");
             await using var updater = For(offer.Id);
@@ -139,6 +141,8 @@ namespace Test.Application.Combat
         }
 
         private static bool Valid(string value) => value != null && Slug.IsMatch(value);
+
+        private Uri RequireFeed() => feed ?? throw new InvalidOperationException("Configure a contract feed to download content.");
 
         private async Task<byte[]> GetAsync(Uri address, CancellationToken token)
         {

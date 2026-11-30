@@ -24,6 +24,7 @@ namespace Test.Application.Expedition
         public int PostureLimit { get; set; }
         public int RecoveryBonus { get; set; }
         public int RewardAmount { get; set; }
+        public CoopLegReport CoopFirstLeg { get; set; }
     }
 
     public sealed class ExpeditionResult
@@ -32,6 +33,7 @@ namespace Test.Application.Expedition
         public int SecondTicks { get; set; }
         public int Reward { get; set; }
         public bool Pending { get; set; }
+        public CoopLegReport CoopFinalLeg { get; set; }
     }
 
     public sealed partial class ExpeditionSession
@@ -105,11 +107,12 @@ namespace Test.Application.Expedition
                 Id = current.Id, Version = current.Version, Route = current.Route, Gear = current.Gear,
                 Fingerprint = current.Fingerprint, Supply = supply, FirstTicks = current.FirstTicks,
                 Arrows = current.Arrows, Posture = current.Posture, Capacity = current.Capacity,
-                PostureLimit = current.PostureLimit, RecoveryBonus = current.RecoveryBonus, RewardAmount = current.RewardAmount
+                PostureLimit = current.PostureLimit, RecoveryBonus = current.RecoveryBonus, RewardAmount = current.RewardAmount,
+                CoopFirstLeg = current.CoopFirstLeg
             });
         }
 
-        private async Task CompleteAsync(int secondTicks)
+        private async Task CompleteAsync(int secondTicks, CoopLegReport coopLeg)
         {
             var checkpoint = profile.Checkpoint ?? throw new InvalidOperationException("An expedition checkpoint is required.");
             if (secondTicks <= 0) throw new ArgumentOutOfRangeException(nameof(secondTicks));
@@ -121,7 +124,7 @@ namespace Test.Application.Expedition
             next.Marks = checked(next.Marks + reward);
             next.Results.Add(new ExpeditionResult
             {
-                Checkpoint = checkpoint, SecondTicks = secondTicks, Reward = reward, Pending = true
+                Checkpoint = checkpoint, SecondTicks = secondTicks, Reward = reward, Pending = true, CoopFinalLeg = coopLeg
             });
             next.Checkpoint = null;
             await SaveAsync(next);
@@ -135,7 +138,7 @@ namespace Test.Application.Expedition
             var pending = next.Results[index];
             next.Results[index] = new ExpeditionResult
             {
-                Checkpoint = pending.Checkpoint, SecondTicks = pending.SecondTicks, Reward = pending.Reward
+                Checkpoint = pending.Checkpoint, SecondTicks = pending.SecondTicks, Reward = pending.Reward, CoopFinalLeg = pending.CoopFinalLeg
             };
             await SaveAsync(next);
         }

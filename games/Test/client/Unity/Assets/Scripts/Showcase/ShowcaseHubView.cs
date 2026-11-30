@@ -15,14 +15,15 @@ namespace Test.Client.Showcase
         private static readonly Color Night = new Color32(15, 23, 35, 255);
         private static readonly Color Surface = new Color32(31, 45, 63, 255);
         private static readonly Color Mint = new Color32(140, 225, 186, 255);
-        private static readonly string[] Titles = { "Effect Library", "Rain Pass", "BBads Battle", "Dual-Mode Tournament", "Rain Pass Co-op" };
+        private static readonly string[] Titles = { "Effect Library", "Rain Pass", "BBads Battle", "Dual-Mode Tournament", "Rain Pass Co-op", "Co-op Expedition" };
         private static readonly string[] Descriptions =
             { "Preview nine particle effects", "Take a contract and challenge the Cedar Sentinel",
                 "Arrange your backpack and defend the base", "Play two combat modes with a second player",
-                "Fight the Cedar Sentinel with a second local player" };
+                "Fight the Cedar Sentinel with a second local player", "Clear a route, rest, then reach Cedar Grove together" };
         private static readonly Color32[] Accents =
             { new Color32(129, 174, 251, 255), new Color32(140, 225, 186, 255),
-                new Color32(252, 195, 118, 255), new Color32(221, 159, 249, 255), new Color32(130, 216, 221, 255) };
+                new Color32(252, 195, 118, 255), new Color32(221, 159, 249, 255),
+                new Color32(130, 216, 221, 255), new Color32(229, 172, 116, 255) };
 
         private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private readonly RectTransform lobby, prompt;
@@ -76,10 +77,10 @@ namespace Test.Client.Showcase
                 var links = new Navigation
                 {
                     mode = Navigation.Mode.Explicit,
-                    selectOnLeft = Cards[i == 4 ? 3 : i ^ 1],
-                    selectOnRight = Cards[i == 4 ? 3 : i ^ 1],
-                    selectOnUp = Cards[i >= 2 ? i - 2 : i == 0 ? 4 : 3],
-                    selectOnDown = Cards[i + 2 < Cards.Length ? i + 2 : i == 3 ? 4 : 0]
+                    selectOnLeft = Cards[i ^ 1],
+                    selectOnRight = Cards[i ^ 1],
+                    selectOnUp = Cards[(i + Cards.Length - 2) % Cards.Length],
+                    selectOnDown = Cards[(i + 2) % Cards.Length]
                 };
                 Cards[i].navigation = links;
             }

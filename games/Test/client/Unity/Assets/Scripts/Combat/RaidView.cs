@@ -16,18 +16,19 @@ namespace Test.Client.Combat
         private static readonly Color Mint = new Color32(147, 235, 194, 255);
         private static readonly Color Gold = new Color32(255, 211, 139, 255);
         private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-        private readonly Text sword, bow, boss, help, title, body, primaryLabel;
+        private readonly Text sword, bow, boss, help, title, body, primaryLabel, optionLabel;
         private readonly RectTransform modal;
         private readonly EventSystem events;
         private readonly InputActionAsset pointerActions;
         private Mouse menuMouse;
         private Button selected;
         private bool pointerInitialized;
+        internal Button Option { get; }
 
         internal readonly Canvas Canvas;
         internal readonly Button Primary, Leave;
 
-        internal RaidView(Transform owner, Action apply, Action leave)
+        internal RaidView(Transform owner, Action apply, Action leave, Action option)
         {
             var ui = new GameObject("Raid UI", typeof(RectTransform), typeof(Canvas), typeof(CanvasScaler), typeof(GraphicRaycaster));
             ui.transform.SetParent(owner, false);
@@ -50,6 +51,9 @@ namespace Test.Client.Combat
             Primary = MakeButton(modal, "Raid primary action", new Rect(-258, -115, 249, 47), apply, out primaryLabel);
             Leave = MakeButton(modal, "Return to showcase", new Rect(9, -115, 249, 47), leave, out var exit);
             exit.text = "Back to Showcase";
+            Option = MakeButton(modal, "Expedition option", new Rect(-258, -165, 516, 42), option, out optionLabel);
+            Option.gameObject.SetActive(false);
+            SizeMenu(false);
 
             var eventHost = new GameObject("Raid pointer input");
             eventHost.transform.SetParent(owner, false);
@@ -63,9 +67,12 @@ namespace Test.Client.Combat
         internal void Show(RaidSession session, RaidContent content, RaidDevices devices, bool mounted,
             bool saving, string saveIssue)
         {
+            Option.gameObject.SetActive(false);
+            SizeMenu(false);
             var state = session.State;
             sword.text = Actor("P1  ·  Sword", devices.Label(0), state.Sword, content.Balance);
-            bow.text = Actor("P2  ·  Bow", devices.Label(1), state.Bow, content.Balance);
+            bow.text = Actor("P2  ·  Bow", devices.Label(1), state.Bow, content.Balance) +
+                (state.ArrowsRemaining is int arrows ? $"\nArrows {arrows}" : "");
             string target = state.Target < 0 ? "" : $"    Target: P{state.Target + 1}";
             boss.text = $"{content.Map.Boss.Name}\nHealth {state.Boss.Vitality.Health}/{content.Balance.BossHealth}" +
                 $"   •   Posture {state.Boss.Vitality.Posture}/{content.Balance.BossPosture}\n{state.Boss.Phase}{target}";
@@ -84,7 +91,7 @@ namespace Test.Client.Combat
                 RaidPhase.Lobby => "Cedar Grove Co-op",
                 RaidPhase.Paused => "Raid Paused",
                 RaidPhase.WaitingForDevices => "Reconnect a Device",
-                RaidPhase.Result when state.Outcome == RaidOutcome.Victory => "Cedar Sentinel Defeated",
+                RaidPhase.Result when state.Outcome == RaidOutcome.Victory => content.Map.Boss.Name + " Defeated",
                 RaidPhase.Result => "Raid Failed",
                 _ => ""
             };
@@ -105,24 +112,62 @@ namespace Test.Client.Combat
             primaryLabel.text = session.Phase == RaidPhase.Paused ? "Resume" : retrySave ? "Retry Save" : "Retry Battle";
             Leave.interactable = !saving;
 
-            Mouse mouse = devices.PlayerOne == null && session.Phase == RaidPhase.Lobby ? Mouse.current : devices.PlayerOneMouse;
-            if (!pointerInitialized || menuMouse != mouse)
-            {
-                pointerInitialized = true;
-                menuMouse = mouse;
-                pointerActions.devices = mouse == null ? Array.Empty<InputDevice>() : new InputDevice[] { mouse };
-            }
-            events.gameObject.SetActive(mounted && menu && (EventSystem.current == null || EventSystem.current == events));
+            ActivateMenu(devices.PlayerOne == null && session.Phase == RaidPhase.Lobby ? Mouse.current : devices.PlayerOneMouse,
+                mounted && menu);
             if (!menu) selected = null;
             else if (!Available(selected)) Select(Available(Primary) ? Primary : Leave);
 
             string SeatStatus(int seat) => session.Device(seat) == 0 ? "Join" : session.Ready(seat) ? "Ready" : "Press to ready";
         }
 
+        internal void ActivateMenu(Mouse mouse, bool visible)
+        {
+            if (!pointerInitialized || menuMouse != mouse)
+            {
+                pointerInitialized = true;
+                menuMouse = mouse;
+                pointerActions.devices = mouse == null ? Array.Empty<InputDevice>() : new InputDevice[] { mouse };
+            }
+            events.gameObject.SetActive(visible && (EventSystem.current == null || EventSystem.current == events));
+        }
+
+        internal void ShowExpedition(string heading, string details, string primary, string option, bool busy)
+        {
+            SizeMenu(option != null);
+            modal.gameObject.SetActive(true);
+            title.text = heading;
+            body.text = details;
+            Primary.gameObject.SetActive(primary != null);
+            Primary.interactable = !busy;
+            primaryLabel.text = primary;
+            Option.gameObject.SetActive(option != null);
+            Option.interactable = !busy;
+            optionLabel.text = option;
+            Leave.interactable = !busy;
+            if (!Available(selected)) Select(Available(Primary) ? Primary : Available(Option) ? Option : Leave);
+        }
+
+        private void SizeMenu(bool extended)
+        {
+            float height = extended ? 350 : 286;
+            modal.sizeDelta = new Vector2(584, height);
+            modal.anchoredPosition = new Vector2(-292, -height / 2);
+        }
+
         internal void Navigate(int direction, bool confirm)
         {
-            if (direction != 0 && Available(Primary) && Available(Leave))
-                Select(selected == Primary ? Leave : Primary);
+            if (direction != 0)
+            {
+                var order = new[] { Primary, Leave, Option };
+                int index = Array.IndexOf(order, selected);
+                for (int steps = 1; steps <= order.Length; steps++)
+                {
+                    var next = order[(index + direction * steps + order.Length * 2) % order.Length];
+                    if (!Available(next)) continue;
+                    Select(next);
+                    break;
+                }
+            }
             if (confirm && Available(selected)) selected.onClick.Invoke();
         }
 

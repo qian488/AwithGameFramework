@@ -103,7 +103,7 @@ namespace Test.Client.Showcase
                 foreach (var events in suspendedEvents)
                     if (events != null) events.enabled = true;
                 suspendedEvents.Clear();
-                if (route == ShowcaseRoute.RainPassCoop) raid?.CommitHubEntry();
+                if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
             }
             Refresh();
         }
@@ -183,6 +183,7 @@ namespace Test.Client.Showcase
                 ShowcaseRoute.BBads => BBadsSceneActions.BattleScene,
                 ShowcaseRoute.Tournament => CombatShowcase.ScenePath,
                 ShowcaseRoute.RainPassCoop => RainPassRaid.ScenePath,
+                ShowcaseRoute.RainPassExpedition => RainPassRaid.ExpeditionScenePath,
                 _ => throw new ArgumentOutOfRangeException(nameof(route))
             };
             try
@@ -194,7 +195,7 @@ namespace Test.Client.Showcase
                 // Retain the native host immediately so cancellation can stop an in-progress startup.
                 camp = route == ShowcaseRoute.RainPass ? FindInScene<RainPassCamp>(candidate) : null;
                 combat = route == ShowcaseRoute.Tournament ? FindInScene<CombatShowcase>(candidate) : null;
-                raid = route == ShowcaseRoute.RainPassCoop ? FindInScene<RainPassRaid>(candidate) : null;
+                raid = route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition ? FindInScene<RainPassRaid>(candidate) : null;
                 if (BeforeInitialize != null) await BeforeInitialize(route, token);
                 token.ThrowIfCancellationRequested();
                 await InitializeRouteAsync(route, token);
@@ -230,6 +231,7 @@ namespace Test.Client.Showcase
                     pvp.OpenTournamentLobby();
                     break;
                 case ShowcaseRoute.RainPassCoop:
+                case ShowcaseRoute.RainPassExpedition:
                     Require(raid);
                     await WaitForAsync(() => raid.Initialized, raid, token);
                     raid.AttachToHub(RequestReturn);
@@ -272,7 +274,7 @@ namespace Test.Client.Showcase
             // A native load may complete after cancellation and still create a host in Awake.
             camp = scene.path == CampScene ? FindInScene<RainPassCamp>(scene) : null;
             combat = scene.path == CombatShowcase.ScenePath ? FindInScene<CombatShowcase>(scene) : null;
-            raid = scene.path == RainPassRaid.ScenePath ? FindInScene<RainPassRaid>(scene) : null;
+            raid = scene.path is RainPassRaid.ScenePath or RainPassRaid.ExpeditionScenePath ? FindInScene<RainPassRaid>(scene) : null;
             SuspendEvents(scene);
         }
 

@@ -19,7 +19,8 @@
         "games/Test/design/dual-mode-tournament/verification.md",
         "games/Test/design/tournament-ui-pipeline/verification.md",
         "games/Test/design/showcase-hub/verification.md",
-        "games/Test/design/rain-pass-local-coop/verification.md"
+        "games/Test/design/rain-pass-local-coop/verification.md",
+        "games/Test/design/coop-expedition/verification.md"
                     ],
     "readme":  "games/Test/README.md",
     "dependencies":  [

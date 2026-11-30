@@ -8,6 +8,8 @@
 
 `RaidSession` 管理同屏讨伐席位、就绪、固定步、设备暂停和独立成绩存档。两套动作上下文在一个 `InputService` 中使用带席位的控件名，Unity 经普通数据传入各席位的设备读数。 [同屏讨伐](../../design/rain-pass-local-coop/verification.md)
 
+`CoopExpeditionSession` 组合现有远征会话和双人讨伐会话，负责首段路线、休整、内容版本锁定、杉林续战和分段结算。它不复制远征存档规则，休整点与成绩继续由 `ExpeditionSession` 保存。 [双人远征](../../design/coop-expedition/verification.md)
+
 本游戏的命令式应用层，目标为 .NET Standard 2.1 / C# 9。依赖 Domain 和公共框架。当前客户端接入保留 Core、Data、Gameplay 作为现代适配器的构建基线；Networking 是可选能力，可按需求同时调整项目引用和游戏 `module.json` 的模块依赖。
 
 `Runtime` 是唯一源码目录。应用层负责采集事实、调用领域规则、提交状态以及执行显式效果。接口使用普通 C# 数据和 `Task`，不要引入 Unity、Godot 或服务端基础设施类型。

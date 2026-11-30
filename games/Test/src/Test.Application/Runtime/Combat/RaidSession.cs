@@ -16,12 +16,14 @@ namespace Test.Application.Combat
 
     public sealed class RaidContent
     {
-        private RaidContent(CombatMap map, RaidBalance balance) { Map = map; Balance = balance; }
+        private RaidContent(CombatMap map, RaidBalance balance, string configurationHash)
+        { Map = map; Balance = balance; ConfigurationHash = configurationHash; }
 
         public CombatMap Map { get; }
         public RaidBalance Balance { get; }
+        public string ConfigurationHash { get; }
 
-        public static async Task<RaidContent> LoadAsync()
+        public static async Task<RaidContent> LoadAsync(InstalledContract installed = null, int? playerPosture = null)
         {
             using var stream = typeof(RaidContent).Assembly.GetManifestResourceStream("Test.RainPass.Coop.json") ??
                 throw new InvalidDataException("Missing Rain Pass coop configuration.");
@@ -29,14 +31,20 @@ namespace Test.Application.Combat
             await stream.CopyToAsync(bytes).ConfigureAwait(false);
             var data = await new JsonSerializer().DeserializeAsync<Configuration>(bytes.ToArray()).ConfigureAwait(false);
             if (data == null) throw new InvalidDataException("Missing Rain Pass coop settings.");
-            var catalog = await MapBossCatalog.LoadAsync().ConfigureAwait(false);
-            var map = catalog.FirstOrDefault(option => option.Id == data.BossId)?.Route;
-            if (map == null || map.Id != CombatMapId.CedarGrove)
-                throw new InvalidDataException($"Rain Pass coop requires a Cedar Grove BossChallenge. Received {data.BossId}.");
+            var map = installed?.Boss.Route;
+            string hash = installed?.ConfigurationHash;
+            if (map == null)
+            {
+                var catalog = await MapBossCatalog.LoadAsync().ConfigureAwait(false);
+                hash = catalog.ConfigurationHash;
+                map = catalog.FirstOrDefault(option => option.Id == data.BossId)?.Route;
+                if (map?.Id != CombatMapId.CedarGrove)
+                    throw new InvalidDataException("The Cedar Grove co-op boss is unavailable.");
+            }
             var boss = map.Boss;
-            return new RaidContent(map, new RaidBalance(data.PlayerHealth, data.PlayerPosture, boss.Health,
+            return new RaidContent(map, new RaidBalance(data.PlayerHealth, playerPosture ?? data.PlayerPosture, boss.Health,
                 boss.Posture, boss.Speed, boss.Cooldown, data.RescueWindowTicks, data.RescueHoldTicks,
-                data.RescueReach, data.RescuedHealth, boss.Moves(0, boss.Health), boss.Moves(1, boss.Health), boss.Moves(0, 1)));
+                data.RescueReach, data.RescuedHealth, boss.Moves(0, boss.Health), boss.Moves(1, boss.Health), boss.Moves(0, 1)), hash);
         }
 
         private sealed class Configuration
@@ -62,7 +70,8 @@ namespace Test.Application.Combat
         private readonly InputService input;
         private readonly IDisposable subscription;
         private readonly VersionedSaveService<Record> saves;
-        private readonly RaidBalance rules;
+        private RaidBalance rules;
+        private RaidState initial;
         private double time;
         private RaidPhase resumePhase;
         private bool focused = true;
@@ -78,7 +87,7 @@ namespace Test.Application.Combat
                 var context = input.CreateContext(seat);
                 foreach (string action in Actions) context.Bind(action, Control(seat, action), deadZone: .15f);
             }
-            State = RaidRules.Start(rules);
+            State = initial = RaidRules.Start(rules);
         }
 
         public RaidState State { get; private set; }
@@ -125,11 +134,34 @@ namespace Test.Application.Combat
             return seat;
         }
 
-        public bool ToggleReady(int seat)
+        public void Prepare(RaidBalance balance, RaidState start, bool preserveReadiness = false)
+        {
+            if (Phase is not (RaidPhase.Lobby or RaidPhase.Result))
+                throw new InvalidOperationException("Finish the current raid before preparing another.");
+            rules = balance;
+            initial = State = start;
+            if (!preserveReadiness) ResetLobby();
+        }
+
+        public void ResetLobby()
+        {
+            Phase = RaidPhase.Lobby;
+            Array.Clear(ready, 0, ready.Length);
+            ClearInput();
+        }
+
+        public bool ToggleReady(int seat, bool startWhenReady = true)
         {
             if (Phase != RaidPhase.Lobby || devices[seat] == 0) return false;
             ready[seat] = !ready[seat];
-            if (ready[0] && ready[1]) StartRound();
+            if (startWhenReady && ready[0] && ready[1]) StartRound();
+            return true;
+        }
+
+        public bool StartReadyRound()
+        {
+            if (Phase != RaidPhase.Lobby || !ready[0] || !ready[1]) return false;
+            StartRound();
             return true;
         }
 
@@ -231,7 +263,7 @@ namespace Test.Application.Combat
 
         private void StartRound()
         {
-            State = RaidRules.Start(rules);
+            State = initial;
             Phase = RaidPhase.Fighting;
             ClearInput();
         }

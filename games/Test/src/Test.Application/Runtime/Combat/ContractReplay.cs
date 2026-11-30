@@ -32,6 +32,7 @@ namespace Test.Application.Combat
         public PlayerWeapon Weapon { get; set; }
         public ReplayActor[] Actors { get; set; }
         public ReplayArrow[] Arrows { get; set; }
+        public int RescueRemaining { get; set; }
     }
 
     public sealed class ReplayActor

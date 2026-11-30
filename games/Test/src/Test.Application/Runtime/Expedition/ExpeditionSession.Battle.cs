@@ -16,7 +16,8 @@ namespace Test.Application.Expedition
 
         public ExpeditionBattle ActiveBattle { get; private set; }
 
-        public ExpeditionBattle StartRoute(ExpeditionCatalog catalog, string route, string version, string fingerprint)
+        public ExpeditionBattle StartRoute(ExpeditionCatalog catalog, string route, string version, string fingerprint,
+            string equipment = null)
         {
             RequireIdle();
             if (Checkpoint != null) throw new InvalidOperationException("Continue or abandon the saved expedition first.");
@@ -24,8 +25,9 @@ namespace Test.Application.Expedition
                 throw new ArgumentException("Unknown expedition route.", nameof(route));
             if (string.IsNullOrWhiteSpace(version) || string.IsNullOrWhiteSpace(fingerprint))
                 throw new ArgumentException("An installed route version and fingerprint are required.");
-            var gear = catalog.Equipment.FirstOrDefault(item => item.Id == Gear)
-                ?? throw new InvalidOperationException($"Selected expedition equipment '{Gear}' is missing from the configuration.");
+            string selected = equipment ?? Gear;
+            var gear = catalog.Equipment.FirstOrDefault(item => item.Id == selected)
+                ?? throw new InvalidOperationException($"Selected expedition equipment '{selected}' is missing from the configuration.");
             activeRun = new ExpeditionCheckpoint
             {
                 Id = Guid.NewGuid().ToString("N"),
@@ -54,7 +56,7 @@ namespace Test.Application.Expedition
         }
 
         public async Task<ExpeditionBattleOutcome> FinishBattleAsync(int ticks, int arrows, int posture,
-            Func<ContractReplay> captureReplay)
+            Func<ContractReplay> captureReplay, CoopLegReport coopLeg = null)
         {
             var battle = ActiveBattle ?? throw new InvalidOperationException("An active expedition battle is required.");
             if (finishingBattle) throw new InvalidOperationException("The expedition result is already being saved.");
@@ -72,12 +74,13 @@ namespace Test.Application.Expedition
                     pendingReplay = null;
                 }
 
-                if (battle.IsFinalLeg) await CompleteAsync(ticks);
+                if (battle.IsFinalLeg) await CompleteAsync(ticks, coopLeg);
                 else
                 {
                     activeRun.FirstTicks = ticks;
                     activeRun.Arrows = arrows;
                     activeRun.Posture = Math.Min(activeRun.PostureLimit - 1, posture);
+                    activeRun.CoopFirstLeg = coopLeg;
                     await SaveCheckpointAsync(activeRun);
                 }
             }

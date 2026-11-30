@@ -28,12 +28,13 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 ## 演示场景
 
-- `Assets/Scenes/ShowcaseHub.unity` 是 Windows Player 的默认入口。大厅可试玩特效库、雨夜委托、BBads 单机、双玩法擂台赛和 Rain Pass 双人讨伐，返回时焦点回到入口卡片。 [大厅验证](design/showcase-hub/verification.md) · [双人讨伐](design/rain-pass-local-coop/verification.md)
+- `Assets/Scenes/ShowcaseHub.unity` 是 Windows Player 的默认入口。大厅可试玩特效库、雨夜委托、BBads 单机、双玩法擂台赛、Rain Pass 双人讨伐和双人远征，返回时焦点回到入口卡片。 [大厅验证](design/showcase-hub/verification.md) · [双人讨伐](design/rain-pass-local-coop/verification.md) · [双人远征](design/coop-expedition/verification.md)
 - `Assets/Scenes/EffectShowcase.unity` 用于比较九个预设。进入 Play Mode 后，在 Game 窗口左侧切换效果。天气、火焰和星光会持续发射，闪电与爆发结束后可点 `Replay` 重播。
 - `Assets/Scenes/SampleScene.unity` 用于验证 `GameHost`。场景中的星环实例关闭了 `Play On Enable`，由宿主控制首播和每 3 秒重播。
 - `Assets/Scenes/CombatShowcase.unity` 包含雨夜试炼和原版 Rain Pass。打开后点击 Play，或使用 `Tools > Test > Rain Pass > Open and Play`。
 - `Assets/Scenes/RainPassCamp.unity` 是雨夜委托的独立入口。打开后点击 Play。
 - `Assets/Scenes/RainPassRaid.unity` 是本地双人 Boss 战。可从大厅的 **Rain Pass Co-op** 进入。
+- `Assets/Scenes/RainPassCoopExpedition.unity` 是双人远征入口。完成首段后进入休整，继续到杉林决战。
 - `Assets/BBads/Scenes/BBadsBattle.unity` 是背包战斗和美术流水线演示。
 
 ## BBads 背包战斗

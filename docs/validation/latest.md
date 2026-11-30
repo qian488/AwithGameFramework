@@ -1,5 +1,12 @@
 # 最近验证
 
+## Test Rain Pass 双人远征（2026-11-29）
+
+- Unity **2022.3.16f1** 后台导入、EditMode **16/16**、PlayMode **35/35** 和 Windows Release 构建通过。Test.Domain **60/60**、Test.Application **115/115**、Test.Server **11/11** 及仓库标准检查通过。
+- 盐风堤和余烬铸造厂均从试玩大厅下载并进入首段。两支虚拟手柄实测断开重连、各段失败重试、离线重启续玩、两段回放入口及返回大厅。盐风堤选择清架势，休整后安装了指纹不同的 v2，离线继续时仍引用 v1。余烬铸造厂选择补箭。两条路线均检查了决战继承的两席生命、架势和箭量。
+- 离线成绩在服务上线后补交。Test.Server 重启后可读取双人榜单。重复提交相同成绩后，排名、用时和服务端存档字节一致，单人榜没有这条成绩。
+- 两条路线共保存八张休整和结算离屏截图，覆盖 **1280×720** 和 **1920×1080**。构建日志、专项报告及截图位于 `artifacts/game-unity/Test/20261130-003629-39a462b1`，专项报告在 `Proof-Salt/summary.json` 和 `Proof-Ember/summary.json`。实体手柄热插拔、真人双人节奏和听感留待试玩。 [复跑入口](../../games/Test/design/coop-expedition/verification.md)
+
 ## Test Rain Pass 双人同屏讨伐（2026-11-28）
 
 - Unity **2022.3.16f1** 后台隔离导入、EditMode **16/16**、原 PlayMode 套件 **34/34**。最终版本通过双人输入隔离专项 PlayMode **1/1** 和 Windows Release 构建。Test.Domain **60/60**、Test.Application **112/112**，仓库标准检查通过。

@@ -19,7 +19,7 @@ namespace Test.Client.Combat
 
         internal Camera Camera { get; }
 
-        internal RaidArena(Transform parent, RaidContent content, Shader shader, Shader effectsShader)
+        internal RaidArena(Transform parent, RaidContent content, Shader shader, Shader effectsShader, Material banner = null)
         {
             var map = content.Map;
             center = Vector3.forward * (map.GateDepth + 8.4f);
@@ -55,6 +55,9 @@ namespace Test.Client.Combat
                     bar.localRotation = Quaternion.Euler(0, side * 45, 0);
                 }
                 AddBoundary(lacquer, brass);
+                if (banner != null)
+                    world.Shape("Contract route banner", PrimitiveType.Cube, center + new Vector3(0, 1.25f, RaidRules.HalfDepth),
+                        new Vector3(1.55f, 1.2f, .08f), banner, root);
                 var cameraNode = PassWorld.Group("Shared raid camera", root);
                 Camera = cameraNode.gameObject.AddComponent<Camera>();
                 Camera.clearFlags = CameraClearFlags.SolidColor;
@@ -135,6 +138,26 @@ namespace Test.Client.Combat
         }
 
         internal Vector3 At(Numerics.Vector2 position, float height) => center + new Vector3(position.X, height, position.Y);
+
+        internal void PresentReplay(ReplayFrame frame)
+        {
+            warning.gameObject.SetActive(false);
+            rescueMarker.gameObject.SetActive(frame.RescueRemaining > 0);
+            for (int index = 0; index < fighters.Length; index++)
+            {
+                var actor = frame.Actors[index];
+                fighters[index].Root.localPosition = At(new Numerics.Vector2(actor.Position.X, actor.Position.Z),
+                    actor.Health > 0 ? .035f : .38f);
+                fighters[index].Pose(actor.ToView(), frame.PoseTick / 60f, 1, index == 1);
+                if (index < 2 && actor.Health == 0)
+                    rescueMarker.localPosition = At(new Numerics.Vector2(actor.Position.X, actor.Position.Z), 0);
+            }
+            arrow.gameObject.SetActive(frame.Arrows.Length > 0);
+            if (frame.Arrows.Length == 0) return;
+            var flight = frame.Arrows[0];
+            arrow.localPosition = center + new Vector3(flight.Position.X, flight.Position.Y, flight.Position.Z);
+            arrow.up = new Vector3(flight.Velocity.X, flight.Velocity.Y, flight.Velocity.Z);
+        }
 
         internal void PlayCues(RaidState state)
         {

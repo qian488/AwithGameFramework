@@ -216,7 +216,7 @@ namespace Test.Client.Combat
             camp.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Button>(true))
                 .SingleOrDefault(button => button.name == name);
 
-        private static async Task WinAsync(RaidSession session, Gamepad sword, Gamepad bow)
+        internal static async Task WinAsync(RaidSession session, Gamepad sword, Gamepad bow)
         {
             const int limit = 1800;
             bool attack = false;
@@ -249,7 +249,7 @@ namespace Test.Client.Combat
             InputSystem.QueueStateEvent(device, state);
         }
 
-        private static async Task Pad(Gamepad device, GamepadButton button)
+        internal static async Task Pad(Gamepad device, GamepadButton button)
         {
             Queue(device, default, button);
             await Frames();
@@ -271,7 +271,7 @@ namespace Test.Client.Combat
             while (Time.frameCount < end) await Task.Yield();
         }
 
-        private static void Capture(RainPassRaid raid, string output, string name)
+        internal static void Capture(RainPassRaid raid, string output, string name)
         {
             var camera = raid.Arena.Camera;
             var canvas = raid.View.Canvas;
