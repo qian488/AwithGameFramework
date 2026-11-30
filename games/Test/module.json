@@ -20,7 +20,9 @@
         "games/Test/design/tournament-ui-pipeline/verification.md",
         "games/Test/design/showcase-hub/verification.md",
         "games/Test/design/rain-pass-local-coop/verification.md",
-        "games/Test/design/coop-expedition/verification.md"
+        "games/Test/design/coop-expedition/verification.md",
+        "games/Test/design/pvp-network-chaos/verification.md",
+        "games/Test/design/pvp-process-recovery/verification.md"
                     ],
     "readme":  "games/Test/README.md",
     "dependencies":  [

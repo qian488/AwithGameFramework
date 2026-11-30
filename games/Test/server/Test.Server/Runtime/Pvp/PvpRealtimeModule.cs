@@ -94,7 +94,8 @@ namespace Test.Server.Pvp
         private void Advance(Room room)
         {
             if (room.Tournament != null && !AdvanceTournament(room)) return;
-            if ((room.State == "WaitingForPlayers" || room.State == "Finished") && room.Players.All(seat => seat?.Peer == null))
+            if ((room.State == "WaitingForPlayers" || room.State == "Finished") && room.Players.All(seat => seat?.Peer == null) &&
+                room.Players.All(seat => seat == null || seat.ResumeThrough <= clock))
             {
                 rooms.Remove(room.Id);
                 return;

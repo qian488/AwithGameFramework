@@ -54,6 +54,7 @@ namespace Test.Client.Combat
                 report.batchMode = UnityEngine.Application.isBatchMode;
                 splitSeries = Array.IndexOf(Environment.GetCommandLineArgs(), "-pvp-split") >= 0;
                 repeatLane = Array.IndexOf(Environment.GetCommandLineArgs(), "-pvp-repeat-lane") >= 0;
+                bool expectDisconnect = Array.IndexOf(Environment.GetCommandLineArgs(), "-pvp-expect-disconnect") >= 0;
                 laneCapture = RainPassCamp.Argument("-pvp-lane-capture");
                 if (report.mode != PvpClientShowcase.RainPassMode && report.mode != PvpClientShowcase.BBadsMode &&
                     report.mode != PvpTournamentRules.Tournament)
@@ -97,10 +98,17 @@ namespace Test.Client.Combat
                     return;
                 }
                 bool tournament = report.mode == PvpTournamentRules.Tournament;
-                await WaitForAsync(() => (tournament ? finishedTournament != null : report.finalSnapshot != null) || sessionFailure != null,
+                await WaitForAsync(() => (expectDisconnect ? finishedTournament != null :
+                    tournament ? TournamentReportReady() : report.finalSnapshot != null) || sessionFailure != null,
                     tournament ? 110 : 65,
                     "Timed out waiting for the final PvP snapshot.");
                 if (sessionFailure != null) throw new InvalidOperationException(sessionFailure);
+                if (expectDisconnect)
+                {
+                    ValidateExpectedDisconnect();
+                    report.passed = true;
+                    return;
+                }
                 if (tournament) ValidateTournament();
                 else ValidateResult();
                 if (repeatLane) await PlayLaneAgainAsync();
@@ -403,6 +411,19 @@ namespace Test.Client.Combat
             report.firstScore = state.FirstScore;
             report.secondScore = state.SecondScore;
             report.tournamentId = state.TournamentId;
+        }
+
+        private bool TournamentReportReady() => finishedTournament != null &&
+            report.roundFinals.Count >= (finishedTournament.Rounds?.Length ?? int.MaxValue);
+
+        private void ValidateExpectedDisconnect()
+        {
+            if (finishedTournament == null || finishedTournament.EndReason != "PlayerDisconnected" ||
+                finishedTournament.Winner != report.slot || finishedTournament.Rounds.Length != 0)
+                throw new InvalidOperationException("The surviving player did not receive the authoritative disconnect result.");
+            report.winner = finishedTournament.Winner;
+            report.tournamentId = finishedTournament.TournamentId;
+            report.forfeitReason = finishedTournament.EndReason;
         }
 
         private void ValidateResult()

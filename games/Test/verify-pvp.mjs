@@ -4,14 +4,27 @@ import { createConnection, createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
-const [serverDll, playerExe, reportPath, mode = 'rain-pass', scenario] = process.argv.slice(2);
+let [serverDll, playerExe, reportPath, mode = 'rain-pass', scenario, faultProfile] = process.argv.slice(2);
+const faultProfiles = {
+    'rain-loss': { serverToClient: { warmupMessages: 6, dropEvery: 13, maxDrops: 2, delayMs: 8, jitterMs: 4 } },
+    'rain-jitter': { serverToClient: { warmupMessages: 6, delayMs: 12, jitterMs: 12, reorderEvery: 11, maxReorders: 2, reorderDelayMs: 26 } },
+    'bbads-loss': { serverToClient: { warmupMessages: 6, dropEvery: 17, maxDrops: 1, closeAfterDrop: true, delayMs: 4 } },
+    'bbads-reorder': { serverToClient: { warmupMessages: 6, duplicateEvery: 13, reorderEvery: 11, maxReorders: 3, reorderDelayMs: 25, delayMs: 8 } },
+    'tournament-restart': { serverToClient: { warmupMessages: 6, delayMs: 5, jitterMs: 3 } }
+};
+if (!faultProfile && faultProfiles[scenario]) {
+    faultProfile = scenario;
+    scenario = undefined;
+}
 if (!serverDll || !playerExe || !reportPath || !['rain-pass', 'bbads', 'tournament'].includes(mode) ||
-    scenario && !(mode === 'tournament' && ['split-restart', 'showcase', 'showcase-forfeit'].includes(scenario) ||
-        mode === 'bbads' && scenario === 'lane-rematch'))
-    throw new Error('Pass Test.Server.dll, the Windows Player, a new report directory and the mode.');
+    scenario && !(mode === 'tournament' && ['split-restart', 'showcase', 'showcase-forfeit', 'client-exit'].includes(scenario) ||
+        mode === 'bbads' && scenario === 'lane-rematch') ||
+    faultProfile && !faultProfiles[faultProfile])
+    throw new Error('Pass Test.Server.dll, the Windows Player, a new report directory, mode, optional scenario and fault profile.');
 
 const fromShowcase = scenario === 'showcase' || scenario === 'showcase-forfeit';
 const forfeit = scenario === 'showcase-forfeit';
+const clientExit = scenario === 'client-exit';
 const output = resolve(reportPath);
 await mkdir(output);
 const portProbe = createServer();
@@ -26,9 +39,10 @@ const serverAssembly = join(stagedDirectory, basename(serverDll));
 await writeFile(config, JSON.stringify({ pvpPort: port, pvpTournamentDirectory: saveDirectory }));
 
 const processes = [];
-const report = { mode, scenario, passed: false };
+const report = { mode, scenario, faultProfile, passed: false };
 const logs = [];
 const proxySockets = new Set();
+const proxyTimers = new Set();
 let proxy, proxyEnabled = true;
 
 function launch(executable, args) {
@@ -56,7 +70,8 @@ async function startServer() {
 }
 
 async function interruptedRound(clients, marker = /PVP_SMOKE_ROUND_ACTIVE mode=bbads matchId=([a-z0-9]+)/) {
-    for (let attempt = 0; attempt < 300; attempt++) {
+    const attempts = faultProfile && mode === 'tournament' ? 900 : 300;
+    for (let attempt = 0; attempt < attempts; attempt++) {
         const text = await readFile(clients[0].log, 'utf8').catch(() => '');
         const match = text.match(marker);
         if (match) return match[1];
@@ -82,10 +97,159 @@ async function startDisconnectProxy() {
     return 'http://127.0.0.1:' + proxy.address().port;
 }
 
+function faultStats(direction) {
+    report.fault = report.fault || { profile: faultProfile, directions: {} };
+    report.fault.directions[direction] ||= {
+        binaryMessages: 0, delayed: 0, dropped: 0, duplicated: 0, reordered: 0
+    };
+    return report.fault.directions[direction];
+}
+
+function scheduleProxyWrite(socket, bytes, milliseconds) {
+    if (milliseconds <= 0) {
+        if (!socket.destroyed) socket.write(bytes);
+        return;
+    }
+    const timer = setTimeout(() => {
+        proxyTimers.delete(timer);
+        if (!socket.destroyed) socket.write(bytes);
+    }, milliseconds);
+    proxyTimers.add(timer);
+}
+
+function createFramePipe(target, direction, profile = {}) {
+    const stats = faultStats(direction);
+    let buffer = Buffer.alloc(0);
+    let handshake = false;
+    let binaryMessages = 0;
+    let held = null;
+
+    function schedule(bytes, milliseconds) {
+        if (milliseconds > 0) stats.delayed++;
+        scheduleProxyWrite(target, bytes, milliseconds);
+    }
+
+    function forwardFrame(frame) {
+        const opcode = frame[0] & 0x0f;
+        if (opcode !== 2 || !(frame[0] & 0x80) || !profile) {
+            if (!target.destroyed) target.write(frame);
+            return;
+        }
+
+        binaryMessages++;
+        stats.binaryMessages++;
+        if (profile.warmupMessages && binaryMessages <= profile.warmupMessages) {
+            if (!target.destroyed) target.write(frame);
+            return;
+        }
+        const delayMs = Math.max(0, (profile.delayMs || 0) +
+            (profile.jitterMs ? (binaryMessages % 3) * profile.jitterMs : 0));
+        if (profile.dropEvery && binaryMessages % profile.dropEvery === 0 &&
+            (!profile.maxDrops || stats.dropped < profile.maxDrops)) {
+            stats.dropped++;
+            if (profile.closeAfterDrop) {
+                const timer = setTimeout(() => {
+                    proxyTimers.delete(timer);
+                    target.destroy();
+                }, profile.closeDelayMs || 20);
+                proxyTimers.add(timer);
+            }
+            return;
+        }
+
+        if (profile.reorderEvery && binaryMessages % profile.reorderEvery === 0) {
+            held = { frame, delayMs };
+            return;
+        }
+        if (held != null) {
+            if (!profile.maxReorders || stats.reordered < profile.maxReorders) {
+                schedule(frame, delayMs);
+                schedule(held.frame, delayMs + (profile.reorderDelayMs || 1));
+                stats.reordered++;
+            } else {
+                schedule(held.frame, held.delayMs);
+                schedule(frame, delayMs);
+            }
+            held = null;
+        } else {
+            schedule(frame, delayMs);
+        }
+
+        if (profile.duplicateEvery && binaryMessages % profile.duplicateEvery === 0) {
+            schedule(frame, delayMs + Math.max(1, profile.duplicateDelayMs || 12));
+            stats.duplicated++;
+        }
+    }
+
+    function parseFrames() {
+        while (buffer.length >= 2) {
+            const second = buffer[1];
+            let payloadLength = second & 0x7f;
+            let offset = 2;
+            if (payloadLength === 126) {
+                if (buffer.length < 4) return;
+                payloadLength = buffer.readUInt16BE(2);
+                offset = 4;
+            } else if (payloadLength === 127) {
+                if (buffer.length < 10) return;
+                const high = buffer.readUInt32BE(2);
+                const low = buffer.readUInt32BE(6);
+                if (high > 0x001fffff) throw new Error('WebSocket frame is too large for the fault proxy.');
+                payloadLength = high * 0x100000000 + low;
+                offset = 10;
+            }
+            const masked = (second & 0x80) !== 0;
+            if (masked) offset += 4;
+            const total = offset + payloadLength;
+            if (buffer.length < total) return;
+            const frame = buffer.subarray(0, total);
+            buffer = buffer.subarray(total);
+            forwardFrame(frame);
+        }
+    }
+
+    return chunk => {
+        buffer = Buffer.concat([buffer, chunk]);
+        if (!handshake) {
+            const marker = buffer.indexOf('\r\n\r\n');
+            if (marker < 0) return;
+            const end = marker + 4;
+            target.write(buffer.subarray(0, end));
+            buffer = buffer.subarray(end);
+            handshake = true;
+        }
+        parseFrames();
+    };
+}
+
+async function startFaultProxy(profile) {
+    proxy = createServer(client => {
+        const upstream = createConnection({ host: '127.0.0.1', port });
+        proxySockets.add(client);
+        proxySockets.add(upstream);
+        const clientToServer = createFramePipe(upstream, 'clientToServer');
+        const serverToClient = createFramePipe(client, 'serverToClient', profile.serverToClient);
+        client.on('data', clientToServer);
+        upstream.on('data', serverToClient);
+        const close = () => {
+            proxySockets.delete(client);
+            proxySockets.delete(upstream);
+            client.destroy();
+            upstream.destroy();
+        };
+        client.on('error', close).on('close', close);
+        upstream.on('error', close).on('close', close);
+    });
+    await new Promise((ok, fail) => proxy.once('error', fail).listen(0, '127.0.0.1', ok));
+    return 'http://127.0.0.1:' + proxy.address().port;
+}
+
 try {
     await cp(dirname(resolve(serverDll)), stagedDirectory, { recursive: true });
     const server = await startServer();
-    const firstUrl = scenario === 'lane-rematch' ? await startDisconnectProxy() : serverUrl;
+    const firstUrl = faultProfile
+        ? await startFaultProxy(faultProfiles[faultProfile])
+        : scenario === 'lane-rematch' ? await startDisconnectProxy() : serverUrl;
     const clients = ['alpha', 'beta'].map(player => {
         const result = join(output, player + '.json');
         const log = join(output, player + '.log');
@@ -99,6 +263,7 @@ try {
             '-pvp-smoke', mode, '-pvp-server', player === 'alpha' ? firstUrl : serverUrl, '-pvp-room', 'player-smoke',
             '-pvp-player', player, '-pvp-report', result,
             ...(scenario === 'split-restart' ? ['-pvp-split'] : scenario === 'lane-rematch' ? ['-pvp-repeat-lane'] : []),
+            ...(clientExit && player === 'beta' ? ['-pvp-expect-disconnect'] : []),
             ...(fromShowcase ? ['-pvp-from-showcase', 'yes'] : []),
             ...(forfeit ? ['-pvp-forfeit', 'yes'] : [])
         ]);
@@ -111,6 +276,11 @@ try {
         server.child.kill();
         await server.finished;
         await startServer();
+    }
+    if (clientExit) {
+        const marker = await interruptedRound(clients, /PVP_SMOKE_ROUND_ACTIVE mode=rain-pass matchId=([a-z0-9]+)/);
+        report.interruptedMatchId = marker;
+        clients[0].child.kill();
     }
     if (scenario === 'lane-rematch') {
         report.interruptedMatchId = await interruptedRound(clients, /PVP_SMOKE_BBADS_SKIRMISH matchId=([a-z0-9]+)/);
@@ -128,13 +298,21 @@ try {
                 .then(() => { throw new Error('Windows PvP clients timed out.'); })
         ]);
         report.clientExits = exits;
-        report.clients = await Promise.all(clients.map(async client => JSON.parse(await readFile(client.result, 'utf8'))));
+        report.clients = clientExit
+            ? [null, JSON.parse(await readFile(clients[1].result, 'utf8'))]
+            : await Promise.all(clients.map(async client => JSON.parse(await readFile(client.result, 'utf8'))));
         const [first, second] = report.clients;
-        if (exits.some(code => code !== 0) || !first.passed || !second.passed || first.slot === second.slot ||
+        if (clientExit) {
+            if (!second.passed || second.forfeitReason !== 'PlayerDisconnected' || exits[1] !== 0)
+                throw new Error('The surviving Player did not receive the process-disconnect result.');
+            report.clientExitObserved = exits[0] !== 0 || exits[0] === null;
+        } else if (exits.some(code => code !== 0) || !first.passed || !second.passed || first.slot === second.slot ||
             !forfeit && first.winner !== second.winner) throw new Error('A Windows client did not report the expected result.');
-        if (fromShowcase && !report.clients.every(client => client.hubReturned))
+        if (!clientExit && fromShowcase && !report.clients.every(client => client.hubReturned))
             throw new Error('Both tournament members must return to the showcase and release their sessions.');
-        if (forfeit) {
+        if (clientExit) {
+            report.passed = true;
+        } else if (forfeit) {
             if (second.forfeitReason !== 'PlayerLeft' || second.winner !== second.slot || !second.tournamentId)
                 throw new Error('The other player did not receive the authoritative forfeit result.');
         } else if (mode === 'tournament') {
@@ -188,6 +366,8 @@ try {
 } finally {
     if (proxy) {
         for (const socket of proxySockets) socket.destroy();
+        for (const timer of proxyTimers) clearTimeout(timer);
+        proxyTimers.clear();
         await new Promise(resolveClose => proxy.close(resolveClose));
     }
     for (const { child, finished } of processes.reverse()) {

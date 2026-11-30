@@ -198,6 +198,13 @@ namespace Test.Server.Tests
         private sealed class SavedTournament
         {
             public PvpTournament Tournament { get; set; }
+            public TournamentSeat[] Seats { get; set; }
+        }
+
+        private sealed class TournamentSeat
+        {
+            public string Id { get; set; }
+            public string Token { get; set; }
         }
 
         private sealed class TournamentTestDirectory : IDisposable

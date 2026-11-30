@@ -1,5 +1,18 @@
 # 最近验证
 
+## Test 联机进程与存档恢复（2026-11-30）
+
+- Test.Server 集成检查 **14/14** 通过，覆盖擂台主存档损坏后从 `.bak` 恢复、主备份同时损坏时报错，以及四个并发房间中单席退出后的房间隔离。
+- Windows Player 进程退出验证通过。Alpha 进程退出后，Beta 继续等待服务端断线窗口并收到 `PlayerDisconnected` 的权威结果。Rain Pass 丢包在恢复席位较慢、另一席先结束并退出的时序下首次暴露已结束房间过早清理，服务端已改为保留席位恢复窗口，修复后复跑通过。
+- `tools/verify.ps1` 完整检查通过，框架测试 **579** 项、功能模板 **13** 项、Test.Domain **60/60**、Test.Application **115/115** 均通过。证据位于 `artifacts/game-unity/Test/20261130-134110-44570616/ClientExit/report.json` 和 `RainLoss-Fixed/report.json`。本轮 Player 构建的 EditMode **16/16**、PlayMode **35/35** 通过。 [复跑入口](../../games/Test/design/pvp-process-recovery/verification.md)
+
+## Test PvP 网络故障注入（2026-11-30）
+
+- Unity **2022.3.16f1** 后台导入、EditMode **16/16**、PlayMode **35/35** 和 Windows Release Player 构建通过。Test 的 Domain、Application、Server 及仓库标准检查随后复跑通过。
+- Rain Pass 帧同步在有限丢包和延迟抖动乱序下完成对局，双方终局步、状态哈希和胜者一致。BBads 状态同步在丢弃一条状态消息后重连并读取当前权威快照，在重复和乱序消息下完成对局，单位、投射物和终局状态一致。
+- 双玩法擂台赛在第二局 BBads 开始后重启 Test.Server。已确认的 Rain Pass 比分保留，BBads 使用新的对局 ID 重赛，战报和离线回放验证通过。擂台赛冒烟会等待全部终局快照到达后再核对战报。
+- 五组报告、代理计数、两个 Player 日志和服务端日志位于 `artifacts/game-unity/Test/20261130-105445-b86d2046`。实体网络、公网环境和目标设备网络栈留待目标环境验证。 [复跑入口](../../games/Test/design/pvp-network-chaos/verification.md)
+
 ## Test Rain Pass 双人远征（2026-11-29）
 
 - Unity **2022.3.16f1** 后台导入、EditMode **16/16**、PlayMode **35/35** 和 Windows Release 构建通过。Test.Domain **60/60**、Test.Application **115/115**、Test.Server **11/11** 及仓库标准检查通过。
