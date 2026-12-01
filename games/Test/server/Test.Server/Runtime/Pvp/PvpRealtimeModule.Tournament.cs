@@ -267,7 +267,12 @@ namespace Test.Server.Pvp
                 catch (OperationCanceledException) when (stopping.IsCancellationRequested) { return; }
                 catch (Exception error)
                 {
-                    Console.Error.WriteLine($"Tournament {room.Id} version {next.Version} could not be saved: {error}");
+                    Program.Log("error", "pvp_tournament_save_failed", new
+                    {
+                        RoomId = room.Id,
+                        TournamentVersion = next.Version,
+                        ErrorType = error.GetType().Name
+                    });
                     lock (gate)
                     {
                         room.Pending = null;

@@ -4,7 +4,7 @@ function Get-BuildIdentityGitValue([string]$RepositoryRoot, [string[]]$Arguments
     return ($value -join "`n").Trim()
 }
 
-function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot) {
+function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot, [switch]$IncludeServer) {
     $files = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
     $extensions = @('.cs', '.csproj', '.props', '.targets', '.json', '.csv', '.xlsx', '.proto', '.yaml', '.binpb', '.lock', '.ps1')
     $roots = @(
@@ -14,6 +14,7 @@ function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot) {
         (Join-Path $GameRoot 'configuration'),
         (Join-Path $GameRoot 'protocol')
     )
+    if ($IncludeServer) { $roots += (Join-Path $GameRoot 'server') }
     foreach ($root in $roots) {
         if (-not (Test-Path -LiteralPath $root -PathType Container)) { continue }
         foreach ($file in @(Get-ChildItem -LiteralPath $root -Recurse -File -Force)) {
@@ -39,9 +40,9 @@ function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot) {
     return @($files | Sort-Object)
 }
 
-function Get-BuildIdentityFingerprint([string]$RepositoryRoot, [string]$GameRoot) {
+function Get-BuildIdentityFingerprint([string]$RepositoryRoot, [string]$GameRoot, [switch]$IncludeServer) {
     $repository = [IO.Path]::GetFullPath($RepositoryRoot).TrimEnd([char[]]@('\', '/'))
-    $records = foreach ($file in Get-BuildIdentityFiles $repository $GameRoot) {
+    $records = foreach ($file in Get-BuildIdentityFiles $repository $GameRoot -IncludeServer:$IncludeServer) {
         $relative = $file.Substring($repository.Length + 1).Replace('\', '/')
         $hash = (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()
         $relative + ' ' + $hash

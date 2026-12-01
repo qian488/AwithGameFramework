@@ -1,16 +1,13 @@
 using System;
 using System.Collections.Generic;
-using System.IO;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Text.Json;
 using System.Threading;
-using System.Threading.Channels;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Networking.Realtime;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Test.Application.Combat.Pvp;
 using Test.Application.Protocol;
@@ -31,20 +28,23 @@ namespace Test.Server.Pvp
         private const int ReplayBatchSize = 48;
         private const int MaxReplayFrames = ReplayBatchSize * 24;
         private readonly int port;
+        private readonly ServerWebHosting hosting;
+        private readonly ServerReadinessState readiness;
         private readonly object gate = new object();
         private readonly Dictionary<string, Room> rooms = new Dictionary<string, Room>(StringComparer.Ordinal);
         private readonly HashSet<Peer> peers = new HashSet<Peer>();
         private readonly CancellationTokenSource stopping = new CancellationTokenSource();
-        private static readonly BinaryRealtimeCodec Codec = new BinaryRealtimeCodec();
         private static readonly JsonSerializerOptions Json = new JsonSerializerOptions(JsonSerializerDefaults.Web);
         private WebApplication web;
         private double elapsed;
         private long clock;
         private long epoch;
 
-        internal PvpRealtimeModule(ServerOptions options)
+        internal PvpRealtimeModule(ServerOptions options, ServerWebHosting hosting, ServerReadinessState readiness)
         {
             port = options.PvpPort;
+            this.hosting = hosting;
+            this.readiness = readiness;
             tournamentDirectory = options.PvpTournamentDirectory;
         }
         public override string Id => "Test.pvp-realtime";
@@ -52,11 +52,12 @@ namespace Test.Server.Pvp
         public override async Task StartAsync(GameContext context, CancellationToken token)
         {
             await LoadTournamentsAsync(token);
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
-            web = builder.Build();
-            web.UseWebSockets();
-            web.MapGet("/pvp/status", (Func<IResult>)(() => Results.Ok(new { ready = true, protocolVersion = GameProtocol.Version })));
+            web = hosting.Build(port);
+            web.MapGet("/pvp/status", (Func<IResult>)(() => Results.Ok(new
+            {
+                ready = readiness.Snapshot().Ready,
+                protocolVersion = GameProtocol.Version
+            }))).AllowAnonymous();
             web.MapGet("/pvp/session", RunPeerAsync);
             await web.StartAsync(token);
         }
@@ -66,7 +67,7 @@ namespace Test.Server.Pvp
             stopping.Cancel();
             lock (gate)
             {
-                foreach (var peer in peers) peer.Socket.Abort();
+                foreach (var peer in peers) peer.Connection.Abort();
                 rooms.Clear();
             }
             if (web == null) return;
@@ -164,23 +165,16 @@ namespace Test.Server.Pvp
             using var lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted, stopping.Token);
             var peer = new Peer(socket);
             lock (gate) peers.Add(peer);
-            var sending = PumpSendsAsync(peer, lifetime.Token);
             try
             {
-                var receiving = PumpReceivesAsync(peer, lifetime.Token);
-                try { await await Task.WhenAny(sending, receiving); }
-                finally
-                {
-                    lifetime.Cancel();
-                    try { await Task.WhenAll(sending, receiving); }
-                    catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-                }
+                await peer.Connection.RunAsync((payload, token) => CommandAsync(peer, payload, token), lifetime.Token);
             }
             catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
             catch (WebSocketException) { }
+            catch (RealtimeDisconnectedException) { }
             catch (Exception error) when (error is JsonException || error is RealtimeProtocolException)
             {
-                Console.Error.WriteLine("PvP invalid message: " + error.Message);
+                Program.Log("warning", "pvp_invalid_message", new { ErrorType = error.GetType().Name });
             }
             finally
             {
@@ -189,42 +183,6 @@ namespace Test.Server.Pvp
                     Detach(peer, false);
                     peers.Remove(peer);
                 }
-            }
-        }
-
-        private static async Task PumpSendsAsync(Peer peer, CancellationToken token)
-        {
-            await foreach (var messages in peer.Outbound.Reader.ReadAllAsync(token))
-                foreach (var message in messages)
-                    await peer.Socket.SendAsync(new ArraySegment<byte>(message), WebSocketMessageType.Binary, true, token);
-        }
-
-        private async Task PumpReceivesAsync(Peer peer, CancellationToken token)
-        {
-            var buffer = new byte[4096];
-            while (!token.IsCancellationRequested)
-            {
-                using var output = new MemoryStream();
-                WebSocketReceiveResult part;
-                do
-                {
-                    part = await peer.Socket.ReceiveAsync(new ArraySegment<byte>(buffer), token);
-                    if (part.MessageType == WebSocketMessageType.Close) return;
-                    if (part.MessageType != WebSocketMessageType.Binary || output.Length + part.Count > MessageLimit)
-                        throw new RealtimeProtocolException("Expected bounded binary PvP frames.");
-                    output.Write(buffer, 0, part.Count);
-                } while (!part.EndOfMessage);
-
-                var message = Codec.Decode(output.ToArray());
-                lock (gate)
-                {
-                    if (message.Kind == RealtimeMessageKind.Ping)
-                        peer.Enqueue(new RealtimeMessage(RealtimeMessageKind.Pong, heartbeatId: message.HeartbeatId));
-                    else if (message.Kind != RealtimeMessageKind.Business)
-                        throw new RealtimeProtocolException("Expected Ping or Business.");
-                }
-                if (message.Kind == RealtimeMessageKind.Business)
-                    await CommandAsync(peer, message.Payload, token);
             }
         }
 
@@ -347,7 +305,7 @@ namespace Test.Server.Pvp
             {
                 seat.Peer.Room = null;
                 seat.Peer.Seat = null;
-                seat.Peer.Socket.Abort();
+                seat.Peer.Connection.Abort();
             }
 
             seat.Peer = peer;
@@ -376,7 +334,7 @@ namespace Test.Server.Pvp
         {
             if (room.Frames != null)
             {
-                var messages = new List<byte[]>();
+                var messages = new List<RealtimeMessage>();
                 while (peer.LastSentFrame < room.Frames.Count)
                 {
                     var batch = TakeFrames(room, peer, ReplayBatchSize);
@@ -550,29 +508,28 @@ namespace Test.Server.Pvp
         private sealed class Peer
         {
             internal readonly WebSocket Socket;
-            internal readonly Channel<IReadOnlyList<byte[]>> Outbound =
-                Channel.CreateBounded<IReadOnlyList<byte[]>>(new BoundedChannelOptions(64)
-            {
-                SingleReader = true
-            });
+            internal readonly RealtimeServerConnection Connection;
             internal Room Room;
             internal Seat Seat;
             internal int LastSentFrame;
             private long sequence;
-            internal Peer(WebSocket socket) => Socket = socket;
+            internal Peer(WebSocket socket)
+            {
+                Socket = socket;
+                Connection = new RealtimeServerConnection(socket, new BinaryRealtimeCodec(), maxPendingBatches: 64,
+                    maxMessageBytes: MessageLimit, maxOutgoingMessageBytes: 1024 * 1024);
+            }
 
-            internal byte[] EncodePush(string type, object message)
+            internal RealtimeMessage EncodePush(string type, object message)
             {
                 var payload = JsonSerializer.SerializeToUtf8Bytes(new { type, message }, Json);
-                return Codec.Encode(new RealtimeMessage(RealtimeMessageKind.Push, payload, ++sequence));
+                return new RealtimeMessage(RealtimeMessageKind.Push, payload, ++sequence);
             }
 
             internal void Send(string type, object message) => EnqueueReplay(new[] { EncodePush(type, message) });
-            internal void Enqueue(RealtimeMessage message) => EnqueueReplay(new[] { Codec.Encode(message) });
-
-            internal void EnqueueReplay(IReadOnlyList<byte[]> messages)
+            internal void EnqueueReplay(IReadOnlyList<RealtimeMessage> messages)
             {
-                if (!Outbound.Writer.TryWrite(messages)) Socket.Abort();
+                if (!Connection.TrySendBatch(messages)) Connection.Abort();
             }
         }
 

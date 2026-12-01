@@ -15,6 +15,7 @@
         "games/Test/configuration/schema.json",
         "games/Test/protocol/README.md",
         "games/Test/server/Test.Server/README.md",
+        "games/Test/verify-online.mjs",
         "games/Test/design/pvp-framework-validation/integration.md",
         "games/Test/design/dual-mode-tournament/verification.md",
         "games/Test/design/tournament-ui-pipeline/verification.md",

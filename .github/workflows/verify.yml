@@ -41,6 +41,9 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.x
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
       - name: Build Test from a clean checkout
         run: |
           if (git status --porcelain) { throw 'Expected a clean checkout before building Test.' }
@@ -51,6 +54,14 @@ jobs:
         run: dotnet test games/Test/tests/Test.Domain.Tests/Test.Domain.Tests.csproj --logger "trx;LogFileName=domain.trx" --results-directory artifacts/TestResults/Test
       - name: Run Test application tests
         run: dotnet test games/Test/tests/Test.Application.Tests/Test.Application.Tests.csproj --logger "trx;LogFileName=application.trx" --results-directory artifacts/TestResults/Test
+      - name: Run Test server integration tests
+        run: dotnet test games/Test/server/Test.Server.Tests/Test.Server.Tests.csproj --logger "trx;LogFileName=server.trx" --results-directory artifacts/TestResults/Test
+      - name: Publish and verify Test.Server
+        run: |
+          ./tools/game.ps1 publish-server -Name Test -Configuration Release -Version ci
+          $server = 'artifacts/games/Test/Release/server/ci'
+          Copy-Item -LiteralPath "$server/server-package.json" -Destination artifacts/TestResults/Test
+          node games/Test/verify-online.mjs "$server/Test.Server.dll" artifacts/TestResults/Test/Online
       - name: Create and build a game from the workspace template
         run: |
           ./tools/game.ps1 new -Name WorkspaceProbe -Engine unity

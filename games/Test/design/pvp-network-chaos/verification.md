@@ -45,7 +45,7 @@ node games/Test/verify-pvp.mjs $server $player '<证据目录>/Chaos-Tournament-
 
 ## 实现边界
 
-- 故障代理位于 `games/Test/verify-pvp.mjs`，不进入公共 Networking 运行时。
+- 故障代理位于 `games/Test/verify-pvp.mjs`。仅延迟和抖动的场景按原消息顺序交付，乱序场景通过指定交换规则改变交付顺序。
 - Rain Pass 和 BBads 的同步策略继续由 Test.Application 与 Test.Server 负责。
 - Test 的 PvP 冒烟在擂台赛中等待赛程结束和所有局终局快照同时到达，再验证完整战报，避免网络延迟造成过早验收。
 - BBads 丢包用例在丢弃状态消息后主动断开代理连接，验证现有重连和权威快照恢复路径。

@@ -1,6 +1,6 @@
 # AwithGameFrame.Networking
 
-可选的 HTTP/协议、文件内容更新与 WebSocket 客户端基础包，依赖 Core 与 BCL，目标 `.NET Standard 2.1`。运行时只放在 `Runtime`，.NET 项目和 UPM 引用同一份源码；不依赖引擎、UI、Data 或额外 JSON 包。
+可选的 HTTP/协议、文件内容更新与 WebSocket 会话基础包，依赖 Core 与 BCL，目标 `.NET Standard 2.1`。运行时只放在 `Runtime`，.NET 项目和 UPM 引用同一份源码；不依赖引擎、UI、Data 或额外 JSON 包。
 
 ```csharp
 using System.Net.Http;
@@ -52,6 +52,10 @@ powershell -File tools/generate-protocol.ps1 -Check
 `Runtime/Realtime` 提供真实 `ClientWebSocketTransport` 和可注入 transport factory，`RealtimeClient` 管理应用 Ping/Pong、有限指数退避重连与 epoch 隔离。`RunSessionAsync(cursor, applyPushAsync, headers?, token)` 返回会话生命周期任务；每次连接及推送缺序均通过显式 `IPushRecovery` 补查连续序号，只有应用回调成功才提交游标。`SendAsync` 始终单次发送，断线后不重放业务消息。Stop/Dispose 等待包括被替换会话在内的连接清理。项目提供恢复接口、鉴权、服务端协议、业务幂等和游标持久化，必须观察会话任务的异常。完整用法、AWRT v1 格式及取消边界见[长连接说明](Runtime/Realtime/README.md)。
 
 `Runtime/Content` 提供 raw 文件发布清单、增量复用、HTTP Range 续传、hash 校验、原子激活/回滚及固定版本快照。此链路与引擎资产构建分开，见[内容更新说明](Runtime/Content/README.md)。
+
+服务端可以使用 `RealtimeServerConnection` 驱动已接受的 WebSocket，由有界队列串行发送任意时刻提交的推送。宿主组合鉴权、协议和游戏状态。 [服务端主动推送](Runtime/Realtime/README.md#服务端主动推送)
+
+`SequencedReceiptLedger<TReceipt>` 面向单个写入者拥有的追加式回执流。宿主从已保存的回执构建实例，提供回执键和原子保存整批快照的回调。`CommitAsync` 串行提交，复用相同请求的原回执，报告同键异内容冲突，并给新回执分配从 1 开始的提交序号。保存成功后才更新 `Snapshot`。保存回调应在持久化提交完成后返回成功，并在抛出时保留旧快照。调用方把回执视为不可变，并负责存储实例的独占写入和保留策略。Test 的委托和远征成绩通过此接口接入版本化文件存档。 [Test.Server 使用说明](../../games/Test/server/Test.Server/README.md)
 
 此包不提供推送 ACK 或服务器进程。HttpClient/ClientWebSocket 在具体引擎、AOT 和目标平台上的支持由宿主验证；浏览器平台可以替换 transport，不能把包的可编译性当作已验证所有平台联网。忽略取消的业务回调可能保留自身副作用，项目应合作取消或幂等；客户端只保护后续交付和游标提交。
 

@@ -31,6 +31,11 @@ namespace Test.Server
                 catch (Exception error) { Log("error", "pvp_tournament_replay_failed", error.ToString()); return 1; }
             }
 
+            ServerWebHosting webHosting;
+            try { webHosting = new ServerWebHosting(options); }
+            catch (Exception error) { Log("error", "configuration_failed", error.ToString()); return 1; }
+            using var hosting = webHosting;
+
             var previousContext = SynchronizationContext.Current;
             var context = new HostSynchronizationContext();
             SynchronizationContext.SetSynchronizationContext(context);
@@ -53,6 +58,7 @@ namespace Test.Server
                 });
 
             var host = new GameHost(dispatchBudgetPerTick: options.DispatchBudgetPerTick);
+            var readiness = new ServerReadinessState(host.Id);
             host.Lifecycle += entry => Log("info", "host_lifecycle", new
             {
                 entry.HostId, Phase = entry.Phase.ToString(), Status = entry.Status.ToString(),
@@ -63,9 +69,9 @@ namespace Test.Server
             try
             {
                 host.AddModule(new TestModule());
-                if (options.PvpPort != 0) host.AddModule(new PvpRealtimeModule(options));
-                if (options.OnlineProbePort != 0) host.AddModule(new OnlineProbeModule(options.OnlineProbePort));
-                if (options.ScorePort != 0) host.AddModule(new ContractScoresModule(options));
+                if (options.OnlineProbePort != 0) host.AddModule(new OnlineProbeModule(options.OnlineProbePort, readiness, hosting));
+                if (options.PvpPort != 0) host.AddModule(new PvpRealtimeModule(options, hosting, readiness));
+                if (options.ScorePort != 0) host.AddModule(new ContractScoresModule(options, hosting));
                 Task startup = host.StartAsync(startupCancellation.Token);
                 PumpUntil(startup, host, context, () =>
                 {
@@ -73,6 +79,7 @@ namespace Test.Server
                         startupCancellation.Cancel();
                 });
                 startup.GetAwaiter().GetResult();
+                readiness.SetPhase(ServerReadinessState.Phase.Ready);
                 Log("info", "server_started", new { Game = "Test", options.TickRate, host.Id });
                 RunTicks(host, context, options.TickRate, elapsed, ShutdownRequested);
             }
@@ -82,20 +89,24 @@ namespace Test.Server
             }
             catch (Exception error)
             {
+                readiness.SetPhase(ServerReadinessState.Phase.Failed);
                 Log("error", "server_failed", error.ToString());
                 exitCode = 1;
             }
             finally
             {
+                if (exitCode == 0) readiness.SetPhase(ServerReadinessState.Phase.Draining);
                 try
                 {
                     Task shutdown = host.StopAsync();
                     PumpUntil(shutdown, host, context);
                     shutdown.GetAwaiter().GetResult();
+                    readiness.SetPhase(ServerReadinessState.Phase.Stopped);
                     Log("info", "server_stopped", new { host.Id, ExitCode = exitCode });
                 }
                 catch (Exception error)
                 {
+                    readiness.SetPhase(ServerReadinessState.Phase.Failed);
                     Log("error", "shutdown_failed", error.ToString());
                     exitCode = 1;
                 }
@@ -144,7 +155,7 @@ namespace Test.Server
             }
         }
 
-        private static void Log(string level, string eventName, object data)
+        internal static void Log(string level, string eventName, object data)
         {
             string line = JsonSerializer.Serialize(new { TimestampUtc = DateTimeOffset.UtcNow, Level = level, Event = eventName, Data = data });
             if (level == "error") Console.Error.WriteLine(line);

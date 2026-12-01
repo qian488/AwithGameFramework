@@ -47,16 +47,25 @@ namespace __GAME__.Server
                 entry.IsRollback, Error = entry.Error?.ToString()
             });
             int exitCode = 0;
+            ServerHealthProbe healthProbe = null;
             try
             {
                 host.AddModule(new __GAME__Module());
-                Task startup = host.StartAsync(startupCancellation.Token);
-                PumpUntil(startup, host, context, () =>
+                if (options.HealthPort != 0)
                 {
-                    if (ShutdownRequested() && !startupCancellation.IsCancellationRequested)
-                        startupCancellation.Cancel();
-                });
+                    healthProbe = new ServerHealthProbe(options.HealthPort);
+                    Task probeStartup = healthProbe.StartAsync(startupCancellation.Token);
+                    PumpUntil(probeStartup, host, context, CancelStartupOnShutdown);
+                    probeStartup.GetAwaiter().GetResult();
+                    Log("info", "health_probe_started", new { options.HealthPort });
+                }
+
+                CancelStartupOnShutdown();
+                startupCancellation.Token.ThrowIfCancellationRequested();
+                Task startup = host.StartAsync(startupCancellation.Token);
+                PumpUntil(startup, host, context, CancelStartupOnShutdown);
                 startup.GetAwaiter().GetResult();
+                healthProbe?.SetReady(!ShutdownRequested());
                 Log("info", "server_started", new { Game = "__GAME__", options.TickRate, host.Id });
                 RunTicks(host, context, options.TickRate, elapsed, ShutdownRequested);
             }
@@ -71,12 +80,12 @@ namespace __GAME__.Server
             }
             finally
             {
+                healthProbe?.SetReady(false);
                 try
                 {
                     Task shutdown = host.StopAsync();
                     PumpUntil(shutdown, host, context);
                     shutdown.GetAwaiter().GetResult();
-                    Log("info", "server_stopped", new { host.Id, ExitCode = exitCode });
                 }
                 catch (Exception error)
                 {
@@ -85,11 +94,32 @@ namespace __GAME__.Server
                 }
                 finally
                 {
+                    if (healthProbe != null)
+                    {
+                        try
+                        {
+                            Task probeShutdown = healthProbe.StopAsync();
+                            PumpUntil(probeShutdown, host, context);
+                            probeShutdown.GetAwaiter().GetResult();
+                        }
+                        catch (Exception error)
+                        {
+                            Log("error", "health_probe_shutdown_failed", error.ToString());
+                            exitCode = 1;
+                        }
+                    }
                     Console.CancelKeyPress -= cancelHandler;
                     SynchronizationContext.SetSynchronizationContext(previousContext);
+                    Log("info", "server_stopped", new { host.Id, ExitCode = exitCode });
                 }
             }
             return exitCode;
+
+            void CancelStartupOnShutdown()
+            {
+                if (ShutdownRequested() && !startupCancellation.IsCancellationRequested)
+                    startupCancellation.Cancel();
+            }
         }
 
         private static void RunTicks(GameHost host, HostSynchronizationContext context, int tickRate,

@@ -61,12 +61,13 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [x] HybridCLR 可选包通过 UPM 或 DLL 工作区接入，导出 AOT 元数据与更新程序集，两条入口均已运行 Windows IL2CPP Player。
 - [x] 游戏工作区支持 WebGL 构建与无界面浏览器验证，以及微信小游戏 SDK 导出。
 - [x] 配置编译支持 XLSX。Protobuf 模块使用 Buf 与 protoc 检查兼容并生成 C#。
-- [x] Networking 提供 WebSocket 服务端会话，Test 通过本机 ASP.NET Core 宿主验证命令、心跳和补查。
-- [ ] 按目标发布流程接入 Catalog 发布认证、CDN 与缓存维护。
+- [x] Networking 提供有界 WebSocket 服务端连接和持久化收据的幂等提交契约。Test 的 Rain Pass、BBads、委托和远征成绩均已接入。
+- [x] 游戏工作区生成版本化服务端包和签名内容目录。远端验收入口检查签名、缓存响应头和本机回滚。
+- [ ] 在真实发布环境验证 Catalog 分发、CDN 缓存及回滚，并在目标客户端验证引擎 Catalog 加载。
 - [x] 原始内容更新链路提供 hash 校验、续传、原子激活、回滚和显式历史版本清理；清理会保留当前版本、回滚版本和调用方指定的旧快照版本。
 - [x] Data 的程序化资产 manifest 已接入 Test Rain Pass 的实际烘焙。旧清单可读，重烘焙保留 GUID，验证可区分参数过期和烘焙后的手工编辑。
 - [ ] 产品页面、加载/转场动画、布局主题、手柄/触屏与目标设备焦点策略、3D/流式音频。
-- [ ] 在线业务与实时联机所需的技术基础：通信、连接生命周期、协议和恢复接入；具体同步策略与服务端组件按真实游戏确定，HTTP 和业务发送继续不隐式重放。
+- [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。
 

@@ -70,6 +70,14 @@ powershell -File tools/verify-content.ps1 -SourceDirectory '<pack directory>' -V
 
 ## 发布与验收
 
-`tools/publish-content.ps1` 生成文件大小与 SHA-256 清单，可用 RSA 私钥签名。应用通过 `ContentManifest.FromSignedJson` 使用可信公钥验证清单，再交给 `ContentUpdateService` 安装。调用 `PruneVersionsAsync` 清理磁盘时，传入仍在使用的旧快照指纹。`tools/verify-content.ps1` 通过本机 HTTP 测试下载和安装，结果写入 `Install-report.json`。 [内容更新 API](../../src/AwithGameFrame.Networking/Runtime/Content/README.md)
+`tools/publish-content.ps1` 生成文件大小与 SHA-256 清单，可用 RSA 私钥签名。将引擎 Catalog 纳入源目录后，Catalog 的哈希也受清单签名保护。应用使用 `ContentUpdateService.UpdateSignedAsync` 从可信版本目录获取签名清单、验签并安装。调用 `PruneVersionsAsync` 清理磁盘时，传入仍在使用的旧快照指纹。`tools/verify-content.ps1` 默认启动本机 HTTP 来验证安装，结果写入 `Install-report.json`。 [内容更新 API](../../src/AwithGameFrame.Networking/Runtime/Content/README.md)
+
+将两版签名内容部署到预发布服务的独立版本目录后，可以通过同一入口验证实际 HTTPS 交付、缓存头和本机回滚。
+
+```powershell
+powershell -File tools/verify-content.ps1 -BaseUri 'https://content.example/game/v1/' -NextBaseUri 'https://content.example/game/v2/' -PublicKeyPath '<public-key.pem>' -OutputDirectory '<new verification directory>' -RequireImmutableCache
+```
+
+可传入 `-ExpectedFingerprint` 和 `-NextExpectedFingerprint` 固定本次验收对应的清单指纹。远端入口需要 HTTPS，本机夹具可使用回环 HTTP。`-RequireImmutableCache` 要求已请求的版本文件响应声明 `public`、`immutable` 和正数 `max-age` 或 `s-maxage`。报告记录实际响应的缓存策略、Age、ETag 及回滚后的指纹。部署方配置 CDN 的缓存规则，且每个版本目录上传后保持不变。应用自行选择当前目标版本并安排已安装版本的清理。
 
 双引擎验证脚本均自动构建内容包、发布、通过 HTTP 安装，并将安装目录交给真实引擎。Unity 断言覆盖共享依赖、跨 store 引用、bundle 场景与最后卸载；Godot 断言覆盖导入纹理、外部依赖、PackedScene/Control 和实例释放。完整命令与实测范围见 [验证说明](../reference/verification.md)。

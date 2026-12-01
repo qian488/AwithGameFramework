@@ -14,6 +14,91 @@ namespace AwithGameFrame.Core.Tests
     public class WebSocketTransportTests
     {
         [Test]
+        public async Task ServerConnectionDrainsOrderedPushBatchesAndAnswersPingAndBusiness()
+        {
+            using var server = new LocalWebSocketServer();
+            var codec = new BinaryRealtimeCodec();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await using var client = new ClientWebSocketTransport(128);
+            Task connecting = client.ConnectAsync(server.Uri, null, timeout.Token);
+            using WebSocket peer = (await (await server.AcceptAsync()).AcceptWebSocketAsync(null)).WebSocket;
+            await connecting;
+            var connection = new RealtimeServerConnection(peer, codec, maxPendingBatches: 1, maxMessageBytes: 128);
+            RealtimeMessage Push(int sequence) => new RealtimeMessage(RealtimeMessageKind.Push,
+                new[] { (byte)sequence }, sequence: sequence);
+
+            Assert.That(connection.TrySendBatch(new[] { Push(1), Push(2) }), Is.True);
+            Assert.That(connection.TrySend(Push(3)), Is.False);
+            Task session = connection.RunAsync((payload, token) =>
+            {
+                Assert.That(payload, Is.EqualTo(new byte[] { 17 }));
+                Assert.That(connection.TrySend(Push(3)), Is.True);
+                return Task.CompletedTask;
+            }, timeout.Token);
+
+            Assert.That(codec.Decode(await client.ReceiveAsync(timeout.Token)).Sequence, Is.EqualTo(1));
+            Assert.That(codec.Decode(await client.ReceiveAsync(timeout.Token)).Sequence, Is.EqualTo(2));
+            await client.SendAsync(codec.Encode(new RealtimeMessage(RealtimeMessageKind.Ping, heartbeatId: 42)), timeout.Token);
+            var pong = codec.Decode(await client.ReceiveAsync(timeout.Token));
+            Assert.That(pong.Kind, Is.EqualTo(RealtimeMessageKind.Pong));
+            Assert.That(pong.HeartbeatId, Is.EqualTo(42));
+            await client.SendAsync(codec.Encode(new RealtimeMessage(RealtimeMessageKind.Business, new byte[] { 17 })), timeout.Token);
+            Assert.That(codec.Decode(await client.ReceiveAsync(timeout.Token)).Sequence, Is.EqualTo(3));
+
+            await client.CloseAsync(timeout.Token);
+            Assert.That(await client.ReceiveAsync(timeout.Token), Is.Null);
+            await session.WaitAsync(timeout.Token);
+            Assert.That(connection.TrySend(Push(4)), Is.False);
+            Assert.That(await Failure(connection.RunAsync((_, _) => Task.CompletedTask, timeout.Token)),
+                Is.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public void ServerConnectionRejectsWholeBatchWhenItsByteLimitWouldBeExceeded()
+        {
+            using var socket = new ClientWebSocket();
+            var codec = new BinaryRealtimeCodec();
+            var connection = new RealtimeServerConnection(socket, codec, maxMessagesPerBatch: 2,
+                maxOutgoingMessageBytes: BinaryRealtimeCodec.HeaderSize + 1,
+                maxPendingBytes: BinaryRealtimeCodec.HeaderSize + 1);
+            var first = new RealtimeMessage(RealtimeMessageKind.Push, new byte[] { 1 }, sequence: 1);
+            var second = new RealtimeMessage(RealtimeMessageKind.Push, new byte[] { 2 }, sequence: 2);
+
+            Assert.That(connection.TrySendBatch(new[] { first, second }), Is.False);
+            Assert.That(connection.TrySend(first), Is.True);
+            Assert.That(connection.TrySend(second), Is.False);
+            connection.Abort();
+            Assert.That(connection.TrySend(first), Is.False);
+        }
+
+        [Test]
+        public async Task ServerConnectionAbortJoinsCommandCancellation()
+        {
+            using var server = new LocalWebSocketServer();
+            var codec = new BinaryRealtimeCodec();
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            await using var client = new ClientWebSocketTransport(128);
+            Task connecting = client.ConnectAsync(server.Uri, null, timeout.Token);
+            using WebSocket peer = (await (await server.AcceptAsync()).AcceptWebSocketAsync(null)).WebSocket;
+            await connecting;
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            bool cancelled = false;
+            var connection = new RealtimeServerConnection(peer, codec);
+            Task session = connection.RunAsync(async (payload, token) =>
+            {
+                entered.TrySetResult(true);
+                try { await Task.Delay(Timeout.Infinite, token); }
+                finally { cancelled = token.IsCancellationRequested; }
+            }, timeout.Token);
+            await client.SendAsync(codec.Encode(new RealtimeMessage(RealtimeMessageKind.Business)), timeout.Token);
+            await entered.Task.WaitAsync(timeout.Token);
+
+            connection.Abort();
+            await session.WaitAsync(timeout.Token);
+            Assert.That(cancelled, Is.True);
+        }
+
+        [Test]
         public async Task RealRealtimeClientRecoversAppliesPushesSendsBusinessAndExchangesHeartbeats()
         {
             using var server = new LocalWebSocketServer();

@@ -1,8 +1,10 @@
 # __GAME__.Server
 
-.NET 8 进程入口，组合本游戏的 Application 与 `GameHost`。提供 JSON 配置、标准输出 JSONL 日志、固定步长 Tick、Ctrl+C 关闭；Linux/macOS 另外处理 SIGTERM。这里没有监听端口、账号、数据库、战斗服或生产部署方案。
+.NET 8 进程入口，组合本游戏的 Application 与 `GameHost`。提供 JSON 配置、标准输出 JSONL 日志、固定步长 Tick 和 Ctrl+C 关闭。Linux/macOS 另外处理 SIGTERM。运行服务端需要 ASP.NET Core 8 Runtime。
 
 启动时读取输出目录的 `server.json`，`TickRate` 范围为 1–240，`DispatchBudgetPerTick` 范围为 1–65536。可用 `--config <路径>` 指定其他文件，路径相对当前工作目录；`--run-for-seconds <正数>` 在指定秒数后正常关闭，便于本地检查。未知参数和非法配置以非零退出码结束。
+
+`HealthPort` 默认为 0，设置为 1–65535 后在 `127.0.0.1` 上提供两个 JSON 探针。`GET /healthz` 在探针运行期间返回 200。`GET /readyz` 在游戏宿主启动完成后返回 200，启动和清理期间返回 503。监听失败使进程以非零退出码退出。
 
 `Program` 在同一线程创建并驱动宿主，通过同步上下文泵送异步生命周期和 Dispatcher；启动、关闭期间仍持续驱动清理。普通 `await` 回到宿主线程，后台任务需要使用 Dispatcher；不要在模块中用 `ConfigureAwait(false)` 后直接访问线程绑定资源，也不要同步阻塞等待排队工作。
 

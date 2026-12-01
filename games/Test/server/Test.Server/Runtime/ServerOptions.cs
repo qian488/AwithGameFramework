@@ -16,6 +16,10 @@ namespace Test.Server
         public int ScorePort { get; set; }
         public string ScoreDirectory { get; set; }
         public bool DropFirstScoreConfirmation { get; set; }
+        public string TlsCertificatePath { get; set; }
+        public string TlsCertificatePasswordEnvironmentVariable { get; set; }
+        public string AuthTokenEnvironmentVariable { get; set; }
+        public int MaxConcurrentWebSockets { get; set; } = 128;
 
         internal static ServerOptions Load(string[] args, out double? runForSeconds, out string verifyTournament)
         {
@@ -61,6 +65,14 @@ namespace Test.Server
             if (options.ScorePort < 0 || options.ScorePort > 65535 ||
                 options.ScorePort != 0 && (options.ScorePort == options.OnlineProbePort || options.ScorePort == options.PvpPort || string.IsNullOrWhiteSpace(options.ScoreDirectory)))
                 throw new InvalidDataException("ScorePort needs a distinct TCP port and a score directory.");
+            if (options.MaxConcurrentWebSockets < 1 || options.MaxConcurrentWebSockets > 65535)
+                throw new InvalidDataException("MaxConcurrentWebSockets must be between 1 and 65535.");
+            if (options.AuthTokenEnvironmentVariable != null && options.TlsCertificatePath == null)
+                throw new InvalidDataException("AuthTokenEnvironmentVariable requires TlsCertificatePath.");
+            if (options.TlsCertificatePath != null)
+                options.TlsCertificatePath = Path.GetFullPath(options.TlsCertificatePath, Path.GetDirectoryName(path));
+            else if (options.TlsCertificatePasswordEnvironmentVariable != null)
+                throw new InvalidDataException("TlsCertificatePasswordEnvironmentVariable requires TlsCertificatePath.");
             return options;
         }
     }

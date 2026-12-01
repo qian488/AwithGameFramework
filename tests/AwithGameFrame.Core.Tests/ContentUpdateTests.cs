@@ -68,6 +68,80 @@ namespace AwithGameFrame.Tests
         }
         private static readonly Uri ContentUri = new Uri("https://content.example/");
 
+        [Test]
+        public async Task SignedUpdateChecksPublisherAndExpectedReleaseBeforeDownloadingCatalog()
+        {
+            using var signer = RSA.Create(2048);
+            using var publicKey = RSA.Create();
+            publicKey.ImportParameters(signer.ExportParameters(false));
+            const string catalogPath = "catalog.json";
+            var firstCatalog = Encoding.UTF8.GetBytes("{\"version\":1}");
+            var nextCatalog = Encoding.UTF8.GetBytes("{\"version\":2}");
+            var first = Manifest("1", firstCatalog, catalogPath);
+            var next = Manifest("2", nextCatalog, catalogPath);
+            var bodies = new Dictionary<string, byte[]>
+            {
+                ["/content-manifest.json"] = first.ToJson(),
+                ["/content-manifest.sig"] = signer.SignData(first.ToJson(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1),
+                ["/" + catalogPath] = firstCatalog
+            };
+            var handler = new DocumentHandler(bodies);
+            await using var service = new ContentUpdateService(directory, handler);
+            var original = await service.UpdateSignedAsync(ContentUri, publicKey, first.Fingerprint.ToUpperInvariant());
+            Assert.That(original.Fingerprint, Is.EqualTo(first.Fingerprint));
+
+            bodies["/content-manifest.json"] = next.ToJson();
+            Assert.ThrowsAsync<CryptographicException>(async () => await service.UpdateSignedAsync(ContentUri, publicKey));
+            bodies["/content-manifest.sig"] = signer.SignData(next.ToJson(), HashAlgorithmName.SHA256, RSASignaturePadding.Pkcs1);
+            Assert.ThrowsAsync<InvalidDataException>(async () => await service.UpdateSignedAsync(ContentUri, publicKey, first.Fingerprint));
+            Assert.That(handler.CatalogRequests, Is.EqualTo(1));
+            Assert.That(service.OpenCurrent().Fingerprint, Is.EqualTo(first.Fingerprint));
+
+            Assert.ThrowsAsync<InvalidDataException>(async () => await service.UpdateSignedAsync(ContentUri, publicKey, next.Fingerprint));
+            Assert.That(service.OpenCurrent().Fingerprint, Is.EqualTo(first.Fingerprint));
+            bodies["/" + catalogPath] = nextCatalog;
+            var installed = await service.UpdateSignedAsync(ContentUri, publicKey, next.Fingerprint);
+            Assert.That(installed.Fingerprint, Is.EqualTo(next.Fingerprint));
+            Assert.That(File.ReadAllBytes(original.GetPath("config")), Is.EqualTo(firstCatalog));
+            Assert.That((await service.RollbackAsync()).Fingerprint, Is.EqualTo(first.Fingerprint));
+            Assert.That(File.ReadAllBytes(installed.GetPath("config")), Is.EqualTo(nextCatalog));
+        }
+
+        [Test]
+        public async Task SignedUpdateRejectsAnOversizedSignatureWithoutTrustingContentLength()
+        {
+            using var key = RSA.Create(2048);
+            var manifest = new ContentManifest("1", Array.Empty<ContentFile>());
+            var bodies = new Dictionary<string, byte[]>
+            {
+                ["/content-manifest.json"] = manifest.ToJson(),
+                ["/content-manifest.sig"] = new byte[key.KeySize / 8 + 1]
+            };
+            var handler = new DocumentHandler(bodies) { ReportedSignatureLength = key.KeySize / 8 };
+            await using var service = new ContentUpdateService(directory, handler);
+            Assert.ThrowsAsync<InvalidDataException>(async () => await service.UpdateSignedAsync(ContentUri, key));
+            Assert.That(service.OpenCurrent(), Is.Null);
+        }
+
+        private sealed class DocumentHandler : HttpMessageHandler
+        {
+            private readonly Dictionary<string, byte[]> bodies;
+
+            public DocumentHandler(Dictionary<string, byte[]> bodies) => this.bodies = bodies;
+            public int CatalogRequests { get; private set; }
+            public int? ReportedSignatureLength { get; set; }
+
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken token)
+            {
+                var path = request.RequestUri.AbsolutePath;
+                if (path == "/catalog.json") CatalogRequests++;
+                var content = new ByteArrayContent(bodies[path]);
+                if (path == "/content-manifest.sig" && ReportedSignatureLength.HasValue)
+                    content.Headers.ContentLength = ReportedSignatureLength.Value;
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            }
+        }
+
         [TestCase("../escape")]
         [TestCase("/absolute")]
         [TestCase("dir\\file")]

@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
 using AwithGameFrame.Foundation.DataPersistence;
+using AwithGameFrame.Networking;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Test.Application.Protocol;
@@ -15,9 +16,8 @@ namespace Test.Server
     internal sealed class ExpeditionScores
     {
         private const int Slot = 0;
-        private readonly SemaphoreSlim writeGate = new SemaphoreSlim(1, 1);
         private readonly VersionedSaveService<ScoreLedger> saves;
-        private ScoreLedger ledger;
+        private SequencedReceiptLedger<SubmitExpeditionScoreRequest> ledger;
 
         public ExpeditionScores(string scoreDirectory)
         {
@@ -27,8 +27,12 @@ namespace Test.Server
         public async Task LoadAsync(CancellationToken token)
         {
             var saved = await saves.LoadAsync(Slot, token);
-            ledger = saved.Status == SaveLoadStatus.NotFound ? new ScoreLedger() : saved.Data;
-            if (ledger?.Scores == null) throw new InvalidDataException("Missing expedition score ledger.");
+            var initial = saved.Status == SaveLoadStatus.NotFound ? new ScoreLedger() : saved.Data;
+            if (initial?.Scores == null) throw new InvalidDataException("Missing expedition score ledger.");
+            ledger = new SequencedReceiptLedger<SubmitExpeditionScoreRequest>(initial.Scores, score => score.SubmissionId,
+                (scores, cancellationToken) => saves.SaveAsync(Slot,
+                    new ScoreLedger { Scores = new List<SubmitExpeditionScoreRequest>(scores) },
+                    "Expedition score ledger", cancellationToken));
         }
 
         public void MapRoutes(WebApplication web)
@@ -70,27 +74,12 @@ namespace Test.Server
 
         private async Task<bool> RegisterAsync(SubmitExpeditionScoreRequest submission, CancellationToken token)
         {
-            await writeGate.WaitAsync(token);
-            try
-            {
-                var current = Volatile.Read(ref ledger);
-                var previous = current.Scores.Find(score => score.SubmissionId == submission.SubmissionId);
-                if (previous != null)
-                {
-                    return previous.PlayerId == submission.PlayerId && previous.ContentVersion == submission.ContentVersion &&
-                        previous.RouteId == submission.RouteId && previous.GearId == submission.GearId &&
-                        previous.FirstTicks == submission.FirstTicks && previous.SecondTicks == submission.SecondTicks;
-                }
-
-                var next = new ScoreLedger
-                {
-                    Scores = new List<SubmitExpeditionScoreRequest>(current.Scores) { submission }
-                };
-                await saves.SaveAsync(Slot, next, "Expedition score ledger", token);
-                Volatile.Write(ref ledger, next);
-                return true;
-            }
-            finally { writeGate.Release(); }
+            var result = await ledger.CommitAsync(submission.SubmissionId,
+                previous => previous.PlayerId == submission.PlayerId && previous.ContentVersion == submission.ContentVersion &&
+                    previous.RouteId == submission.RouteId && previous.GearId == submission.GearId &&
+                    previous.FirstTicks == submission.FirstTicks && previous.SecondTicks == submission.SecondTicks,
+                _ => submission, token);
+            return result.Status != ReceiptCommitStatus.Conflict;
         }
 
         private async Task LeaderboardAsync(HttpContext context)
@@ -105,7 +94,7 @@ namespace Test.Server
                     return;
                 }
 
-                var ranked = Volatile.Read(ref ledger).Scores
+                var ranked = ledger.Snapshot
                     .Where(score => score.ContentVersion == request.ContentVersion &&
                         score.RouteId == request.RouteId && score.GearId == request.GearId)
                     .GroupBy(score => score.PlayerId, StringComparer.Ordinal)

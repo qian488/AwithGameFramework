@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('new', 'paths', 'new-module', 'config', 'protocol', 'build', 'sync', 'run-server')]
+    [ValidateSet('new', 'paths', 'new-module', 'config', 'protocol', 'build', 'sync', 'run-server', 'publish-server', 'publish-content')]
     [string]$Command,
     [Parameter(Mandatory = $true)][string]$Name,
     [ValidateSet('unity', 'godot')][string]$Engine,
@@ -9,6 +9,9 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [ValidateRange(0, 86400)][double]$RunForSeconds = 0,
     [string]$ServerConfig,
+    [string]$Version,
+    [string]$ContentSourceDirectory,
+    [string]$SigningKeyPath,
     [switch]$Check,
     [string]$ClientGameRoot,
     [string]$ClientDirectory
@@ -317,7 +320,7 @@ function Assert-PortableProjects([string]$Project) {
     }
 }
 
-function Invoke-GameBuild($game) {
+function Assert-GameGeneratedInputs($game) {
     if (Test-GameConfiguration) {
         Invoke-GameConfiguration $game $true
     }
@@ -325,6 +328,10 @@ function Invoke-GameBuild($game) {
         (Test-Path -LiteralPath (Join-Path $gameRoot 'protocol/protobuf/buf.yaml'))) {
         Invoke-GameProtocol $game $true
     }
+}
+
+function Invoke-GameBuild($game) {
+    Assert-GameGeneratedInputs $game
     $applicationPath = Join-Path $gameRoot $game.applicationProject
     Assert-PortableProjects $applicationPath
     $outputRoot = Join-Path $repositoryRoot "artifacts/games/$Name/$Configuration"
@@ -380,11 +387,67 @@ function Invoke-GameBuild($game) {
     }
 }
 
+function Publish-GameServer($game) {
+    $serverPath = Join-Path $gameRoot $game.serverProject
+    $outputRoot = Join-Path $repositoryRoot "artifacts/games/$Name/$Configuration/server"
+    $destination = Join-Path $outputRoot $Version
+    $stage = Join-Path $outputRoot ('.stage-' + [Guid]::NewGuid().ToString('N'))
+    Assert-NoReparsePoint $destination
+    Assert-NoReparsePoint $serverPath
+    if (Test-Path -LiteralPath $destination) { throw "Server version already exists: $destination" }
+
+    Assert-GameGeneratedInputs $game
+    Assert-PortableProjects (Join-Path $gameRoot $game.applicationProject)
+    $sourceFingerprint = Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer
+    try {
+        Invoke-DotNet @('publish', $serverPath, '--configuration', $Configuration, '--output', $stage,
+            '--nologo', '--self-contained', 'false', '-p:UseAppHost=false')
+        $entryPoint = "$Name.Server.dll"
+        foreach ($required in @($entryPoint, "$Name.Server.deps.json", "$Name.Server.runtimeconfig.json")) {
+            if (-not (Test-Path -LiteralPath (Join-Path $stage $required) -PathType Leaf)) {
+                throw "Missing server publish output: $required"
+            }
+        }
+        if (Test-Path -LiteralPath (Join-Path $stage 'server-package.json')) { throw 'server-package.json is reserved for the server package manifest.' }
+        if ((Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer) -ne $sourceFingerprint) {
+            throw 'Server build inputs changed during publish. Run the command again.'
+        }
+        $runtimeConfig = [IO.File]::ReadAllText((Join-Path $stage "$Name.Server.runtimeconfig.json")) | ConvertFrom-Json
+        $files = @(Get-ChildItem -LiteralPath $stage -File -Recurse -Force | Sort-Object FullName | ForEach-Object {
+            [ordered]@{ path = $_.FullName.Substring($stage.Length + 1).Replace('\', '/')
+                sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+        })
+        $manifest = [ordered]@{ schemaVersion = 1; name = $Name; version = $Version; configuration = $Configuration
+            entryPoint = $entryPoint; targetFramework = $runtimeConfig.runtimeOptions.tfm
+            sourceCommit = Get-BuildIdentityGitValue $repositoryRoot @('rev-parse', 'HEAD')
+            sourceDirty = (Get-BuildIdentityGitValue $repositoryRoot @('status', '--porcelain')) -ne ''
+            sourceFingerprint = $sourceFingerprint; files = $files }
+        Write-Utf8 (Join-Path $stage 'server-package.json') (($manifest | ConvertTo-Json -Depth 6) + "`n")
+        [IO.Directory]::Move($stage, $destination)
+        Write-Host "Published server entry: dotnet `"$(Join-Path $destination $entryPoint)`""
+        Write-Host "Server package manifest: $(Join-Path $destination 'server-package.json')"
+    } finally {
+        if ((Split-Path -Parent $stage) -eq $outputRoot -and (Test-Path -LiteralPath $stage)) {
+            Assert-NoReparsePoint $stage
+            Remove-Item -LiteralPath $stage -Recurse -Force
+        }
+    }
+}
+
 Assert-Identifier $Name
 if ($Check -and $Command -notin @('config', 'protocol')) { throw '-Check applies to the config or protocol command.' }
 if (($ClientGameRoot -or $ClientDirectory) -and ($Command -ne 'sync' -or !$ClientGameRoot -or !$ClientDirectory)) {
     throw 'Use -ClientGameRoot and -ClientDirectory together with sync for an isolated client.'
 }
+if ($Command -in @('publish-server', 'publish-content')) {
+    if ($Version -cnotmatch '\A[A-Za-z0-9][A-Za-z0-9._-]{0,63}\z' -or $Version.EndsWith('.') -or
+        $Version -match '^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9])(\.|$)') {
+        throw 'Publish requires a portable -Version of 1-64 ASCII letters, digits, dots, hyphens or underscores, starting with a letter or digit and ending before any trailing dot.'
+    }
+} elseif ($Version) { throw '-Version applies to publish-server or publish-content.' }
+if ($Command -eq 'publish-content') {
+    if (-not $ContentSourceDirectory -or -not $SigningKeyPath) { throw 'publish-content requires -ContentSourceDirectory and -SigningKeyPath.' }
+} elseif ($ContentSourceDirectory -or $SigningKeyPath) { throw '-ContentSourceDirectory and -SigningKeyPath apply to publish-content.' }
 $gameRoot = Join-Path $repositoryRoot "games/$Name"
 Assert-NoReparsePoint $gameRoot
 
@@ -501,5 +564,30 @@ switch ($Command) {
         if ($RunForSeconds -gt 0) { $arguments += @('--run-for-seconds', $RunForSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) }
         if ($ServerConfig) { $arguments += @('--config', [IO.Path]::GetFullPath($ServerConfig)) }
         Invoke-DotNet $arguments
+    }
+    'publish-server' {
+        $game = Read-Game
+        $buildLock = Enter-WorkspaceBuildLock
+        try { Publish-GameServer $game }
+        finally { $buildLock.Dispose() }
+    }
+    'publish-content' {
+        $null = Read-Game
+        $outputRoot = Join-Path $repositoryRoot "artifacts/games/$Name/$Configuration/content"
+        $destination = Join-Path $outputRoot $Version
+        Assert-NoReparsePoint $destination
+        if (Test-Path -LiteralPath $destination) { throw "Content version already exists: $destination" }
+        $stage = Join-Path $outputRoot ('.stage-' + [Guid]::NewGuid().ToString('N'))
+        try {
+            & (Join-Path $PSScriptRoot 'publish-content.ps1') -SourceDirectory $ContentSourceDirectory `
+                -OutputDirectory $stage -Version $Version -SigningKeyPath $SigningKeyPath
+            [IO.Directory]::Move($stage, $destination)
+            Write-Host "Published signed content: $destination"
+        } finally {
+            if ((Split-Path -Parent $stage) -eq $outputRoot -and (Test-Path -LiteralPath $stage)) {
+                Assert-NoReparsePoint $stage
+                Remove-Item -LiteralPath $stage -Recurse -Force
+            }
+        }
     }
 }

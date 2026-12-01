@@ -20,6 +20,7 @@ namespace Test.Application.Combat.Pvp
     public sealed class PvpClientSession : IAsyncDisposable
     {
         private readonly RealtimeClient realtime;
+        private readonly IReadOnlyDictionary<string, string> headers;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly TaskCompletionSource<PvpJoinResponse> initialJoin =
             new TaskCompletionSource<PvpJoinResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -36,7 +37,16 @@ namespace Test.Application.Combat.Pvp
         private int disposed;
 
         public PvpClientSession(Uri websocketUri, IWebSocketTransportFactory transportFactory = null)
+            : this(websocketUri, transportFactory, null) { }
+
+        public PvpClientSession(Uri websocketUri, IWebSocketTransportFactory transportFactory, string accessToken)
         {
+            if (!string.IsNullOrEmpty(accessToken))
+            {
+                if (websocketUri?.Scheme != "wss")
+                    throw new ArgumentException("PvP access tokens require WSS.", nameof(websocketUri));
+                headers = new Dictionary<string, string> { ["Authorization"] = "Bearer " + accessToken };
+            }
             realtime = new RealtimeClient(websocketUri, transportFactory ?? new ClientWebSocketTransportFactory(), new BinaryRealtimeCodec(),
                 new ConnectionRecovery(), new RealtimeOptions(16384, maxReconnectAttempts: 0,
                     connectTimeout: TimeSpan.FromSeconds(2), heartbeatInterval: TimeSpan.FromSeconds(2),
@@ -134,7 +144,7 @@ namespace Test.Application.Combat.Pvp
                     if (attempt != 0) await Task.Delay(tournament ? 500 : attempt * 250, token).ConfigureAwait(false);
                     var reply = new TaskCompletionSource<PvpJoinResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
                     Task connection = realtime.RunSessionAsync(0, (push, cancellation) =>
-                        ApplyAsync(push, reply, cancellation), cancellationToken: token);
+                        ApplyAsync(push, reply, cancellation), headers, token);
                     try
                     {
                         while (!realtime.IsConnected)

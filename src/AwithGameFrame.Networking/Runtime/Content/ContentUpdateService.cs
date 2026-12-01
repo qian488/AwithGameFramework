@@ -5,6 +5,7 @@ using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -61,61 +62,125 @@ namespace AwithGameFrame.Networking.Content
         public async Task<ContentSnapshot> UpdateAsync(ContentManifest manifest, Uri baseUri, CancellationToken cancellationToken = default)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
-            if (baseUri == null || !baseUri.IsAbsoluteUri || (baseUri.Scheme != "http" && baseUri.Scheme != "https") ||
-                !baseUri.AbsolutePath.EndsWith("/", StringComparison.Ordinal) || baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
-                throw new ArgumentException("Expected an HTTP(S) content directory URI ending in '/'.", nameof(baseUri));
+            ValidateBaseUri(baseUri);
+            using var linked = Link(cancellationToken);
+            await gate.WaitAsync(linked.Token).ConfigureAwait(false);
+            try { return await InstallAsync(manifest, baseUri, linked.Token).ConfigureAwait(false); }
+            finally { gate.Release(); }
+        }
+
+        /// <summary>Fetches and authenticates the published manifest before downloading or activating content.</summary>
+        public async Task<ContentSnapshot> UpdateSignedAsync(Uri baseUri, RSA trustedPublicKey,
+            string expectedFingerprint = null, CancellationToken cancellationToken = default)
+        {
+            ValidateBaseUri(baseUri);
+            if (baseUri.UserInfo.Length != 0) throw new ArgumentException("A content directory URI cannot contain credentials.", nameof(baseUri));
+            if (trustedPublicKey == null) throw new ArgumentNullException(nameof(trustedPublicKey));
+            if (trustedPublicKey.KeySize < 2048) throw new ArgumentException("Use an RSA key of at least 2048 bits.", nameof(trustedPublicKey));
+            if (expectedFingerprint != null && !ContentManifest.IsHash(expectedFingerprint))
+                throw new ArgumentException("Expected a SHA-256 content fingerprint.", nameof(expectedFingerprint));
+
             using var linked = Link(cancellationToken);
             await gate.WaitAsync(linked.Token).ConfigureAwait(false);
             try
             {
-                var destination = System.IO.Path.Combine(root, "versions", manifest.Fingerprint);
-                if (!System.IO.Directory.Exists(destination))
-                {
-                    var staging = System.IO.Path.Combine(root, "staging", manifest.Fingerprint);
-                    var partials = System.IO.Path.Combine(root, "partials", manifest.Fingerprint);
-                    System.IO.Directory.CreateDirectory(staging);
-                    System.IO.Directory.CreateDirectory(partials);
-                    var previous = OpenCurrent();
-                    foreach (var file in manifest.Files)
-                    {
-                        linked.Token.ThrowIfCancellationRequested();
-                        var target = System.IO.Path.Combine(staging, file.Path.Replace('/', System.IO.Path.DirectorySeparatorChar));
-                        System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target));
-                        if (ValidFile(target, file)) continue;
-                        var copied = false;
-                        if (previous != null)
-                        {
-                            foreach (var old in previous.Manifest.Files)
-                            {
-                                if (!old.Sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase) || old.Size != file.Size) continue;
-                                var candidate = previous.GetPath(old.Key);
-                                if (!ValidFile(candidate, file)) continue;
-                                File.Copy(candidate, target, overwrite: true);
-                                copied = true;
-                                break;
-                            }
-                        }
-                        if (!copied)
-                        {
-                            var partial = System.IO.Path.Combine(partials, ContentManifest.ComputeHash(Encoding.UTF8.GetBytes(file.Path)) + ".part");
-                            var relative = string.Join("/", Array.ConvertAll(file.Path.Split('/'), Uri.EscapeDataString));
-                            await DownloadAsync(new Uri(baseUri, relative), file, partial, linked.Token).ConfigureAwait(false);
-                            if (File.Exists(target)) File.Delete(target); // Only uncommitted staging is replaced.
-                            File.Move(partial, target);
-                        }
-                    }
-                    linked.Token.ThrowIfCancellationRequested();
-                    File.WriteAllBytes(System.IO.Path.Combine(staging, "content-manifest.json"), manifest.ToJson());
-                    ValidateDirectory(staging, manifest);
-                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination));
-                    System.IO.Directory.Move(staging, destination);
-                }
-                var snapshot = OpenVersion(manifest.Fingerprint);
-                linked.Token.ThrowIfCancellationRequested();
-                CommitPointer(manifest.Fingerprint);
-                return snapshot;
+                var bytes = await DownloadMetadataAsync(baseUri, "content-manifest.json",
+                    HttpClientTransport.DefaultMaxResponseBodyBytes, linked.Token).ConfigureAwait(false);
+                var signature = await DownloadMetadataAsync(baseUri, "content-manifest.sig",
+                    (trustedPublicKey.KeySize + 7) / 8, linked.Token).ConfigureAwait(false);
+                var manifest = ContentManifest.FromSignedJson(bytes, signature, trustedPublicKey);
+                if (expectedFingerprint != null && !manifest.Fingerprint.Equals(expectedFingerprint, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Signed content fingerprint does not match the expected release.");
+                return await InstallAsync(manifest, baseUri, linked.Token).ConfigureAwait(false);
             }
             finally { gate.Release(); }
+        }
+
+        private static void ValidateBaseUri(Uri baseUri)
+        {
+            if (baseUri == null || !baseUri.IsAbsoluteUri || (baseUri.Scheme != "http" && baseUri.Scheme != "https") ||
+                !baseUri.AbsolutePath.EndsWith("/", StringComparison.Ordinal) || baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
+                throw new ArgumentException("Expected an HTTP(S) content directory URI ending in '/'.", nameof(baseUri));
+        }
+
+        private async Task<ContentSnapshot> InstallAsync(ContentManifest manifest, Uri baseUri, CancellationToken token)
+        {
+            var destination = System.IO.Path.Combine(root, "versions", manifest.Fingerprint);
+            if (!System.IO.Directory.Exists(destination))
+            {
+                var staging = System.IO.Path.Combine(root, "staging", manifest.Fingerprint);
+                var partials = System.IO.Path.Combine(root, "partials", manifest.Fingerprint);
+                System.IO.Directory.CreateDirectory(staging);
+                System.IO.Directory.CreateDirectory(partials);
+                var previous = OpenCurrent();
+                foreach (var file in manifest.Files)
+                {
+                    token.ThrowIfCancellationRequested();
+                    var target = System.IO.Path.Combine(staging, file.Path.Replace('/', System.IO.Path.DirectorySeparatorChar));
+                    System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(target));
+                    if (ValidFile(target, file)) continue;
+                    var copied = false;
+                    if (previous != null)
+                    {
+                        foreach (var old in previous.Manifest.Files)
+                        {
+                            if (!old.Sha256.Equals(file.Sha256, StringComparison.OrdinalIgnoreCase) || old.Size != file.Size) continue;
+                            var candidate = previous.GetPath(old.Key);
+                            if (!ValidFile(candidate, file)) continue;
+                            File.Copy(candidate, target, overwrite: true);
+                            copied = true;
+                            break;
+                        }
+                    }
+                    if (!copied)
+                    {
+                        var partial = System.IO.Path.Combine(partials, ContentManifest.ComputeHash(Encoding.UTF8.GetBytes(file.Path)) + ".part");
+                        var relative = string.Join("/", Array.ConvertAll(file.Path.Split('/'), Uri.EscapeDataString));
+                        await DownloadAsync(new Uri(baseUri, relative), file, partial, token).ConfigureAwait(false);
+                        if (File.Exists(target)) File.Delete(target); // Only uncommitted staging is replaced.
+                        File.Move(partial, target);
+                    }
+                }
+                token.ThrowIfCancellationRequested();
+                File.WriteAllBytes(System.IO.Path.Combine(staging, "content-manifest.json"), manifest.ToJson());
+                ValidateDirectory(staging, manifest);
+                System.IO.Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination));
+                System.IO.Directory.Move(staging, destination);
+            }
+            var snapshot = OpenVersion(manifest.Fingerprint);
+            token.ThrowIfCancellationRequested();
+            CommitPointer(manifest.Fingerprint);
+            return snapshot;
+        }
+
+        private async Task<byte[]> DownloadMetadataAsync(Uri baseUri, string fileName, int maxBytes, CancellationToken token)
+        {
+            using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+            if (downloadTimeout != Timeout.InfiniteTimeSpan) timeout.CancelAfter(downloadTimeout);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, new Uri(baseUri, fileName));
+                using var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, timeout.Token).ConfigureAwait(false);
+                if (response.StatusCode != HttpStatusCode.OK)
+                    throw new HttpRequestException("Content metadata download failed with HTTP " + (int)response.StatusCode + ": " + fileName);
+                if (response.Content.Headers.ContentLength > maxBytes)
+                    throw new InvalidDataException("Content metadata exceeds the allowed length: " + fileName);
+
+                using var input = await response.Content.ReadAsStreamAsync().ConfigureAwait(false);
+                using var output = new MemoryStream();
+                var buffer = new byte[Math.Min(maxBytes, 65535) + 1];
+                while (true)
+                {
+                    int count = (int)Math.Min(buffer.Length, maxBytes - output.Length + 1);
+                    int read = await input.ReadAsync(buffer, 0, count, timeout.Token).ConfigureAwait(false);
+                    if (read == 0) return output.ToArray();
+                    if (read > maxBytes - output.Length)
+                        throw new InvalidDataException("Content metadata exceeds the allowed length: " + fileName);
+                    output.Write(buffer, 0, read);
+                }
+            }
+            catch (OperationCanceledException error) when (!token.IsCancellationRequested && timeout.IsCancellationRequested)
+            { throw new TimeoutException("Content metadata download timed out: " + fileName, error); }
         }
 
         /// <summary>Verify and switch back to the preceding committed version; existing snapshots stay valid.</summary>

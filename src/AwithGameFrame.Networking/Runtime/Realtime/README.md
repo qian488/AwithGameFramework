@@ -35,7 +35,7 @@ catch (OperationCanceledException) { }
 
 每次成功连接（含第一次）及发现序号缺口时，调用 `IPushRecovery.RecoverAsync(lastAppliedSequence, token)`。该服务由项目实现，可以通过 HTTP 或其他接口补查。返回 `PushRecoveryBatch(throughSequence, pushes)` 必须包含 `(lastAppliedSequence, throughSequence]` 的全部推送，按连续序号排列；空批次只能声明 `throughSequence == lastAppliedSequence`。整个批次先校验，再逐条应用。若正在补缺口，high watermark 至少到达触发消息的前一条；批次也可以包含触发消息及更多消息，后续 live duplicate 会自然忽略。
 
-例：已应用 10，收到 13。补查需返回 `[11, 12]` / watermark 12，或 `[11, 12, 13, ...]` / 对应 watermark。空批次、`[11, 13]`、逆序或过期 watermark 均以 `PushRecoveryException` 结束会话。回调失败以 `PushApplicationException` 结束会话，失败消息不提交游标；先前成功消息保持已提交。库不向服务器发送推送 ACK，也不提供服务端实现或游标持久化。
+例：已应用 10，收到 13。补查需返回 `[11, 12]` / watermark 12，或 `[11, 12, 13, ...]` / 对应 watermark。空批次、`[11, 13]`、逆序或过期 watermark 均以 `PushRecoveryException` 结束会话。回调失败以 `PushApplicationException` 结束会话，失败消息不提交游标；先前成功消息保持已提交。应用为补查接口维护推送历史与持久化游标。
 
 ## 心跳与重连
 
@@ -60,6 +60,14 @@ catch (OperationCanceledException) { }
 | payload | N | Ping/Pong 必须为空 |
 
 客户端 Business 由服务端按业务协议处理；服务端交付给客户端的业务内容统一使用 sequenced Push。框架串行调用 codec，字节数组交付后应视为不可变。
+
+## 服务端主动推送
+
+宿主完成请求鉴权和 WebSocket 握手后，用该 socket 创建一次 `RealtimeServerConnection`。调用 `RunAsync(onCommand, token)` 串行处理 Business 消息，收到 Ping 时自动排入 Pong。游戏模块可以从命令回调或定时 Tick 调用 `TrySend(push)`。补查流程可以提交一批有序的 Push，由 `TrySendBatch(pushes)` 保持批次内的发送顺序。
+
+`TrySendBatch` 对整批消息进行编码和容量检查。队列已满或连接已结束时返回 `false`，调用方据此决定何时执行 `Abort()`。默认最多等待 64 个批次和 8 MiB 编码数据，每批最多 256 条。发送循环另持有当前批次。收发消息默认各限 1 MiB，可通过 `maxMessageBytes` 和 `maxOutgoingMessageBytes` 设置。消息超过编码后单条上限时抛出 `RealtimeProtocolException`。若 Pong 因发送积压无法入队，会话以 `RealtimeDisconnectedException` 结束。
+
+每个连接只运行一次。宿主负责观察 `RunAsync`、传播停机取消并释放 socket。命令回调需响应 token，双向循环结束后才能完成会话。调用方为各逻辑流分配推送序号并维护房间、恢复游标和业务幂等。逐条请求应答场景可以继续使用 `RealtimeServerSession.RunAsync`。
 
 ## 验证范围
 

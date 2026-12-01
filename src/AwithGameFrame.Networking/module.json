@@ -6,7 +6,9 @@
     "src/AwithGameFrame.Networking/Runtime"
   ],
   "entryPoints": [
-    "src/AwithGameFrame.Networking/Runtime/ProtocolClient.cs"
+    "src/AwithGameFrame.Networking/Runtime/ProtocolClient.cs",
+    "src/AwithGameFrame.Networking/Runtime/SequencedReceiptLedger.cs",
+    "src/AwithGameFrame.Networking/Runtime/Realtime/RealtimeServerConnection.cs"
   ],
   "readme": "src/AwithGameFrame.Networking/README.md",
   "dependencies": [

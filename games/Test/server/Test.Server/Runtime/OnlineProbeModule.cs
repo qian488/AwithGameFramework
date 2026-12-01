@@ -7,7 +7,6 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Networking.Realtime;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 
 namespace Test.Server
@@ -17,23 +16,29 @@ namespace Test.Server
         private const int MaxCommandBytes = 1024;
         private const int MaxHistory = 128;
         private readonly int port;
+        private readonly ServerReadinessState readiness;
+        private readonly ServerWebHosting hosting;
         private readonly List<RealtimePush> history = new List<RealtimePush>(MaxHistory);
         private readonly object sync = new object();
         private WebApplication web;
         private long sequence;
         private int connected;
 
-        public OnlineProbeModule(int port) => this.port = port;
+        public OnlineProbeModule(int port, ServerReadinessState readiness, ServerWebHosting hosting)
+        {
+            this.port = port;
+            this.readiness = readiness ?? throw new ArgumentNullException(nameof(readiness));
+            this.hosting = hosting;
+        }
 
         public override string Id => "Test.online-probe";
 
         public override async Task StartAsync(GameContext context, CancellationToken cancellationToken)
         {
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseUrls($"http://127.0.0.1:{port}");
-            web = builder.Build();
-            web.UseWebSockets();
-            web.MapGet("/status", (Func<IResult>)(() => Results.Ok(new { ready = true })));
+            web = hosting.Build(port);
+            web.MapGet("/status", (Func<IResult>)(() => Results.Ok(readiness.Snapshot()))).AllowAnonymous();
+            web.MapGet("/healthz", (Func<IResult>)Health).AllowAnonymous();
+            web.MapGet("/readyz", (Func<IResult>)Ready).AllowAnonymous();
             web.MapGet("/recovery", (Func<long, IResult>)Recover);
             web.MapGet("/session", RunSessionAsync);
             try { await web.StartAsync(cancellationToken); }
@@ -43,6 +48,18 @@ namespace Test.Server
                 web = null;
                 throw;
             }
+        }
+
+        private IResult Health()
+        {
+            var snapshot = readiness.Snapshot();
+            return Results.Json(snapshot, statusCode: snapshot.Healthy ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
+        }
+
+        private IResult Ready()
+        {
+            var snapshot = readiness.Snapshot();
+            return Results.Json(snapshot, statusCode: snapshot.Ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable);
         }
 
         public override async Task StopAsync(GameContext context, CancellationToken cancellationToken)

@@ -12,7 +12,6 @@ using AwithGameFrame.Foundation.DataPersistence;
 using AwithGameFrame.Networking;
 using AwithGameFrame.Networking.Realtime;
 using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Test.Application.Combat;
 using Test.Application.Protocol;
@@ -24,17 +23,18 @@ namespace Test.Server
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex Slug = new Regex(@"\A[a-z0-9][a-z0-9-]{0,47}\z", RegexOptions.CultureInvariant);
         private const int Slot = 0;
-        private readonly SemaphoreSlim writeGate = new SemaphoreSlim(1, 1);
         private readonly ServerOptions options;
+        private readonly ServerWebHosting hosting;
         private readonly VersionedSaveService<ScoreLedger> saves;
         private readonly ExpeditionScores expeditionScores;
-        private ScoreLedger ledger;
+        private SequencedReceiptLedger<SubmitContractScoreResponse> ledger;
         private WebApplication web;
         private int confirmationDropped;
 
-        public ContractScoresModule(ServerOptions options)
+        public ContractScoresModule(ServerOptions options, ServerWebHosting hosting)
         {
             this.options = options;
+            this.hosting = hosting;
             saves = new VersionedSaveService<ScoreLedger>(options.ScoreDirectory, Serializer, 1);
             expeditionScores = new ExpeditionScores(options.ScoreDirectory);
         }
@@ -44,13 +44,15 @@ namespace Test.Server
         public override async Task StartAsync(GameContext context, CancellationToken token)
         {
             var saved = await saves.LoadAsync(Slot, token);
-            ledger = saved.Status == SaveLoadStatus.NotFound ? new ScoreLedger() :
+            var initial = saved.Status == SaveLoadStatus.NotFound ? new ScoreLedger() :
                 saved.Data ?? throw new InvalidDataException("Missing score ledger.");
+            if (initial.Scores == null) throw new InvalidDataException("Missing contract score receipts.");
+            ledger = new SequencedReceiptLedger<SubmitContractScoreResponse>(initial.Scores, receipt => receipt.SubmissionId,
+                (receipts, cancellationToken) => saves.SaveAsync(Slot,
+                    new ScoreLedger { Scores = new List<SubmitContractScoreResponse>(receipts) },
+                    "Contract score ledger", cancellationToken));
             await expeditionScores.LoadAsync(token);
-            var builder = WebApplication.CreateBuilder();
-            builder.WebHost.UseUrls($"http://127.0.0.1:{options.ScorePort}");
-            web = builder.Build();
-            web.UseWebSockets();
+            web = hosting.Build(options.ScorePort);
             web.MapGet("/contract-scores/recovery", RecoverAsync);
             web.MapGet("/contract-scores/session", RunSessionAsync);
             web.MapPost("/" + GameProtocol.SubmitContractScore.RelativePath, SubmitHttpAsync);
@@ -76,16 +78,16 @@ namespace Test.Server
                 context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
                 return;
             }
-            var current = Volatile.Read(ref ledger);
-            if (!long.TryParse(context.Request.Query["after"], out long after) || after < 0 || after > current.Scores.Count)
+            var current = ledger.Snapshot;
+            if (!long.TryParse(context.Request.Query["after"], out long after) || after < 0 || after > current.Count)
             {
                 context.Response.StatusCode = StatusCodes.Status409Conflict;
                 return;
             }
             await WriteAsync(context, new ContractScoreRecovery
             {
-                ThroughSequence = current.Scores.Count,
-                Receipts = current.Scores.Skip((int)after).ToArray()
+                ThroughSequence = current.Count,
+                Receipts = current.Skip((int)after).ToArray()
             });
         }
 
@@ -142,7 +144,7 @@ namespace Test.Server
                 if (request == null || !ValidSlug(request.PlayerId) || !ValidSlug(request.ContractId) ||
                     !ValidSlug(request.ContentVersion) || request.Limit < 1 || request.Limit > 50)
                     throw new ArgumentException("Invalid leaderboard request.");
-                var matching = Volatile.Read(ref ledger).Scores.Where(score => score.ContractId == request.ContractId &&
+                var matching = ledger.Snapshot.Where(score => score.ContractId == request.ContractId &&
                     score.ContentVersion == request.ContentVersion)
                     .GroupBy(score => score.PlayerId ?? "local-player", StringComparer.Ordinal)
                     .Select(group => new { PlayerId = group.Key, ElapsedTicks = group.Min(score => score.ElapsedTicks) })
@@ -172,31 +174,19 @@ namespace Test.Server
                 (submission.PlayerId != null && !ValidSlug(submission.PlayerId)) || !ValidSlug(submission.ContractId) ||
                 !ValidSlug(submission.ContentVersion) || submission.ElapsedTicks <= 0)
                 throw new ArgumentException("Invalid contract score submission.");
-            await writeGate.WaitAsync(token);
-            try
-            {
-                var current = Volatile.Read(ref ledger);
-                var previous = current.Scores.Find(score => score.SubmissionId == submission.SubmissionId);
-                if (previous != null)
+            var result = await ledger.CommitAsync(submission.SubmissionId,
+                previous => (previous.PlayerId ?? "local-player") == (submission.PlayerId ?? "local-player") &&
+                    previous.ContractId == submission.ContractId && previous.ContentVersion == submission.ContentVersion &&
+                    previous.ElapsedTicks == submission.ElapsedTicks,
+                sequence => new SubmitContractScoreResponse
                 {
-                    if ((previous.PlayerId ?? "local-player") != (submission.PlayerId ?? "local-player") ||
-                        previous.ContractId != submission.ContractId || previous.ContentVersion != submission.ContentVersion ||
-                        previous.ElapsedTicks != submission.ElapsedTicks)
-                        throw new InvalidDataException("The submission ID already identifies a different score.");
-                    return (previous, false);
-                }
-                var receipt = new SubmitContractScoreResponse
-                {
-                    SubmissionId = submission.SubmissionId, Sequence = current.Scores.Count + 1L,
+                    SubmissionId = submission.SubmissionId, Sequence = sequence,
                     PlayerId = submission.PlayerId ?? "local-player", ContractId = submission.ContractId,
                     ContentVersion = submission.ContentVersion, ElapsedTicks = submission.ElapsedTicks
-                };
-                var next = new ScoreLedger { Scores = new List<SubmitContractScoreResponse>(current.Scores) { receipt } };
-                await saves.SaveAsync(Slot, next, "Contract score ledger", token);
-                Volatile.Write(ref ledger, next);
-                return (receipt, true);
-            }
-            finally { writeGate.Release(); }
+                }, token);
+            if (result.Status == ReceiptCommitStatus.Conflict)
+                throw new InvalidDataException("The submission ID already identifies a different score.");
+            return (result.Receipt, result.Status == ReceiptCommitStatus.Committed);
         }
 
         private static bool ValidSlug(string value) => value != null && Slug.IsMatch(value);

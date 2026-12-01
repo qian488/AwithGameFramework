@@ -171,7 +171,9 @@ namespace Test.Client.Combat
                 Scheme = httpUri.Scheme == "https" ? "wss" : "ws",
                 Port = httpUri.Port
             }.Uri;
-            var current = new Connection(websocket);
+            string accessToken = websocket.Scheme == "wss"
+                ? Environment.GetEnvironmentVariable("AWITH_TEST_STAGING_TOKEN") : null;
+            var current = new Connection(websocket, accessToken);
             connection = current;
             current.Session.RoomChanged += value => current.Post(() => ReceiveRoom(value));
             current.Session.SnapshotReceived += value =>
@@ -802,9 +804,9 @@ namespace Test.Client.Combat
         private sealed class Connection : IDisposable
         {
             private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
-            public Connection(Uri websocket)
+            public Connection(Uri websocket, string accessToken)
             {
-                Session = new PvpClientSession(websocket);
+                Session = new PvpClientSession(websocket, null, accessToken);
                 Token = lifetime.Token;
             }
 

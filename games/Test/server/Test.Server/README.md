@@ -12,11 +12,36 @@ Tick 使用固定秒数并有限追赶；严重卡顿时丢弃积压并写警告
 
 `TestModule` 是共享组合入口。服务端自己的模块和基础设施写在本项目 `Runtime`，启动前注册；不要把数据库或部署实现反向放入 Domain/Application。生命周期日志含宿主、模块和耗时，外部日志采集与服务管理按实际部署需求接入。
 
-本机联调使用 `OnlineProbePort` 启用 ASP.NET Core 端点。它监听回环地址，提供 `/status`、`/session` 和 `/recovery`。验证脚本自动启动进程并检查心跳、命令、按序推送和断线后补查。使用 Node 22+，传入已构建的 Test.Server DLL 和新报告目录。
+本机联调使用 `OnlineProbePort` 启用探针。`/healthz` 返回进程健康状态，`/readyz` 在全部宿主模块启动后返回 200，启动或停止期间返回 503。`/status` 返回相同状态字段。验证脚本启动进程，检查健康、就绪、心跳、命令、按序推送和断线后补查。使用 Node 22+，传入已构建的 Test.Server DLL 和新报告目录。
 
 ```powershell
 node games/Test/verify-online.mjs artifacts/bin/Test.Server/Debug/net8.0/Test.Server.dll artifacts/TestOnlineCheck
 ```
+
+## HTTPS 联调
+
+Test.Server 的探针、PvP 和成绩服务分别在各自端口监听 IPv4 回环地址。为联调主机提供带私钥的 PKCS#12 证书，并在启动进程的环境中设置证书密码和联调令牌。证书路径相对于配置文件目录解析。启用令牌验证时需要 TLS。HTTP 请求和 WebSocket 握手均使用 `Authorization: Bearer <token>`，状态、健康和就绪端点允许匿名访问。`MaxConcurrentWebSockets` 控制每个监听端口同时升级的 WebSocket 连接数量，默认为 128。
+
+```json
+{
+  "OnlineProbePort": 17820,
+  "PvpPort": 17840,
+  "PvpTournamentDirectory": "artifacts/TestStaging/Tournaments",
+  "TlsCertificatePath": "staging.pfx",
+  "TlsCertificatePasswordEnvironmentVariable": "AWITH_TEST_STAGING_CERT_PASSWORD",
+  "AuthTokenEnvironmentVariable": "AWITH_TEST_STAGING_TOKEN"
+}
+```
+
+在联调主机启动服务，再从 Node 22+ 运行探针。内部 CA 可通过 `NODE_EXTRA_CA_CERTS` 接入，需要使用与证书匹配的主机名。两次验证使用各自的新证据目录。WebSocket 验证会提交一条探测命令并读取确认，应使用独立的探测端口。
+
+```powershell
+dotnet '<Test.Server.dll>' --config '<staging.json>'
+node games/Test/verify-online.mjs --url 'https://127.0.0.1:17820/' '<新证据目录>'
+node games/Test/verify-pvp.mjs --url 'https://127.0.0.1:17840/' '<Windows Release Player>' '<新证据目录>' rain-pass
+```
+
+探针报告记录 Node 版本、目标地址、宿主实例、无效凭据的 401、WSS 心跳和断线后的补查结果。PvP 报告保存两个客户端的对局结果。来自其他主机的请求可以通过配置了 HTTPS 上游的反向代理进入，代理负责转发 WebSocket 升级和授权头。
 
 ## 委托成绩
 

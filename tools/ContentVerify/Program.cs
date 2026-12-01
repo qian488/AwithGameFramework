@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -27,6 +29,9 @@ namespace AwithGameFrame.Tools.ContentVerification
                 file.Write(signature);
                 return 0;
             }
+            if (arguments.Length != 0 && arguments[0] == "remote")
+                return await VerifyRemoteAsync(arguments[1..]);
+
             if (arguments.Length is not (3 or 4))
                 throw new ArgumentException("Usage: ContentVerify <published-directory> <installation-directory> <report.json> [public-key.pem]");
             string root = NormalizePath(arguments[0]);
@@ -51,23 +56,22 @@ namespace AwithGameFrame.Tools.ContentVerification
             var server = ServeAsync(listener, root, cancellation.Token, () => Interlocked.Increment(ref requests));
             try
             {
-                using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
-                var bytes = await http.GetByteArrayAsync(new Uri(uri, "content-manifest.json"));
-                ContentManifest manifest;
                 bool signatureVerified = arguments.Length == 4;
+                await using var updater = new ContentUpdateService(installation);
+                ContentSnapshot snapshot;
                 if (signatureVerified)
                 {
                     using var key = ReadKey(arguments[3]);
-                    var signature = await http.GetByteArrayAsync(new Uri(uri, "content-manifest.sig"));
-                    manifest = ContentManifest.FromSignedJson(bytes, signature, key);
+                    snapshot = await updater.UpdateSignedAsync(uri, key);
                 }
-                else manifest = ContentManifest.FromJson(bytes);
-                await using var updater = new ContentUpdateService(installation);
-                var snapshot = await updater.UpdateAsync(manifest, uri);
-                var current = updater.OpenCurrent();
-                if (current == null || current.Manifest.Fingerprint != manifest.Fingerprint) throw new InvalidDataException("Installed content pointer differs.");
-                foreach (var file in manifest.Files)
-                    if (!File.Exists(snapshot.GetPath(file.Key))) throw new FileNotFoundException("Installed content file is missing: " + file.Key);
+                else
+                {
+                    using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+                    var bytes = await http.GetByteArrayAsync(new Uri(uri, "content-manifest.json"));
+                    snapshot = await updater.UpdateAsync(ContentManifest.FromJson(bytes), uri);
+                }
+                var manifest = snapshot.Manifest;
+                CheckCurrent(updater, snapshot);
                 var report = new { version = manifest.Version, fingerprint = manifest.Fingerprint,
                     directory = snapshot.Directory, files = manifest.Files.Count, requests, signatureVerified, transport = "localhost HTTP" };
                 File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
@@ -81,6 +85,116 @@ namespace AwithGameFrame.Tools.ContentVerification
                 catch (OperationCanceledException) { }
                 catch (SocketException) when (cancellation.IsCancellationRequested) { }
                 catch (ObjectDisposedException) when (cancellation.IsCancellationRequested) { }
+            }
+        }
+
+        private static async Task<int> VerifyRemoteAsync(string[] arguments)
+        {
+            if (arguments.Length != 8)
+                throw new ArgumentException("Usage: ContentVerify remote <base-uri> <installation-directory> <report.json> <public-key.pem> <fingerprint or -> <next-base-uri or -> <next-fingerprint or -> <require-immutable-cache>");
+
+            var firstUri = ReadRemoteUri(arguments[0]);
+            string installation = NormalizePath(arguments[1]);
+            string reportPath = NormalizePath(arguments[2]);
+            if (ContainsPath(installation, reportPath))
+                throw new ArgumentException("The report must be outside the installation tree.");
+            if (Directory.Exists(installation) || File.Exists(installation) || File.Exists(reportPath))
+                throw new IOException("Use a new installation directory and report path for remote verification.");
+            var nextUri = arguments[5] == "-" ? null : ReadRemoteUri(arguments[5]);
+            if (nextUri == null && arguments[6] != "-")
+                throw new ArgumentException("Supply the next version URI with its fingerprint.");
+
+            using var key = ReadKey(arguments[3]);
+            var requireImmutableCache = bool.Parse(arguments[7]);
+            var observations = new List<CacheObservation>();
+            await using var updater = new ContentUpdateService(installation, new CacheRecordingHandler(observations, requireImmutableCache));
+            var first = await updater.UpdateSignedAsync(firstUri, key, OptionalValue(arguments[4]));
+            CheckCurrent(updater, first);
+            ContentSnapshot next = null;
+            ContentSnapshot rolledBack = null;
+            if (nextUri != null)
+            {
+                next = await updater.UpdateSignedAsync(nextUri, key, OptionalValue(arguments[6]));
+                CheckCurrent(updater, next);
+                if (next.Fingerprint == first.Fingerprint)
+                    throw new InvalidDataException("Rollback verification requires two distinct content versions.");
+                rolledBack = await updater.RollbackAsync();
+                if (rolledBack.Fingerprint != first.Fingerprint || updater.OpenInstalled(next.Fingerprint) == null)
+                    throw new InvalidDataException("Rollback failed to restore the first version and preserve the next version.");
+                CheckCurrent(updater, first);
+            }
+
+            var report = new
+            {
+                transport = firstUri.Scheme,
+                baseUri = firstUri.AbsoluteUri,
+                nextBaseUri = nextUri?.AbsoluteUri,
+                version = first.Manifest.Version,
+                fingerprint = first.Fingerprint,
+                directory = first.Directory,
+                files = first.Manifest.Files.Count,
+                nextVersion = next?.Manifest.Version,
+                nextFingerprint = next?.Fingerprint,
+                rollbackFingerprint = rolledBack?.Fingerprint,
+                signatureVerified = true,
+                requests = observations.Count,
+                requireImmutableCache,
+                cache = observations
+            };
+            using var reportStream = File.Open(reportPath, FileMode.CreateNew);
+            JsonSerializer.Serialize(reportStream, report, new JsonSerializerOptions { WriteIndented = true });
+            Console.WriteLine("CONTENT_REMOTE_INSTALL_PASSED requests=" + observations.Count + " directory=" + first.Directory);
+            return 0;
+        }
+
+        private static string OptionalValue(string value) => value == "-" ? null : value;
+
+        private static Uri ReadRemoteUri(string value)
+        {
+            if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
+                (uri.Scheme != Uri.UriSchemeHttps && (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback)) ||
+                !uri.AbsolutePath.EndsWith("/", StringComparison.Ordinal) || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+                uri.UserInfo.Length != 0)
+                throw new ArgumentException("Expected an HTTPS version directory URI ending in '/', or HTTP on loopback.");
+            return uri;
+        }
+
+        private static void CheckCurrent(ContentUpdateService updater, ContentSnapshot expected)
+        {
+            if (updater.OpenCurrent()?.Fingerprint != expected.Fingerprint)
+                throw new InvalidDataException("Installed content pointer differs.");
+        }
+
+        private sealed record CacheObservation(string url, int status, string cacheControl, string age, string etag);
+
+        private sealed class CacheRecordingHandler : DelegatingHandler
+        {
+            private readonly List<CacheObservation> observations;
+            private readonly bool requireImmutable;
+
+            public CacheRecordingHandler(List<CacheObservation> observations, bool requireImmutable)
+                : base(new HttpClientHandler { AllowAutoRedirect = false })
+            {
+                this.observations = observations;
+                this.requireImmutable = requireImmutable;
+            }
+
+            protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                var response = await base.SendAsync(request, cancellationToken);
+                var policy = response.Headers.CacheControl;
+                observations.Add(new CacheObservation(request.RequestUri.AbsoluteUri, (int)response.StatusCode,
+                    policy?.ToString(), response.Headers.Age?.ToString(), response.Headers.ETag?.ToString()));
+                if (requireImmutable && response.IsSuccessStatusCode &&
+                    (policy == null || !policy.Public || policy.Private || policy.NoCache || policy.NoStore ||
+                    (policy.SharedMaxAge ?? policy.MaxAge ?? TimeSpan.Zero) <= TimeSpan.Zero ||
+                    !policy.Extensions.Any(directive =>
+                        directive.Name.Equals("immutable", StringComparison.OrdinalIgnoreCase) && directive.Value == null)))
+                {
+                    response.Dispose();
+                    throw new InvalidDataException("The versioned content response lacks a public, immutable cache policy: " + request.RequestUri.AbsolutePath);
+                }
+                return response;
             }
         }
 

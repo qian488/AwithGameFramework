@@ -1,10 +1,22 @@
 import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { cp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
 import { createConnection, createServer } from 'node:net';
 import { basename, dirname, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 let [serverDll, playerExe, reportPath, mode = 'rain-pass', scenario, faultProfile] = process.argv.slice(2);
+const remote = serverDll === '--url';
+let remoteUrl;
+if (remote) {
+    const [flag, url, executable, output, selectedMode = 'rain-pass', ...extra] = process.argv.slice(2);
+    const endpoint = new URL(url);
+    if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password || endpoint.pathname !== '/' ||
+        endpoint.search || endpoint.hash || !process.env.AWITH_TEST_STAGING_TOKEN || extra.length || !['rain-pass', 'bbads'].includes(selectedMode))
+        throw new Error(`Use ${flag} <HTTPS origin> <Player> <new report directory> [rain-pass|bbads] with AWITH_TEST_STAGING_TOKEN.`);
+    remoteUrl = endpoint.origin;
+    [serverDll, playerExe, reportPath, mode, scenario, faultProfile] = [null, executable, output, selectedMode];
+}
 const faultProfiles = {
     'rain-loss': { serverToClient: { warmupMessages: 6, dropEvery: 13, maxDrops: 2, delayMs: 8, jitterMs: 4 } },
     'rain-jitter': { serverToClient: { warmupMessages: 6, delayMs: 12, jitterMs: 12, reorderEvery: 11, maxReorders: 2, reorderDelayMs: 26 } },
@@ -16,7 +28,7 @@ if (!faultProfile && faultProfiles[scenario]) {
     faultProfile = scenario;
     scenario = undefined;
 }
-if (!serverDll || !playerExe || !reportPath || !['rain-pass', 'bbads', 'tournament'].includes(mode) ||
+if ((!remote && !serverDll) || !playerExe || !reportPath || !['rain-pass', 'bbads', 'tournament'].includes(mode) ||
     scenario && !(mode === 'tournament' && ['split-restart', 'showcase', 'showcase-forfeit', 'client-exit'].includes(scenario) ||
         mode === 'bbads' && scenario === 'lane-rematch') ||
     faultProfile && !faultProfiles[faultProfile])
@@ -27,19 +39,23 @@ const forfeit = scenario === 'showcase-forfeit';
 const clientExit = scenario === 'client-exit';
 const output = resolve(reportPath);
 await mkdir(output);
-const portProbe = createServer();
-await new Promise((ready, fail) => portProbe.once('error', fail).listen(0, '127.0.0.1', ready));
-const { port } = portProbe.address();
-await new Promise(ready => portProbe.close(ready));
-const serverUrl = 'http://127.0.0.1:' + port;
+let port;
+if (!remote) {
+    const portProbe = createServer();
+    await new Promise((ready, fail) => portProbe.once('error', fail).listen(0, '127.0.0.1', ready));
+    port = portProbe.address().port;
+    await new Promise(ready => portProbe.close(ready));
+}
+const serverUrl = remoteUrl ?? ('http://127.0.0.1:' + port);
+const room = remote ? 'smoke-' + randomUUID() : 'player-smoke';
 const config = join(output, 'server.json');
 const saveDirectory = join(output, 'tournaments');
 const stagedDirectory = join(output, 'server-runtime');
-const serverAssembly = join(stagedDirectory, basename(serverDll));
-await writeFile(config, JSON.stringify({ pvpPort: port, pvpTournamentDirectory: saveDirectory }));
+const serverAssembly = remote ? null : join(stagedDirectory, basename(serverDll));
+if (!remote) await writeFile(config, JSON.stringify({ pvpPort: port, pvpTournamentDirectory: saveDirectory }));
 
 const processes = [];
-const report = { mode, scenario, faultProfile, passed: false };
+const report = { mode, scenario, faultProfile, serverUrl, room, passed: false };
 const logs = [];
 const proxySockets = new Set();
 const proxyTimers = new Set();
@@ -61,7 +77,7 @@ async function startServer() {
     let ready = false;
     for (let attempt = 0; attempt < 80; attempt++) {
         const response = await fetch(serverUrl + '/pvp/status', { signal: AbortSignal.timeout(500) }).catch(() => null);
-        if (response?.ok) { ready = true; break; }
+        if (response?.ok && (await response.json()).ready) { ready = true; break; }
         if (server.child.exitCode !== null) break;
         await delay(100);
     }
@@ -123,16 +139,42 @@ function createFramePipe(target, direction, profile = {}) {
     let handshake = false;
     let binaryMessages = 0;
     let held = null;
+    const preserveOrder = Boolean(profile.jitterMs && !profile.reorderEvery);
+    const delayedFrames = [];
+    let delayTimer;
+
+    function flushDelayed() {
+        delayTimer = undefined;
+        const now = performance.now();
+        while (delayedFrames.length && delayedFrames[0].readyAt <= now) {
+            const { frame } = delayedFrames.shift();
+            if (!target.destroyed) target.write(frame);
+        }
+        if (delayedFrames.length) {
+            delayTimer = setTimeout(() => {
+                proxyTimers.delete(delayTimer);
+                flushDelayed();
+            }, Math.ceil(delayedFrames[0].readyAt - now));
+            proxyTimers.add(delayTimer);
+        }
+    }
 
     function schedule(bytes, milliseconds) {
         if (milliseconds > 0) stats.delayed++;
+        if (preserveOrder) {
+            // Ordinary network jitter can delay a TCP byte stream but cannot reorder it.
+            delayedFrames.push({ frame: bytes, readyAt: performance.now() + milliseconds });
+            if (delayTimer === undefined) flushDelayed();
+            return;
+        }
         scheduleProxyWrite(target, bytes, milliseconds);
     }
 
     function forwardFrame(frame) {
         const opcode = frame[0] & 0x0f;
         if (opcode !== 2 || !(frame[0] & 0x80) || !profile) {
-            if (!target.destroyed) target.write(frame);
+            if (preserveOrder && delayedFrames.length) schedule(frame, 0);
+            else if (!target.destroyed) target.write(frame);
             return;
         }
 
@@ -245,8 +287,17 @@ async function startFaultProxy(profile) {
 }
 
 try {
-    await cp(dirname(resolve(serverDll)), stagedDirectory, { recursive: true });
-    const server = await startServer();
+    let server;
+    if (remote) {
+        const denied = await fetch(serverUrl + '/pvp/session', { signal: AbortSignal.timeout(5000), redirect: 'error' });
+        if (denied.status !== 401) throw new Error('The staging PvP endpoint did not reject the missing credential.');
+        const status = await fetch(serverUrl + '/pvp/status', { signal: AbortSignal.timeout(5000), redirect: 'error' });
+        if (!status.ok) throw new Error('The staging PvP endpoint is not ready.');
+        report.serverStatus = await status.json();
+    } else {
+        await cp(dirname(resolve(serverDll)), stagedDirectory, { recursive: true });
+        server = await startServer();
+    }
     const firstUrl = faultProfile
         ? await startFaultProxy(faultProfiles[faultProfile])
         : scenario === 'lane-rematch' ? await startDisconnectProxy() : serverUrl;
@@ -260,7 +311,7 @@ try {
             : ['-nographics'];
         const launched = launch(resolve(playerExe), [
             '-batchmode', ...graphics, '-logFile', log,
-            '-pvp-smoke', mode, '-pvp-server', player === 'alpha' ? firstUrl : serverUrl, '-pvp-room', 'player-smoke',
+            '-pvp-smoke', mode, '-pvp-server', player === 'alpha' ? firstUrl : serverUrl, '-pvp-room', room,
             '-pvp-player', player, '-pvp-report', result,
             ...(scenario === 'split-restart' ? ['-pvp-split'] : scenario === 'lane-rematch' ? ['-pvp-repeat-lane'] : []),
             ...(clientExit && player === 'beta' ? ['-pvp-expect-disconnect'] : []),
@@ -374,8 +425,10 @@ try {
         if (child.exitCode === null && child.signalCode === null) child.kill();
         await finished.catch(() => {});
     }
-    await Promise.all([saveDirectory, stagedDirectory].map(path => rm(path, { recursive: true, force: true })));
-    await writeFile(join(output, 'server.log'), logs.join(''));
+    if (!remote) {
+        await Promise.all([saveDirectory, stagedDirectory].map(path => rm(path, { recursive: true, force: true })));
+        await writeFile(join(output, 'server.log'), logs.join(''));
+    }
     await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
 }
 console.log((report.passed ? 'TEST_PVP_PLAYERS_PASSED ' : 'TEST_PVP_PLAYERS_FAILED ') + output);

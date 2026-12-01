@@ -6,21 +6,23 @@
 powershell -File tools/publish-content.ps1 -SourceDirectory 'content/source' -OutputDirectory 'artifacts/content/v1' -Version '1.0.0'
 ```
 
-每次发布使用新输出目录。将输出文件和清单放到 HTTP(S) 内容目录；清单的获取、认证和版本选择由应用负责，基础 URI 必须以 `/` 结尾。
+每次发布使用新输出目录。使用 `-SigningKeyPath '<private-key.pem>'` 时，发布工具为原始清单字节生成 `content-manifest.sig`。将文件、清单和签名放在同一个不可变的版本目录。应用选择版本目录和可信公钥，基础 URI 以 `/` 结尾。
 
 ```csharp
-using AwithGameFrame.Networking.Content;
 using AwithGameFrame.Core.Resources;
+using AwithGameFrame.Networking.Content;
 
-var manifest = ContentManifest.FromJson(manifestBytes);
 await using var updater = new ContentUpdateService(installationDirectory);
-var snapshot = await updater.UpdateAsync(manifest, new Uri("https://cdn.example/game/1.0.0/"), token);
+var snapshot = await updater.UpdateSignedAsync(new Uri("https://cdn.example/game/1.0.0/"),
+    trustedPublicKey, expectedFingerprint: releaseFingerprint, cancellationToken: token);
 await using var resources = new ResourceStore(new FileResourceLoader(snapshot.GetPath),
     cacheOptions: new ResourceCacheOptions(32 * 1024 * 1024));
 await resources.PreloadAsync<byte[]>("config/levels.json", token);
 await using var scope = new ResourceScope(resources);
 var config = await scope.LoadAsync<byte[]>("config/levels.json", token);
 ```
+
+`UpdateSignedAsync` 获取清单和独立签名，使用调用方提供的 RSA 公钥验证发布者，再校验可选的预期指纹。清单限 16 MiB，签名限 RSA 密钥字节长度，均受下载超时和取消控制。签名或预期指纹有误时停止更新，已有版本保持激活。将引擎 Catalog 与其他资源一同列入签名清单后，安装时也会验证 Catalog 的大小和哈希。使用预期指纹可以检出版本入口返回了另一份有效签名的清单。公钥由调用方持有并在操作期间保持可用。已有方式仍可通过 `ContentManifest.FromSignedJson` 验证应用自行获取的字节，再调用 `UpdateAsync`。
 
 更新先复用当前版本中 hash/大小一致的已校验文件，其余文件流式下载到独立 staging。截断或取消后的 partial 可用 HTTP Range 续传；服务器忽略 Range 返回 200 时从头重写，206 必须严格匹配长度与范围。全部文件长度和 hash 校验通过才原子切换 active 指针；失败保持当前版本。默认每文件下载超时 60 秒，覆盖正文读取，可在构造时调整。取消、超时、HTTP 错误与校验失败均由调用方处理，不隐式重试整个更新。
 
@@ -30,4 +32,4 @@ var config = await scope.LoadAsync<byte[]>("config/levels.json", token);
 
 `OpenInstalled(fingerprint)` 按指纹读取并校验本机保留版本，当前版本指针保持原值。版本目录缺失时返回 `null`，资源或清单损坏时抛出异常。使用期间由调用方持有快照并在安排清理时传入该指纹。
 
-这是原始文件分发基础。Unity AssetBundle/Addressables、Godot PCK 的构建、依赖关系、装载与卸载需要专用引擎后端；不能把文件下载成功等同于这些格式的完整更新管线。SHA-256 检查损坏，不验证发布者身份；应用决定可信清单和内容来源。本包不处理代码热更新。
+已安装版本保留规范化的清单。重新打开和回滚会检查清单指纹与本机文件哈希。Unity AssetBundle/Addressables、Godot PCK 的构建、依赖关系、装载与卸载由专用引擎后端处理。 [内容流水线](../../../../docs/guides/content-pipeline.md)

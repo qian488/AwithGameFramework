@@ -2,7 +2,7 @@
 
 克隆完整仓库，在 `games/<游戏名>` 开发自己的游戏；框架代码、游戏的独立 C# 代码和引擎工程分别维护。以下命令从仓库根执行，Windows PowerShell 使用 `powershell`，PowerShell 7 可改成 `pwsh`。脚本根据自身位置定位仓库，也可从其他工作目录通过脚本绝对路径执行。
 
-安装 .NET 9 SDK 和 .NET 8 Runtime。外部游戏代码使用 .NET Standard 2.1 / C# 9，服务端使用 .NET 8。客户端选择 Unity 2022.3 LTS 或 Godot **4.5.2 .NET**；引擎平台构建要求仍由对应编辑器决定。
+安装 .NET 9 SDK 和 .NET 8 Runtime。运行模板生成的服务端还需要 ASP.NET Core 8 Runtime。外部游戏代码使用 .NET Standard 2.1 / C# 9。客户端选择 Unity 2022.3 LTS 或 Godot **4.5.2 .NET**，引擎平台构建要求由对应编辑器决定。
 
 ## 创建外部代码骨架
 
@@ -180,8 +180,21 @@ powershell -File tools/game.ps1 run-server -Name MyGame -ServerConfig games/MyGa
 
 服务端默认读取程序输出目录中的 `server.json`。`-ServerConfig` 将路径传给进程的 `--config` 参数；直接启动服务端时可使用 `--run-for-seconds` 设置有限运行时长。
 
-服务端骨架提供进程配置、日志、单线程宿主驱动和正常退出。主循环在 GameHost 创建线程泵送异步延续与 Dispatcher，停止时等待模块清理。它是独立进程入口；账号、战斗同步、数据库接入和生产部署按游戏需求实现，不预置业务接口。
+服务端骨架提供进程配置、日志、单线程宿主驱动和正常退出。主循环在 GameHost 创建线程泵送异步延续与 Dispatcher，停止时等待模块清理。设置 `HealthPort` 可在回环地址启用 `/healthz` 和 `/readyz`，默认关闭。账号、战斗同步、数据库接入和生产部署按游戏需求实现。
 
 修改游戏配置或协议源后，分别运行 `game.ps1 config` 或 `game.ps1 protocol` 更新产物。`build` 在对应源存在时使用检查模式。配置产物位于 Application 的 `Runtime/Generated/Configuration`，JSON 协议产物位于 `Runtime/Generated/Protocol`，Protobuf 产物位于 `Runtime/Generated/Protobuf`。共享示例使用独立的生成入口。 [开发工具](../../tools/README.md)
 
 实际检查范围见[验证记录](../validation/latest.md)。客户端工程由开发者创建后，还需在选定编辑器中完成导入、启动、调试与目标平台发布验证；H5、UE5 不属于当前接入实现。
+
+## 发布服务端和内容
+
+```powershell
+powershell -File tools/game.ps1 publish-server -Name MyGame -Configuration Release -Version 1.0.0
+dotnet artifacts/games/MyGame/Release/server/1.0.0/MyGame.Server.dll --run-for-seconds 3
+powershell -File tools/game.ps1 publish-content -Name MyGame -Configuration Release -Version 1.0.0 `
+    -ContentSourceDirectory '<资源构建目录>' -SigningKeyPath '<私钥文件>'
+```
+
+服务端发布会检查配置和协议产物，然后生成依赖目标机器 .NET 运行时的目录。`server-package.json` 记录入口、目标框架、源码提交、框架与游戏构建源码指纹及包内各文件的 SHA-256。运行环境配置可用 `--config` 从包外传入。服务端和签名内容分别发布到 `artifacts/games/<Name>/<Configuration>/server/<Version>` 和 `content/<Version>`。命令在输出完整后公布版本目录，已存在的版本目录由调用方保留。
+
+将内容版本目录发布到 HTTPS 源站后，可用 `tools/verify-content.ps1` 验签、下载安装、检查缓存响应头并验证回滚。Test 提供 HTTPS、Bearer 凭据与双客户端验证入口。 [发布内容](../guides/content-pipeline.md) · [Test 服务端](../../games/Test/server/Test.Server/README.md)

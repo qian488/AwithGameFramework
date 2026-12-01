@@ -1,5 +1,13 @@
 # 最近验证
 
+## 联机工作区发布与恢复（2026-11-30）
+
+- `tools/verify.ps1` 完整检查通过，框架 **586/586**、功能模板 **13/13**、AgentKit 契约和 Headless 示例通过。Test.Domain **60/60**、Test.Application **115/115**、Test.Server **14/14**。服务端检查覆盖真实 WebSocket、四房间隔离、客户端断开及擂台主备存档恢复。委托成绩并发重复提交复用同一收据，两种成绩接口在重启后复用原收据且存档字节一致。 [服务端配置与入口](../../games/Test/server/Test.Server/README.md)
+- Unity **2022.3.16f1** 隔离导入、EditMode **16/16**、PlayMode **35/35** 和 Windows x64 Release Player 构建通过。两个 Player 在本机完成 Rain Pass 丢包、BBads 重复乱序及擂台重启后的重赛和离线复算。首次擂台重启实测发现延时代理意外打乱消息，保持仅抖动场景的消息顺序后以同一配置复跑通过。报告位于 `artifacts/game-unity/Test/20261130-165939-4c7095f1` 的 `Online-RainLoss`、`Online-BBadsReorder` 和 `Online-TournamentRestart-Fifo`。 [故障复跑](../../games/Test/design/pvp-network-chaos/verification.md)
+- Test Release 服务端包的 18 个文件逐项核对 SHA-256，发布包启动后通过探针并以退出码 0 结束。Node **24.21.0** 在回环 HTTPS/WSS 验证证书、无效凭据返回 401、心跳、提交确认和断线补查，日志未包含测试令牌。报告位于 `artifacts/OnlinePublishCheck/ServerSmoke` 和 `artifacts/TestOnlineStaging-c43b8f9526a64b759716132e410d45ff/smoke`。 [发布入口](../getting-started/game-workspace.md#发布服务端和内容)
+- 新生成的服务端在启动、运行和关停期间依次报告就绪状态 503、200 和 503，关闭后释放监听端口。占用端口和无效端口均以退出码 1 结束。报告位于 `artifacts/ServerTemplateHealthValidation/HealthFixturef8ecb99d/report.json`。 [工作区服务端](../getting-started/game-workspace.md#更新调试与服务端)
+- 原始内容在本机 HTTP 验证已签名 v1/v2 的安装、缓存响应头、Catalog 篡改拒绝以及回滚后保留 v2。发布命令收到无效私钥时返回失败且未公布版本目录。内容报告位于 `artifacts/ContentDeliveryValidation/2026-11-30T08-53-33.762Z`。Windows Player 的 WSS、真实预发布环境、CDN 和远端 CI 结果待验证。 [内容发布验收](../guides/content-pipeline.md)
+
 ## Test 联机进程与存档恢复（2026-11-30）
 
 - Test.Server 集成检查 **14/14** 通过，覆盖擂台主存档损坏后从 `.bak` 恢复、主备份同时损坏时报错，以及四个并发房间中单席退出后的房间隔离。
