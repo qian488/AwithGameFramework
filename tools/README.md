@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 在浏览器运行编译、生成和测试 | [开发控制台](DevPanel/README.md) | 选择框架仓库或游戏工作区，查看命令输出、退出码和日志路径 |
 | 创建游戏代码骨架、模块、外部构建、客户端接入和服务端启动 | [game.ps1](game.ps1) | 不创建引擎工程；目录与步骤见[游戏工作区](../docs/getting-started/game-workspace.md) |
+| 执行本地开发检查 | [game.ps1](game.ps1) `dev` | 隔离构建、同步、编辑器诊断、游戏测试和可选冒烟。 [开发报告与复跑](../docs/getting-started/game-workspace.md#日常开发检查) |
 | 生成版本化服务端包与签名内容目录 | [game.ps1](game.ps1) `publish-server` / `publish-content` | 主机运行入口和各文件 SHA-256 随服务端包输出。 [发布步骤](../docs/getting-started/game-workspace.md#发布服务端和内容) |
 | 查询和编辑 Unity 场景 | [unity-editor.ps1](unity-editor.ps1) | 用真实编辑器检查层级、放置 Prefab 和修改对象。见[操作说明](../docs/reference/unity-editor-automation.md) |
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |

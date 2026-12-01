@@ -63,6 +63,17 @@
       "mutatesProject": true
     },
     {
+      "id": "workspace.game-dev",
+      "kind": "build",
+      "description": "Build and test a selected game with isolated outputs and a development report.",
+      "owner": "tools/game.ps1",
+      "entryPoint": "tools/game.ps1 dev -Name <game>",
+      "modes": ["background", "manual"],
+      "parameters": ["gameName"],
+      "checks": ["game-dev"],
+      "mutatesProject": true
+    },
+    {
       "id": "unity.editor.actions",
       "kind": "editor",
       "description": "List supported Unity editor actions and their argument syntax.",

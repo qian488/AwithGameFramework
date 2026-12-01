@@ -34,6 +34,7 @@
                      ],
     "verificationTools":  [
                               "game-build",
+                              "game-dev",
                               "game-unity-tests"
                           ]
 }

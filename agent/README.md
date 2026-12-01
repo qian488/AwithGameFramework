@@ -14,6 +14,8 @@ AgentKit 把一次人类与 AI 协作开发任务保存为可检查的任务清�
 
 开发具体游戏先读[游戏工作区入门](../docs/getting-started/game-workspace.md)和本游戏 README/AGENTS。创建、外部构建、客户端同步和服务端启动使用 `tools/game.ps1`；它与这里用于保存协作任务的 `tools/agent.ps1` 分别承担工程操作和任务记录。实际游戏路径需按本次任务显式纳入读写范围。
 
+通过 `game-dev` 执行计划库中的本地开发检查，需要提供 `gameName`。该计划同步选定游戏、运行 .NET 测试及服务端冒烟，编辑器诊断使用独立的引擎检查。交接时可从执行日志的 `DEVELOPMENT_REPORT` 行找到本次 `dev-report.json`，其中含源码变化、执行命令、失败阶段和产物指纹。 [日常开发检查](../docs/getting-started/game-workspace.md#日常开发检查)
+
 ## 一次任务的闭环
 
 需要交接或跨模块验收时，先用[任务说明模板](templates/task-brief.md)写明影响的模块、可观察行为与验证方式。每项验收使用同一编号关联 `task.json` 的 `acceptance`、实际检查和评审证据。机器检查写入 `requiredChecks`，现场演示或其他人工检查记录在任务说明。交接者提供任务说明、任务清单、报告和相关证据路径。

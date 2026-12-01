@@ -10,6 +10,8 @@ const runCommand = document.querySelector("#run-command");
 const output = document.querySelector("#output");
 const log = document.querySelector("#log");
 const logPath = document.querySelector("#log-path");
+const report = document.querySelector("#report");
+const reportPath = document.querySelector("#report-path");
 
 let scopes = [];
 let submitting = false;
@@ -106,6 +108,8 @@ function showRun(run) {
     state.dataset.value = run?.status ?? "idle";
     execution.hidden = !run;
     log.hidden = !run?.logPath;
+    report.hidden = !run?.reportPath;
+    reportPath.textContent = run?.reportPath ?? "";
     if (!run) {
         if (displayedRun) output.textContent = "从工具列表启动一项操作，输出将显示在这里。";
         displayedRun = undefined;

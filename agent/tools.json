@@ -12,6 +12,16 @@
       "timeoutSeconds": 300
     },
     {
+      "id": "game-dev",
+      "description": "Check generated inputs, build and sync a game, and capture tests and local server smoke in a development report.",
+      "executable": "$powershell",
+      "arguments": ["-NoProfile", "-File", "tools/game.ps1", "dev", "-Name", "{gameName}", "-SkipEditor", "-RunServerSmoke"],
+      "parameters": ["gameName"],
+      "inputs": ["tools/game.ps1", "tools/workspace-dev.ps1", "tools/workspace-client.ps1", "tools/workspace-dev-server.ps1", "Directory.Build.props"],
+      "requiresApproval": false,
+      "timeoutSeconds": 900
+    },
+    {
       "id": "game-unity-tests",
       "description": "Import, compile and run a named Unity game's EditMode and PlayMode tests in a hidden disposable project.",
       "executable": "$powershell",

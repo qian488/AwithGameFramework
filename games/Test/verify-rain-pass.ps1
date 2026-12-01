@@ -1,5 +1,8 @@
 [CmdletBinding()]
-param([Parameter(Mandatory = $true)][string]$PlayerPath)
+param(
+    [Parameter(Mandatory = $true)][string]$PlayerPath,
+    [string]$EvidenceDirectory
+)
 
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
@@ -8,6 +11,10 @@ $player = Get-Item -LiteralPath $PlayerPath
 if ($player.PSIsContainer -or $player.Extension -ne '.exe') { throw "Expected a Windows Player executable: $PlayerPath" }
 $repository = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '../..'))
 $evidence = Join-Path $repository ('artifacts/game-unity/Test/PlayerSmoke-' + [Guid]::NewGuid().ToString('N'))
+if ($EvidenceDirectory) {
+    $evidence = [IO.Path]::GetFullPath($EvidenceDirectory)
+    if (Test-Path -LiteralPath $evidence) { throw "Use a new Player evidence directory: $evidence" }
+}
 [IO.Directory]::CreateDirectory($evidence) | Out-Null
 $log = Join-Path $evidence 'Player-runtime.log'
 $reportPath = Join-Path $evidence 'result.json'

@@ -46,6 +46,7 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [x] 提供工程外 C# 构建及 Unity/Godot DLL/PDB 接入与更新命令，明确生成目录归属；开发者自行创建客户端并安装 Spine/TMP 等组件。
 - [x] 提供 .NET 服务端模板，包含配置、日志、宿主驱动和正常退出；共享契约/规则与宿主基础设施分别维护。
 - [x] 提供 `new`、`paths`、`new-module`、`build`、`sync`、`run-server` 命令，脚手架不创建实际引擎工程。
+- [x] 开发检查统一编排生成校验、隔离构建、客户端同步、编辑器诊断及游戏测试，保留可交接的报告。 [开发检查](getting-started/game-workspace.md#日常开发检查)
 - [x] 通过 `game.ps1 config` 接入游戏级配置生成和产物检查，Test 使用 JSON 与 CSV 验证招式引用和 Unity 接入。
 - [x] 为游戏工作区提供协议源、兼容性基线和 `game.ps1 protocol` 生成/检查入口；共享协议示例继续保留独立入口。
 - [x] 在开发者创建的 Test Unity 客户端验证工作区导入、脚本编译及已记录的构建目标。 [验证记录](validation/latest.md)

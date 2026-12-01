@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory = $true)][string]$GameRoot,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$ClientDirectory,
-    [string]$SourceGameRoot
+    [string]$SourceGameRoot,
+    [string]$BuildRoot
 )
 
 $ErrorActionPreference = 'Stop'
@@ -172,7 +173,16 @@ $game = Get-Content -LiteralPath (Join-Path $GameRoot 'game.json') -Raw -Encodin
 if ($game.schemaVersion -ne 1 -or $game.name -cnotmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $game.engine -cnotin @('unity', 'godot')) {
     throw 'Invalid game.json: expected schemaVersion 1, a C# identifier name and unity/godot engine.'
 }
-$buildRoot = Get-FullChildPath $RepositoryRoot ('artifacts/games/' + $game.name + '/' + $Configuration)
+$gameArtifacts = Get-FullChildPath $RepositoryRoot ('artifacts/games/' + $game.name + '/' + $Configuration)
+if ($PSBoundParameters.ContainsKey('BuildRoot')) {
+    $buildRoot = [IO.Path]::GetFullPath($PSBoundParameters['BuildRoot'])
+    $devDirectory = [IO.Path]::GetFullPath((Join-Path $gameArtifacts 'dev'))
+    $comparison = if ([IO.Path]::DirectorySeparatorChar -eq [char]92) { [StringComparison]::OrdinalIgnoreCase }
+        else { [StringComparison]::Ordinal }
+    if (-not [string]::Equals([IO.Path]::GetDirectoryName($buildRoot), $devDirectory, $comparison)) {
+        throw 'BuildRoot must be a direct child of the selected game development artifact directory.'
+    }
+} else { $buildRoot = $gameArtifacts }
 $portable = Join-Path $buildRoot 'portable'
 Assert-NoLinks $buildRoot
 Assert-NoLinks $portable
@@ -338,7 +348,10 @@ try {
     else {
         $adapterOutput = Get-FullChildPath $buildRoot 'godot'
         Assert-NoLinks $adapterOutput
-        & dotnet build (Join-Path $RepositoryRoot 'adapters/godot/AwithGameFrame.Godot.csproj') --configuration $Configuration --output $adapterOutput --nologo
+        $arguments = @('build', (Join-Path $RepositoryRoot 'adapters/godot/AwithGameFrame.Godot.csproj'),
+            '--configuration', $Configuration, '--output', $adapterOutput, '--nologo')
+        if ($PSBoundParameters.ContainsKey('BuildRoot')) { $arguments += "-p:AwithDevBuildRoot=$buildRoot/msbuild" }
+        & dotnet @arguments
         if ($LASTEXITCODE -ne 0) { throw 'Godot adapter build failed; client output was preserved.' }
         Copy-PortableAssemblies $stage $false
         Copy-Item -LiteralPath $buildManifest -Destination (Join-Path $stage 'build.json')

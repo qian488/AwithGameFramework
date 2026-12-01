@@ -164,6 +164,21 @@ public partial class GameBootstrap : GameHostNode
 
 ## 更新、调试与服务端
 
+### 日常开发检查
+
+```powershell
+powershell -File tools/game.ps1 dev -Name Test -EditorPath '<Unity.exe>' -RunServerSmoke
+powershell -File tools/game.ps1 dev -Name Test -SkipEditor -SkipTests
+```
+
+启动开发检查时，工具校验已登记的配置和协议，隔离编译游戏与服务端，将本次 DLL/PDB 同步到已创建的客户端，再运行游戏下的 .NET 测试。修改配置源后可加 `-GenerateConfiguration` 更新已登记的生成文件。协议继续由 `game.ps1 protocol` 显式更新。缺少客户端或测试项目的工作区会在报告中标注跳过对应步骤。
+
+Unity 可以读取已启用自动化的编辑器编译结果。指定 `-EditorPath` 或设置 `AWITH_UNITY_EDITOR` 后，可以用临时工程执行后台诊断。Godot 会检查工作区程序集引用和 SDK 编译。提供 Godot .NET 可执行文件或设置 `AWITH_GODOT_EDITOR` 后，还会执行原生导入及主场景启动检查。开发报告记录诊断模式、已观察到的版本和编译错误。
+
+`-RunServerSmoke` 从本次隔离输出运行服务端，检查启动、健康与就绪以及正常退出。默认给 Test 和启用模板探针的游戏分配本地临时配置与回环端口。使用 `-ServerConfig` 可检查指定配置。Test 可加 `-PlayerPath '<已构建的 Windows Player>'` 执行 Rain Pass 后台冒烟，报告会标明所用 Player。需要验证本次源码的 Player 行为时，先用当前源码构建 Player。 [Windows Player 验证](../reference/verification.md#unity)
+
+每次运行将中间文件、构建产物、日志和 `dev-report.json` 保存到 `artifacts/games/<Name>/<Configuration>/dev/<runId>`。构建失败时保留先前产物。工作区同步串行替换工具管理的客户端文件，Windows 同步失败时会尝试记录被占用的 DLL/PDB 与进程。终端、DevPanel 和 AgentKit 日志用 `DEVELOPMENT_REPORT` 标记报告路径。
+
 Unity 的游戏工作区同步也包含[编辑器自动化](../reference/unity-editor-automation.md)。仓库自带 [awith-game-development](../../.agents/skills/awith-game-development/SKILL.md)，用于定位规则、应用和引擎的职责与验证入口。
 
 修改外部代码后运行 `sync`，再让编辑器编译客户端。如果 Unity 报缺少刚新增的方法或重载，先核对工作区包内的 DLL 是否已同步，然后查看编辑器导入和编译结果。同步目录由工具维护。客户端接线和自有资源放在客户端的 `Assets` 下。

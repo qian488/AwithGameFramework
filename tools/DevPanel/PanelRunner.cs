@@ -7,7 +7,7 @@ using System.Threading.Channels;
 namespace AwithGameFrame.DevPanel;
 
 internal sealed record RunSnapshot(string Title, string Command, string Status, DateTimeOffset StartedAt,
-    int? ExitCode, double DurationSeconds, string? LogPath, string Output);
+    int? ExitCode, double DurationSeconds, string? LogPath, string Output, string? ReportPath);
 
 internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> logger) : BackgroundService
 {
@@ -145,7 +145,21 @@ internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> log
         async Task CaptureAsync(StreamReader reader, string prefix, CancellationToken token)
         {
             while (await reader.ReadLineAsync(token) is { } line)
+            {
+                const string marker = "DEVELOPMENT_REPORT ";
+                if (prefix.Length == 0 && line.StartsWith(marker, StringComparison.Ordinal))
+                {
+                    string path = line[marker.Length..];
+                    string relative = Path.GetRelativePath(catalog.Root, path).Replace('\\', '/');
+                    if (relative.StartsWith("artifacts/games/", StringComparison.Ordinal) &&
+                        relative.EndsWith("/dev-report.json", StringComparison.Ordinal) && File.Exists(path))
+                    {
+                        lock (gate)
+                            run.ReportPath = relative;
+                    }
+                }
                 Write(prefix + line + Environment.NewLine);
+            }
         }
 
         void Write(string value)
@@ -198,6 +212,7 @@ internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> log
         public string Status { get; set; } = "running";
         public int? ExitCode { get; set; }
         public string? LogPath { get; set; }
+        public string? ReportPath { get; set; }
 
         public void Append(string value)
         {
@@ -217,6 +232,6 @@ internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> log
 
         public RunSnapshot Snapshot() => new(title, Command, Status, StartedAt, ExitCode,
             ((FinishedAt ?? DateTimeOffset.UtcNow) - StartedAt).TotalSeconds, LogPath,
-            (trimmed ? $"较早的输出见日志文件。{Environment.NewLine}" : "") + string.Concat(tail));
+            (trimmed ? $"较早的输出见日志文件。{Environment.NewLine}" : "") + string.Concat(tail), ReportPath);
     }
 }

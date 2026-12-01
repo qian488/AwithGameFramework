@@ -1,7 +1,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory = $true, Position = 0)]
-    [ValidateSet('new', 'paths', 'new-module', 'config', 'protocol', 'build', 'sync', 'run-server', 'publish-server', 'publish-content')]
+    [ValidateSet('new', 'paths', 'new-module', 'config', 'protocol', 'build', 'sync', 'run-server', 'dev', 'publish-server', 'publish-content')]
     [string]$Command,
     [Parameter(Mandatory = $true)][string]$Name,
     [ValidateSet('unity', 'godot')][string]$Engine,
@@ -12,6 +12,12 @@ param(
     [string]$Version,
     [string]$ContentSourceDirectory,
     [string]$SigningKeyPath,
+    [string]$EditorPath,
+    [string]$PlayerPath,
+    [switch]$GenerateConfiguration,
+    [switch]$SkipEditor,
+    [switch]$SkipTests,
+    [switch]$RunServerSmoke,
     [switch]$Check,
     [string]$ClientGameRoot,
     [string]$ClientDirectory
@@ -78,6 +84,7 @@ function Write-Utf8([string]$Path, [string]$Text) {
 }
 
 function Invoke-DotNet([string[]]$Arguments) {
+    $ErrorActionPreference = 'Continue'
     & dotnet @Arguments
     if ($LASTEXITCODE -ne 0) { throw "dotnet failed (exit $LASTEXITCODE): $($Arguments -join ' ')" }
 }
@@ -330,19 +337,30 @@ function Assert-GameGeneratedInputs($game) {
     }
 }
 
-function Invoke-GameBuild($game) {
-    Assert-GameGeneratedInputs $game
+function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
+    if (-not $DevRoot) { Assert-GameGeneratedInputs $game }
     $applicationPath = Join-Path $gameRoot $game.applicationProject
     Assert-PortableProjects $applicationPath
     $outputRoot = Join-Path $repositoryRoot "artifacts/games/$Name/$Configuration"
+    if ($DevRoot) { $outputRoot = $DevRoot }
+    $serverProject = Join-Path $gameRoot $game.serverProject
     $stage = Join-Path $outputRoot ('portable-stage-' + [Guid]::NewGuid().ToString('N'))
     $portable = Join-Path $outputRoot 'portable'
     Assert-NoReparsePoint $outputRoot
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     try {
-        Invoke-DotNet @('build', $applicationPath, '--configuration', $Configuration, '--output', $stage,
+        $appArguments = @('build', $applicationPath, '--configuration', $Configuration, '--output', $stage,
             '--nologo', '-p:CopyLocalLockFileAssemblies=true')
-        Invoke-DotNet @('build', (Join-Path $gameRoot $game.serverProject), '--configuration', $Configuration, '--nologo')
+        $serverArguments = @('build', $serverProject, '--configuration', $Configuration, '--nologo')
+        if ($DevRoot) {
+            $isolatedBuild = "-p:AwithDevBuildRoot=$DevRoot/msbuild"
+            $appArguments += @($isolatedBuild, '-p:UseSharedCompilation=false')
+            $serverArguments += @($isolatedBuild, '-p:UseSharedCompilation=false', '--output', (Join-Path $DevRoot 'server'))
+            $BuildPhase.commands = @(@{ executable = 'dotnet'; arguments = $appArguments }, @{ executable = 'dotnet'; arguments = $serverArguments })
+            Assert-NoReparsePoint $serverProject
+        }
+        Invoke-DotNet $appArguments
+        Invoke-DotNet $serverArguments
         if (@(Get-ChildItem -LiteralPath $stage -Directory -Force).Count -gt 0) {
             throw 'Client distribution currently supports flat managed DLL/PDB dependencies. Native runtimes and satellite/resource directories need explicit engine integration.'
         }
@@ -448,6 +466,18 @@ if ($Command -in @('publish-server', 'publish-content')) {
 if ($Command -eq 'publish-content') {
     if (-not $ContentSourceDirectory -or -not $SigningKeyPath) { throw 'publish-content requires -ContentSourceDirectory and -SigningKeyPath.' }
 } elseif ($ContentSourceDirectory -or $SigningKeyPath) { throw '-ContentSourceDirectory and -SigningKeyPath apply to publish-content.' }
+if ($Command -ne 'dev' -and ($SkipEditor -or $SkipTests -or $RunServerSmoke -or $EditorPath -or $PlayerPath -or $GenerateConfiguration)) {
+    throw '-SkipEditor, -SkipTests, -RunServerSmoke, -EditorPath, -PlayerPath and -GenerateConfiguration apply to dev.'
+}
+if ($PlayerPath -and $Name -cne 'Test') {
+    throw '-PlayerPath currently runs the Test Rain Pass Player smoke.'
+}
+if ($Command -eq 'dev' -and ($SkipEditor -and $EditorPath -or !$RunServerSmoke -and ($ServerConfig -or $RunForSeconds))) {
+    throw 'Use -EditorPath with editor diagnostics and -ServerConfig or -RunForSeconds with -RunServerSmoke.'
+}
+if ($Command -eq 'dev' -and $RunForSeconds -ne 0 -and ($RunForSeconds -lt 1 -or $RunForSeconds -gt 60)) {
+    throw 'Development server smoke accepts -RunForSeconds between 1 and 60.'
+}
 $gameRoot = Join-Path $repositoryRoot "games/$Name"
 Assert-NoReparsePoint $gameRoot
 
@@ -564,6 +594,10 @@ switch ($Command) {
         if ($RunForSeconds -gt 0) { $arguments += @('--run-for-seconds', $RunForSeconds.ToString([Globalization.CultureInfo]::InvariantCulture)) }
         if ($ServerConfig) { $arguments += @('--config', [IO.Path]::GetFullPath($ServerConfig)) }
         Invoke-DotNet $arguments
+    }
+    'dev' {
+        . (Join-Path $PSScriptRoot 'workspace-dev.ps1')
+        Invoke-WorkspaceDev (Read-Game)
     }
     'publish-server' {
         $game = Read-Game

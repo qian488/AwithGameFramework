@@ -1,5 +1,13 @@
 # 最近验证
 
+## 游戏工作区开发检查（2026-12-01）
+
+- Test 通过 `game.ps1 dev` 的配置和协议校验、隔离构建、同步、Unity **2022.3.16f1** 后台诊断、.NET 测试和本地服务端冒烟。Domain **60/60**、Application **115/115**、Server **14/14**。健康和就绪探针均返回 200，服务端正常退出。报告位于 `artifacts/games/Test/Debug/dev/20261201-030742-2a1394e4/dev-report.json`。
+- 新生成的 WorkspaceProbe 两次并发执行分别保存产物和报告，旧服务端继续运行时第三次构建通过。注入 Application 编译错误后，原服务端程序集仍可运行。Windows 客户端同步锁定用例记录了程序集路径及占用进程 PID，原文件的 SHA-256 保持一致。服务端就绪探针注入 503 时，报告记录启动和正常退出通过、探针失败。报告位于 `artifacts/workspace-dev-regression` 及 `artifacts/games/DevProbeFailureb63623/Debug/dev/20261201-031054-7e0e954e/dev-report.json`。
+- 单独注入 Unity 编译错误时，报告记录 `Assets/DevBroken.cs:1:26` 和原始日志。新生成的 **Godot 4.5.2 .NET** 工作区通过外部构建、同步、SDK 编译、原生导入及主场景启动，运行时进入 `GameHostNode.ConfigureHost`。报告分别位于 `artifacts/DevEditorProof/UnityBroken/editor.json` 和 `artifacts/games/DevGodotProof/Debug/dev/20261201-032206-d2354d7c/dev-report.json`。
+- Unity 编辑器自动化后台验证通过。重新构建的 Windows `CombatShowcase` Player 通过 Rain Pass 冒烟，报告位于 `artifacts/games/Test/Debug/dev/20261201-032849-af482428/dev-report.json`。
+- DevPanel 本地 API 和 AgentKit 的 `game-dev` 执行均返回有效开发报告。证据位于 `artifacts/dev-panel-proof.json` 与 `artifacts/agent/tasks/workspace-dev-proof-d07788`。仓库标准检查通过，框架 **586/586**、模板 **13/13**、AgentKit 契约和 Headless 通过。 [开发命令与参数](../getting-started/game-workspace.md#日常开发检查)
+
 ## 联机工作区发布与恢复（2026-11-30）
 
 - `tools/verify.ps1` 完整检查通过，框架 **586/586**、功能模板 **13/13**、AgentKit 契约和 Headless 示例通过。Test.Domain **60/60**、Test.Application **115/115**、Test.Server **14/14**。服务端检查覆盖真实 WebSocket、四房间隔离、客户端断开及擂台主备存档恢复。委托成绩并发重复提交复用同一收据，两种成绩接口在重启后复用原收据且存档字节一致。 [服务端配置与入口](../../games/Test/server/Test.Server/README.md)

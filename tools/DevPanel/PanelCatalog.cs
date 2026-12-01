@@ -63,6 +63,8 @@ internal sealed class PanelCatalog(string root)
                 (File.Exists(Path.Combine(protocol, "schema.json")) && File.Exists(Path.Combine(protocol, "baseline.json")));
             var operations = new List<PanelOperation>
             {
+                new("dev", "运行开发检查", "构建", "检查生成结果，隔离构建并同步客户端，收集编辑器诊断和游戏测试报告。",
+                    "tools/game.ps1", ["dev", "-Name", name]),
                 new("build", "构建外部游戏代码", "构建", $"编译外部 C# 和服务端，输出到 artifacts/games/{name}/Debug/portable。",
                     "tools/game.ps1", ["build", "-Name", name]),
                 new("sync", "构建并同步客户端", "构建", "构建后将程序集与配置更新到已创建的引擎工程，由编辑器导入并编译。",
