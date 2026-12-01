@@ -8,6 +8,8 @@
   ],
   "entryPoints": [
     "adapters/unity/Runtime/Engine/Hosting/GameHostBehaviour.cs",
+    "adapters/unity/Runtime/Features/Presentation/UnitySelectionScope.cs",
+    "adapters/unity/Runtime/Features/Scenes/UnitySceneBackend.cs",
     "adapters/unity/Editor/Automation/EditorAutomation.cs"
   ],
   "readme": "adapters/unity/README.md",

@@ -13,6 +13,7 @@ namespace Test.Server
         public int PvpPort { get; set; }
         public string PvpTournamentDirectory { get; set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AwithGameFrame", "Test", "PvpTournaments");
+        public string PvpReplayEvidenceDirectory { get; set; }
         public int ScorePort { get; set; }
         public string ScoreDirectory { get; set; }
         public bool DropFirstScoreConfirmation { get; set; }
@@ -62,6 +63,12 @@ namespace Test.Server
                 throw new InvalidDataException("PvpPort must be distinct from OnlineProbePort.");
             if (options.PvpPort != 0 && string.IsNullOrWhiteSpace(options.PvpTournamentDirectory))
                 throw new InvalidDataException("PvpTournamentDirectory must be set when PvP is enabled.");
+            if (options.PvpReplayEvidenceDirectory != null)
+            {
+                if (string.IsNullOrWhiteSpace(options.PvpReplayEvidenceDirectory))
+                    throw new InvalidDataException("PvpReplayEvidenceDirectory cannot be empty.");
+                options.PvpReplayEvidenceDirectory = Path.GetFullPath(options.PvpReplayEvidenceDirectory, Path.GetDirectoryName(path));
+            }
             if (options.ScorePort < 0 || options.ScorePort > 65535 ||
                 options.ScorePort != 0 && (options.ScorePort == options.OnlineProbePort || options.ScorePort == options.PvpPort || string.IsNullOrWhiteSpace(options.ScoreDirectory)))
                 throw new InvalidDataException("ScorePort needs a distinct TCP port and a score directory.");

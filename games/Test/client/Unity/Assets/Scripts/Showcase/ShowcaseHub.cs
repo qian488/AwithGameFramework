@@ -1,19 +1,16 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Scenes;
 using AwithGameFrame.Unity.Hosting;
-using AwithGameFrame.Unity.Scenes;
 using BBads.Data;
 using Test.Application.Showcase;
 using Test.Client.BBads;
 using Test.Client.Combat;
 using UnityEngine;
-using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
 
 namespace Test.Client.Showcase
@@ -23,12 +20,10 @@ namespace Test.Client.Showcase
         public const string ScenePath = "Assets/Scenes/ShowcaseHub.unity";
         private const string EffectsScene = "Assets/Scenes/EffectShowcase.unity";
         private const string CampScene = "Assets/Scenes/RainPassCamp.unity";
-        private readonly List<EventSystem> suspendedEvents = new List<EventSystem>();
-        private SceneService scenes;
+        private GameplaySceneSession sceneSession;
         private ShowcaseNavigation navigation;
         private ShowcaseHubView view;
-        private Scene lobby, candidate;
-        private string loadingPath;
+        private Scene candidate => sceneSession.Scene;
         private RainPassCamp camp;
         private RainPassRaid raid;
         private CombatShowcase combat;
@@ -41,20 +36,18 @@ namespace Test.Client.Showcase
         internal ShowcaseHubView View => view;
         internal PvpClientShowcase Tournament => pvp;
         internal RainPassRaid Raid => raid;
-        internal int OwnedSceneCount => scenes.Loaded.Count;
+        internal int OwnedSceneCount => sceneSession.Scenes.Loaded.Count;
         internal Func<ShowcaseRoute, CancellationToken, Task> BeforeInitialize { get; set; }
 
         protected override void ConfigureHost(GameHost host)
         {
-            lobby = gameObject.scene;
             view = new ShowcaseHubView(transform, Enter, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
             var resources = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
-            scenes = new SceneService(host.Context, new UnitySceneBackend(), resources);
+            sceneSession = new GameplaySceneSession(host.Context, resources, gameObject.scene, handOffInput: true, leaving: LeaveRouteAsync);
             navigation = new ShowcaseNavigation(host.Context, OpenAsync, CloseAsync);
             host.AddModule(new ResourceModule(resources));
-            host.AddModule(new SceneModule(scenes));
+            host.AddModule(new SceneModule(sceneSession.Scenes));
             host.AddModule(new HubLifetime(this));
-            SceneManager.sceneLoaded += SuspendCandidateEvents;
             BBadsSceneActions.HostedBattleAction += HandleBattleAction;
         }
 
@@ -100,9 +93,7 @@ namespace Test.Client.Showcase
             if (Phase == ShowcasePhase.Playing)
             {
                 view.SuspendLobbyInput();
-                foreach (var events in suspendedEvents)
-                    if (events != null) events.enabled = true;
-                suspendedEvents.Clear();
+                sceneSession.CommitInput();
                 if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
             }
             Refresh();
@@ -174,9 +165,9 @@ namespace Test.Client.Showcase
 
         private async Task OpenAsync(ShowcaseRoute route, CancellationToken token)
         {
-            if (scenes.Loaded.Count != 0) await CloseAsync();
+            if (OwnedSceneCount != 0) await CloseAsync();
             token.ThrowIfCancellationRequested();
-            loadingPath = route switch
+            string loadingPath = route switch
             {
                 ShowcaseRoute.Effects => EffectsScene,
                 ShowcaseRoute.RainPass => CampScene,
@@ -188,11 +179,7 @@ namespace Test.Client.Showcase
             };
             try
             {
-                // Keep ownership of late native loads so their gameplay hosts can stop before unload.
-                await scenes.LoadAsync(loadingPath, SceneLoadMode.Additive);
-                candidate = SceneManager.GetActiveScene();
-                if (candidate.path != loadingPath) throw new InvalidOperationException($"Unity did not activate {loadingPath}.");
-                // Retain the native host immediately so cancellation can stop an in-progress startup.
+                await sceneSession.LoadAsync(loadingPath, token);
                 camp = route == ShowcaseRoute.RainPass ? FindInScene<RainPassCamp>(candidate) : null;
                 combat = route == ShowcaseRoute.Tournament ? FindInScene<CombatShowcase>(candidate) : null;
                 raid = route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition ? FindInScene<RainPassRaid>(candidate) : null;
@@ -204,7 +191,6 @@ namespace Test.Client.Showcase
             {
                 throw new InvalidOperationException($"Could not prepare {route} in '{loadingPath}'.", error);
             }
-            finally { loadingPath = null; }
         }
 
         private async Task InitializeRouteAsync(ShowcaseRoute route, CancellationToken token)
@@ -213,19 +199,19 @@ namespace Test.Client.Showcase
             {
                 case ShowcaseRoute.Effects:
                     var effects = Require(FindInScene<EffectShowcase>(candidate));
-                    await WaitForAsync(() => effects.Current != null, null, token);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => effects.Current != null, null, token);
                     break;
                 case ShowcaseRoute.RainPass:
                     Require(camp);
-                    await WaitForAsync(() => camp.CampInitialized, camp, token);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => camp.CampInitialized, camp, token);
                     break;
                 case ShowcaseRoute.BBads:
                     var data = Require(FindInScene<CsvRuntimeData>(candidate));
-                    await WaitForAsync(() => data.Units != null, null, token);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => data.Units != null, null, token);
                     break;
                 case ShowcaseRoute.Tournament:
                     Require(combat);
-                    await WaitForAsync(() => combat.OnlineSelectionReady, combat, token);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => combat.OnlineSelectionReady, combat, token);
                     if (!combat.OpenPvp(RequestReturn)) throw new InvalidOperationException("Could not open Online PvP.");
                     pvp = Require(combat.ActivePvp);
                     pvp.OpenTournamentLobby();
@@ -233,7 +219,7 @@ namespace Test.Client.Showcase
                 case ShowcaseRoute.RainPassCoop:
                 case ShowcaseRoute.RainPassExpedition:
                     Require(raid);
-                    await WaitForAsync(() => raid.Initialized, raid, token);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => raid.Initialized, raid, token);
                     raid.AttachToHub(RequestReturn);
                     break;
             }
@@ -244,21 +230,7 @@ namespace Test.Client.Showcase
 
         private async Task CloseAsync()
         {
-            foreach (var events in suspendedEvents) if (events != null) events.enabled = false;
-            suspendedEvents.Clear();
-            if (candidate.IsValid() && candidate.isLoaded) SuspendEvents(candidate);
-            if (pvp != null)
-            {
-                pvp.ShowHubExitPrompt(true);
-                await pvp.LeaveAsync();
-            }
-            if (combat != null) await combat.ShutdownAsync();
-            if (camp != null) await camp.ShutdownAsync();
-            if (raid != null) await raid.ShutdownAsync();
-            if (lobby.IsValid() && lobby.isLoaded) SceneManager.SetActiveScene(lobby);
-            foreach (var scene in scenes.Loaded) await scene.UnloadAsync();
-            candidate = default;
-            suspendedEvents.Clear();
+            await sceneSession.CloseAsync();
             camp = null;
             raid = null;
             combat = null;
@@ -267,48 +239,19 @@ namespace Test.Client.Showcase
             Cursor.visible = true;
         }
 
-        private void SuspendCandidateEvents(Scene scene, LoadSceneMode mode)
+        private async Task LeaveRouteAsync()
         {
-            if (mode != LoadSceneMode.Additive || scene.path != loadingPath) return;
-            candidate = scene;
-            // A native load may complete after cancellation and still create a host in Awake.
-            camp = scene.path == CampScene ? FindInScene<RainPassCamp>(scene) : null;
-            combat = scene.path == CombatShowcase.ScenePath ? FindInScene<CombatShowcase>(scene) : null;
-            raid = scene.path is RainPassRaid.ScenePath or RainPassRaid.ExpeditionScenePath ? FindInScene<RainPassRaid>(scene) : null;
-            SuspendEvents(scene);
-        }
-
-        private void SuspendEvents(Scene scene)
-        {
-            foreach (GameObject root in scene.GetRootGameObjects())
-            foreach (EventSystem events in root.GetComponentsInChildren<EventSystem>())
-            {
-                if (!events.enabled) continue;
-                suspendedEvents.Add(events);
-                events.enabled = false;
-            }
+            if (pvp == null) return;
+            pvp.ShowHubExitPrompt(true);
+            await pvp.LeaveAsync();
         }
 
         internal static T FindInScene<T>(Scene scene) where T : Component =>
-            scene.GetRootGameObjects().Select(root => root.GetComponentInChildren<T>(true)).FirstOrDefault(item => item != null);
-
-        private static async Task WaitForAsync(Func<bool> ready, GameHostBehaviour host, CancellationToken token)
-        {
-            float deadline = Time.realtimeSinceStartup + 20;
-            while (!ready())
-            {
-                token.ThrowIfCancellationRequested();
-                if (host != null && host.Failure != null) throw new InvalidOperationException("The gameplay host failed.", host.Failure);
-                if (Time.realtimeSinceStartup >= deadline) throw new TimeoutException("The gameplay host did not initialize.");
-                await Task.Yield();
-            }
-            token.ThrowIfCancellationRequested();
-        }
+            GameplaySceneSession.FindInScene<T>(scene);
 
         protected override void OnDestroy()
         {
             BBadsSceneActions.HostedBattleAction -= HandleBattleAction;
-            SceneManager.sceneLoaded -= SuspendCandidateEvents;
             base.OnDestroy();
         }
 

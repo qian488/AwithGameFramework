@@ -9,6 +9,10 @@
 
 ## 后台复跑
 
+开发期间可用 `tools/verify-game-unity.ps1 -Name Test -EditorPath $editor -RunTests -TestMode PlayMode -TestFilter Test.Client.Tests.ShowcaseHubTests` 检查迟到场景的子宿主释放、初始化失败后的重试、卸载前回调失败后的所有权，以及连续三次进入和退出 BBads 后的场景、音频和焦点。`Test.Client.Tests.RainPassContractTests` 检查独立营地取消加载、连续进出和原生资源清理。
+
+大厅和雨夜委托都使用 `GameplaySceneSession` 管理附加场景。客户端等待玩法就绪后才交接大厅输入，退出时先停止子宿主，再卸载场景并释放租约。雨夜委托的内置场景和 bundle 场景复用同一会话流程。
+
 从仓库根目录在 PowerShell 执行。使用本机 Unity 可执行文件路径，选择新的证据目录。
 
 ```powershell

@@ -60,6 +60,10 @@ PvP 网络故障验证通过消息级代理模拟有限丢包、延迟、抖动�
 
 联机进程恢复验证覆盖客户端退出、服务端重启、擂台存档恢复、存档损坏和多房间隔离。 [进程与存档恢复](design/pvp-process-recovery/verification.md)
 
+调试 Rain Pass 帧同步时，Test.Server 可以记录权威输入并在对局结束或服务端退出后离线复算。 [联机复算证据](design/pvp-framework-validation/replay-evidence.md)
+
+雨夜委托提供从历史版本写入器生成的存档兼容用例，覆盖升级重开、备份恢复和失败时保留原文件。 [历史存档回归](design/contract-save-compatibility/verification.md)
+
 联机 BBads 的鱼为相邻的猫充能。召唤单位会沿战线攻击对方单位和基地。可从独立联机入口进入，也可在擂台赛打完 Rain Pass 后进入。 [BBads 基地攻防](design/pvp-framework-validation/bbads-pvp.md)
 
 同一入口选择 **Tournament** 可以打一场双玩法擂台赛。两名玩家用相同房间码、不同玩家名入场，按局就绪，最后查看比分、各局胜负和 BBads 终局背包。 [双玩法擂台赛](design/dual-mode-tournament/verification.md)

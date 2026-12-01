@@ -66,7 +66,6 @@ namespace Test.Application.Combat.Pvp
     {
         // Rain Pass currently starts from a fixed, seedless initial state.
         public const int RainPassSeed = 0;
-        private const string RainPassRulesVersion = "rain-pass-pvp-1";
 
         public PvpTournamentRoundSummary Summary { get; set; }
         public int InitialSeed { get; set; }
@@ -86,31 +85,27 @@ namespace Test.Application.Combat.Pvp
                     SecondBackpack = DescribeBackpack(snapshot.PlayerTwo)
                 },
                 InitialSeed = RainPassSeed,
-                ConfigurationFingerprint = inputs == null ? null : RainPassFingerprint(new RainPassPvpNetworkMatch()),
+                ConfigurationFingerprint = inputs == null ? null : new RainPassReplayVerifier().RulesFingerprint,
                 Inputs = inputs
             };
         }
 
         public void VerifyRainPass()
         {
-            var match = new RainPassPvpNetworkMatch();
+            var verifier = new RainPassReplayVerifier();
             if (Summary.Mode != PvpTournamentRules.RainPass || Inputs == null ||
-                InitialSeed != RainPassSeed || ConfigurationFingerprint != RainPassFingerprint(match))
+                InitialSeed != RainPassSeed || ConfigurationFingerprint != verifier.RulesFingerprint)
                 throw new InvalidOperationException("The Rain Pass replay requires its original rules and configuration.");
             foreach (var frame in Inputs)
             {
-                var snapshot = match.Advance(PvpFrameSync.Decode(frame.Tick, 0, frame.Controls[0]),
-                    PvpFrameSync.Decode(frame.Tick, 1, frame.Controls[1])).Snapshot;
-                if (snapshot.Tick != frame.Tick || snapshot.StateHash != frame.StateHash)
-                    throw new InvalidOperationException($"Rain Pass replay diverged at tick {frame.Tick}.");
+                var difference = verifier.CheckNext(frame);
+                if (difference != null)
+                    throw new InvalidOperationException($"Rain Pass replay diverged at tick {difference.Tick} ({difference.Reason}).");
             }
-            if (match.Snapshot.Tick != Summary.FinalTick || match.Snapshot.StateHash != Summary.StateHash ||
-                (match.Snapshot.Result?.Winner ?? -1) != Summary.Winner)
+            if (verifier.Snapshot.Tick != Summary.FinalTick || verifier.Snapshot.StateHash != Summary.StateHash ||
+                (verifier.Snapshot.Result?.Winner ?? -1) != Summary.Winner)
                 throw new InvalidOperationException("Rain Pass replay disagrees with the saved result.");
         }
-
-        private static string RainPassFingerprint(RainPassPvpNetworkMatch match) =>
-            RainPassRulesVersion + ":" + match.Snapshot.StateHash;
 
         private static string[] DescribeBackpack(PvpNetworkPlayerState player) =>
             player.Backpack?.Placements.Select(item => $"{item.Item}:{item.X}:{item.Z}").ToArray();

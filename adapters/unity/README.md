@@ -34,6 +34,10 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 
 实例后端位于 `Runtime/Features`。`UnityViewFactory` / `UnityViewBehaviour` 用 uGUI root、CanvasGroup、模态遮罩和 EventSystem 接入 `ViewService`。`UnitySceneBackend` 使用原生异步 additive 加载，Single 替换 SceneService 自己拥有的场景。`UnityInputBackend` 映射原生键鼠和轴到控件名，由 `InputService` 管理动作、上下文、重绑定和失焦释放。`UnityAudioBackend` 用 AudioClip/AudioSource 实现 `AudioService` 的分组音量、静音、并发与暂停策略。这些服务通过各自模块纳入宿主生命周期。 [Gameplay](../../src/AwithGameFrame.Gameplay/README.md)
 
+场景包含独立宿主时，可以用 `UnitySceneBackend(onLoaded, beforeUnload)` 在原生加载回调中接管场景输入，并在卸载前等待子宿主关闭。取消后迟到的场景也会执行 `beforeUnload`。回调失败时由 `SceneService` 保留场景和资源供重试。`UnityBundleSceneBackend` 可以使用同一套回调。 [Test 场景会话](../../games/Test/design/showcase-hub/verification.md)
+
 共享应用入口为 `samples/Unity/Assets/SharedDemo.unity`。运行根 `tools/verify-unity.ps1 -EditorPath <Unity.exe> -RunSmoke -BuildPlayer` 验证适配器、共享 PlayMode 与 Windows Mono Player，详细命令及实测版本见 [验证命令](../../docs/reference/verification.md)与[实测记录](../../docs/validation/latest.md)。
 
 `UnityViewFactory(parent, initialize)` 的可选初始化回调在 prefab 实例化后、Show 之前接收 `ViewRequest` 与原生 `GameObject`，供宿主注入共享应用/视图模型；回调失败仍销毁部分实例。共享样例通过此入口配置 `DemoUnityView`，引擎类型不进入通用视图契约。
+
+`UnityViewFactory` 通过 `UnitySelectionScope` 保存视图失焦时选中的控件。关闭模态后，仍在原视图里且可交互的控件恢复选中，否则选择视图内首个可用控件。独立 uGUI 页面也可以用 `Restore` 指定默认控件，在换页时传入 `reset: true`。`Move` 按控件层级顺序移动选择，`Release` 在隐藏页面之前释放该页面持有的选择。调用方从 Unity 主线程传入正在使用的 `EventSystem`。

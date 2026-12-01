@@ -24,6 +24,7 @@ namespace Test.Client.Combat
         private ScrollRect report;
         private Image backpackIcon;
         private EventSystem createdEvents;
+        private UnitySelectionScope selection;
         private PvpTournamentRoundSummary[] previousRounds;
         private string currentPage;
         private bool expanded;
@@ -49,6 +50,7 @@ namespace Test.Client.Combat
             Func<Task> connect, Func<Task> confirm, Func<Task> reconnect, Action close)
         {
             if (design != null) return;
+            selection = new UnitySelectionScope(transform);
             canvas = gameObject.AddComponent<Canvas>();
             canvas.renderMode = RenderMode.ScreenSpaceOverlay;
             canvas.sortingOrder = 35;
@@ -140,14 +142,9 @@ namespace Test.Client.Combat
                     UpdateRounds(previousRounds);
                 }
             }
-            var selected = events.currentSelectedGameObject;
-            if (changed || selected == null || !selected.activeInHierarchy ||
-                !selected.transform.IsChildOf(transform) || selected.GetComponent<Selectable>()?.IsInteractable() != true)
-            {
-                Selectable focus = page == "join" && canJoin ? player : page == "lobby" && canReady ? ready :
-                    page == "reconnect" && canReconnect ? retry : page == "results" && details.gameObject.activeSelf ? details : back;
-                if (selected != focus.gameObject) events.SetSelectedGameObject(focus.gameObject);
-            }
+            Selectable focus = page == "join" && canJoin ? player : page == "lobby" && canReady ? ready :
+                page == "reconnect" && canReconnect ? retry : page == "results" && details.gameObject.activeSelf ? details : back;
+            selection.Restore(events, focus, reset: changed);
         }
 
         private static void ApplyVisibility(Selectable selectable, bool visible)
@@ -164,9 +161,7 @@ namespace Test.Client.Combat
 
         public void Hide()
         {
-            var events = EventSystem.current;
-            if (events?.currentSelectedGameObject != null && events.currentSelectedGameObject.transform.IsChildOf(transform))
-                events.SetSelectedGameObject(null);
+            selection?.Release(EventSystem.current);
             if (gameObject.activeSelf) gameObject.SetActive(false);
             currentPage = null;
         }
@@ -189,6 +184,7 @@ namespace Test.Client.Combat
         private void OnDisable()
         {
             InputSystem.onEvent -= ReadKeyboard;
+            selection?.Release(EventSystem.current);
             tabDown = tabNavigation = false;
         }
 
@@ -212,22 +208,12 @@ namespace Test.Client.Combat
             if (tabNavigation)
             {
                 tabNavigation = false;
-                NavigateTab(tabBackwards);
+                selection?.Move(EventSystem.current, tabBackwards);
             }
             if (currentPage != "results" || !report.gameObject.activeInHierarchy) return;
             float step = keyboard?.pageDownKey.wasPressedThisFrame == true || Gamepad.current?.rightShoulder.wasPressedThisFrame == true ? -.2f :
                 keyboard?.pageUpKey.wasPressedThisFrame == true || Gamepad.current?.leftShoulder.wasPressedThisFrame == true ? .2f : 0;
             if (step != 0) report.verticalNormalizedPosition = Mathf.Clamp01(report.verticalNormalizedPosition + step);
-        }
-
-        private void NavigateTab(bool backwards)
-        {
-            var events = EventSystem.current;
-            var controls = GetComponentsInChildren<Selectable>().Where(item => item.IsInteractable()).ToArray();
-            if (events == null || controls.Length == 0) return;
-            int index = Array.FindIndex(controls, item => item.gameObject == events.currentSelectedGameObject);
-            int direction = backwards ? -1 : 1;
-            events.SetSelectedGameObject(controls[(index + direction + controls.Length) % controls.Length].gameObject);
         }
 
         private static string DescribePlayer(PvpTournamentState state, int slot, int localSlot, string name)

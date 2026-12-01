@@ -17,7 +17,8 @@ using AwithGameFrame.Unity.Presentation;
 using AwithGameFrame.Unity.Scenes;
 using Test.Application.Combat;
 using UnityEngine;
-using UnityEngine.SceneManagement;
+using UnityEngine.EventSystems;
+using UnityEngine.UI;
 
 namespace Test.Client.Combat
 {
@@ -26,7 +27,9 @@ namespace Test.Client.Combat
     {
         public const string ScenePath = "Assets/Scenes/RainPassCamp.unity";
         private ContractSession session;
-        private SceneService scenes;
+        private GameplaySceneSession builtInBattleScene;
+        private GameplaySceneSession downloadedBattleScene;
+        private GameplaySceneSession CurrentBattleScene => downloadedBattleScene ?? builtInBattleScene;
         private ViewService views;
         private ContractPanel panel;
         private LocalizationService language;
@@ -36,7 +39,6 @@ namespace Test.Client.Combat
         private Task settingsOperation = Task.CompletedTask;
         private string pauseKey;
         private Font settingsFont;
-        private SceneHandle battle;
         private CombatShowcase showcase;
         private Task operation = Task.CompletedTask;
         private bool cancelRequested;
@@ -59,6 +61,7 @@ namespace Test.Client.Combat
         private InstalledContract activeContract;
         private ResourceScope battleAssets;
         private ResourceStore battleStore;
+        private GraphicRaycaster campRaycaster;
         [SerializeField] private string contractFeedUrl;
         [SerializeField] private string contractScoreUrl;
         [SerializeField] private string contractLeaderboardUrl;
@@ -69,7 +72,7 @@ namespace Test.Client.Combat
         public bool Completed => session?.Completed == true;
         internal string SaveDirectory { get; set; }
         internal string BattleScenePath { get; set; } = CombatShowcase.ScenePath;
-        internal int LoadedBattleCount => battle == null ? 0 : 1;
+        internal int LoadedBattleCount => CurrentBattleScene.Scenes.Loaded.Count;
         internal DownloadableContractOffer SelectedOffer => selection == 0 ? null : offers[selection - 1];
         internal string ActiveContractVersion => activeContract?.Snapshot.Manifest.Version;
         internal CombatShowcase ActiveShowcase => showcase;
@@ -101,6 +104,8 @@ namespace Test.Client.Combat
             if (campCamera == null || contractCanvas == null)
                 throw new InvalidOperationException("Assign the camp camera and contract canvas in the scene.");
             campCamera.enabled = true;
+            campRaycaster = contractCanvas.GetComponent<GraphicRaycaster>();
+            if (campRaycaster != null) campRaycaster.enabled = false;
             var dataRoot = Argument("-contract-data");
             var userRoot = dataRoot ?? UnityEngine.Application.persistentDataPath;
             var scoreUrl = Argument("-contract-scores") ?? contractScoreUrl;
@@ -129,7 +134,7 @@ namespace Test.Client.Combat
             settingsFont = Resources.Load<Font>("RainPassContract/RainPassUI");
             if (settingsFont == null) throw new InvalidOperationException("Missing Rain Pass UI font.");
             host.Events.Subscribe<UserSettingsChanged>(change => ApplyPlayerSettings(change.Settings));
-            scenes = new SceneService(host.Context, new UnitySceneBackend(), resources);
+            builtInBattleScene = new GameplaySceneSession(host.Context, resources, gameObject.scene);
             views = new ViewService(host.Context, new UnityViewFactory((RectTransform)contractCanvas.transform,
                 (request, content) =>
                 {
@@ -155,9 +160,9 @@ namespace Test.Client.Combat
                     panel = content.GetComponent<ContractPanel>();
                     if (panel == null) throw new InvalidOperationException("The contract panel prefab needs a ContractPanel component.");
                     panel.Bind(Primary, Secondary, OpenSettings, Translate, settingsFont, OpenLeaderboard, OpenReplay, OpenExpedition);
-                }), resources);
+                }, GetCampEventSystem), resources);
             host.AddModule(new ResourceModule(resources));
-            host.AddModule(new SceneModule(scenes));
+            host.AddModule(new SceneModule(builtInBattleScene.Scenes));
             host.AddModule(new LocalizationModule(language));
             host.AddModule(new UserSettingsModule(settings));
             host.AddModule(new PresentationModule(views));
@@ -335,10 +340,12 @@ namespace Test.Client.Combat
         protected override void Update()
         {
             base.Update();
+            bool acceptsInput = IsReady && GetCampEventSystem() != null;
+            if (campRaycaster != null && campRaycaster.enabled != acceptsInput) campRaycaster.enabled = acceptsInput;
             if (panel == null || !IsReady) return;
             if (replayView != null || !replayOperation.IsCompleted)
             {
-                UpdateReplay();
+                UpdateReplay(acceptsInput);
                 return;
             }
             if (scores != null && Phase != ContractPhase.Opening && scoreExchange.IsCompleted && Time.unscaledTime >= nextScoreExchange)
@@ -346,7 +353,7 @@ namespace Test.Client.Combat
                 nextScoreExchange = Time.unscaledTime + 1;
                 scoreExchange = ExchangeScoresAsync();
             }
-            if (expeditionView != null && expeditionPanel != null)
+            if (acceptsInput && expeditionView != null && expeditionPanel != null)
                 RainPassGamepad.Navigate(expeditionPanel, CloseExpedition);
             bool expeditionBattleActive = expedition.ActiveBattle != null;
             if (expeditionBattleActive && showcase?.Run?.Status == RunStatus.Victory && operation.IsCompleted && expeditionIssue == null)
@@ -366,7 +373,7 @@ namespace Test.Client.Combat
                 UpdatePanel();
                 return;
             }
-            if (downloads != null && !SettingsOpen && settingsOperation.IsCompleted &&
+            if (acceptsInput && downloads != null && !SettingsOpen && settingsOperation.IsCompleted &&
                 leaderboardView == null && leaderboardOperation.IsCompleted && (Phase == ContractPhase.Camp ||
                 Phase == ContractPhase.Battle && showcase?.Run?.Status == RunStatus.Paused))
             {
@@ -375,10 +382,17 @@ namespace Test.Client.Combat
                 if (Input.GetKeyDown(KeyCode.Backspace) && Phase == ContractPhase.Camp && SelectedOffer != null) _ = RollbackSelected();
             }
             UpdatePanel();
+            if (!acceptsInput) return;
             if (leaderboardView != null && leaderboardPanel != null) RainPassGamepad.Navigate(leaderboardPanel, CloseLeaderboard);
             else if (settingsView != null && settingsPanel != null) RainPassGamepad.Navigate(settingsPanel, CloseSettings);
             else if (panel.isActiveAndEnabled && leaderboardOperation.IsCompleted && settingsOperation.IsCompleted)
                 RainPassGamepad.Navigate(panel, BackFromContractPanel);
+        }
+
+        private EventSystem GetCampEventSystem()
+        {
+            var events = EventSystem.current;
+            return events != null && events.isActiveAndEnabled && events.gameObject.scene == gameObject.scene ? events : null;
         }
 
         private void BackFromContractPanel()
@@ -443,17 +457,9 @@ namespace Test.Client.Combat
             error = null;
             try
             {
-                // The activated scene creates its own host. Await it so retreat can stop that host before native unload.
-                Material banner = null;
-                if (offer == null) battle = await scenes.LoadAsync(BattleScenePath, SceneLoadMode.Additive);
-                else
-                {
+                if (offer != null)
                     activeContract = await downloads.ResolveAsync(offer.Id, installed[offer.Id]);
-                    banner = await LoadContractSceneAsync(activeContract);
-                }
-                AttachBattleShowcase();
-                while (!cancelRequested && !showcase.CommissionReady && !showcase.CommissionUnavailable)
-                    await Task.Yield();
+                var banner = await LoadBattleSceneAsync(activeContract);
                 if (!cancelRequested)
                 {
                     bool started = offer == null ? showcase.StartCommission() : showcase.StartCommission(activeContract, banner);
@@ -468,7 +474,7 @@ namespace Test.Client.Combat
                     return;
                 }
             }
-            catch (OperationCanceledException) when (cancelRequested) { }
+            catch (OperationCanceledException) when (cancelRequested || Host.Context.LifetimeToken.IsCancellationRequested) { }
             catch (Exception exception) { Report(offer == null ? "Could not enter Cedar Grove." : "Could not enter " + offer.Title + ".", exception); }
 
             if (session.TryReturn()) await ReturnAsync(error);
@@ -521,11 +527,10 @@ namespace Test.Client.Combat
 
         private async Task ReleaseBattleAsync()
         {
-            if (showcase != null) await showcase.ShutdownAsync();
-            if (gameObject.scene.isLoaded) SceneManager.SetActiveScene(gameObject.scene);
-            if (battle != null) await battle.UnloadAsync();
-            battle = null;
+            await CurrentBattleScene.CloseAsync();
             showcase = null;
+            if (downloadedBattleScene != null) await downloadedBattleScene.Scenes.StopAsync();
+            downloadedBattleScene = null;
             if (battleAssets != null) await battleAssets.DisposeAsync();
             battleAssets = null;
             if (battleStore != null) await battleStore.DisposeAsync();

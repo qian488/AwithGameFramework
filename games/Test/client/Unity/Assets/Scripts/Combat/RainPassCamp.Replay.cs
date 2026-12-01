@@ -5,13 +5,11 @@ using System.Linq;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Presentation;
-using AwithGameFrame.Extensions.Scenes;
 using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Scenes;
 using Test.Application.Combat;
 using Test.Domain.Combat;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace Test.Client.Combat
 {
@@ -111,11 +109,7 @@ namespace Test.Client.Combat
                     await ReleaseBattleAsync();
                 }
                 loadingScene = true;
-                Material banner = null;
-                if (builtIn) battle = await scenes.LoadAsync(BattleScenePath, AwithGameFrame.Extensions.Scenes.SceneLoadMode.Additive);
-                else banner = await LoadContractSceneAsync(installed);
-                AttachBattleShowcase();
-                while (!cancelRequested && !showcase.CommissionReady && !showcase.CommissionUnavailable) await Task.Yield();
+                var banner = await LoadBattleSceneAsync(installed);
                 if (cancelRequested) throw new OperationCanceledException("Replay host is closing.");
                 bool started = builtIn
                     ? showcase.BossConfigurationHash == replay.ConfigurationHash && showcase.StartCommission()
@@ -129,8 +123,7 @@ namespace Test.Client.Combat
                 replayPaused = replaySlow = false;
                 panel.gameObject.SetActive(false);
                 RenderReplayControls();
-                if (UnityEngine.EventSystems.EventSystem.current != null)
-                    UnityEngine.EventSystems.EventSystem.current.SetSelectedGameObject(replayPanel.CloseButton.gameObject);
+                GetCampEventSystem()?.SetSelectedGameObject(replayPanel.CloseButton.gameObject);
             }
             catch (Exception exception)
             {
@@ -140,31 +133,30 @@ namespace Test.Client.Combat
             }
         }
 
-        private async Task<Material> LoadContractSceneAsync(InstalledContract installed)
+        private async Task<Material> LoadBattleSceneAsync(InstalledContract installed)
         {
-            var snapshot = installed.Snapshot;
-            var catalog = UnityBundleCatalog.FromJson(File.ReadAllText(snapshot.GetPath("bundle-catalog.json")));
-            battleStore = new ResourceStore(new UnityAssetBundleLoader(catalog, snapshot.GetPath), Host.Dispatcher);
-            battleAssets = new ResourceScope(battleStore);
-            var banner = (await battleAssets.LoadAsync<Material>("contract-banner")).Value;
-            var downloadedScenes = new SceneService(Host.Context, new UnityBundleSceneBackend(), battleStore);
-            battle = await downloadedScenes.LoadAsync("contract-scene", SceneLoadMode.Additive);
+            var token = Host.Context.LifetimeToken;
+            Material banner = null;
+            if (installed == null) await builtInBattleScene.LoadAsync(BattleScenePath, token);
+            else
+            {
+                var snapshot = installed.Snapshot;
+                var catalog = UnityBundleCatalog.FromJson(File.ReadAllText(snapshot.GetPath("bundle-catalog.json")));
+                battleStore = new ResourceStore(new UnityAssetBundleLoader(catalog, snapshot.GetPath), Host.Dispatcher);
+                battleAssets = new ResourceScope(battleStore);
+                banner = (await battleAssets.LoadAsync<Material>("contract-banner", token)).Value;
+                downloadedBattleScene = new GameplaySceneSession(Host.Context, battleStore, gameObject.scene, bundled: true);
+                await downloadedBattleScene.LoadAsync("contract-scene", token);
+            }
+            showcase = GameplaySceneSession.FindInScene<CombatShowcase>(CurrentBattleScene.Scene);
+            if (showcase == null) throw new InvalidOperationException("The combat scene has no Rain Pass host.");
+            if (campCamera != null) campCamera.enabled = false;
+            await GameplaySceneSession.WaitUntilReadyAsync(() => cancelRequested || showcase.CommissionReady || showcase.CommissionUnavailable,
+                showcase, token);
             return banner;
         }
 
-        private void AttachBattleShowcase()
-        {
-            var scene = SceneManager.GetActiveScene();
-            foreach (var root in scene.GetRootGameObjects())
-            {
-                showcase = root.GetComponentInChildren<CombatShowcase>();
-                if (showcase != null) break;
-            }
-            if (showcase == null) throw new InvalidOperationException("The combat scene has no Rain Pass host.");
-            if (campCamera != null) campCamera.enabled = false;
-        }
-
-        private void UpdateReplay()
+        private void UpdateReplay(bool acceptsInput)
         {
             if (replayView == null || !replayOperation.IsCompleted) return;
             if (activeReplay != null)
@@ -178,7 +170,7 @@ namespace Test.Client.Combat
                 }
                 RenderReplayControls();
             }
-            RainPassGamepad.Navigate(replayPanel, CloseReplay);
+            if (acceptsInput) RainPassGamepad.Navigate(replayPanel, CloseReplay);
         }
 
         private void ToggleReplayPause()

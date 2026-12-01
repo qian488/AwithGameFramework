@@ -10,4 +10,7 @@
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />
     <ProjectReference Include="../../src/Test.Application/Test.Application.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <None Update="Fixtures/ContractSaves/*.save" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

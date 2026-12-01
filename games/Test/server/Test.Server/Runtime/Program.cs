@@ -14,6 +14,9 @@ namespace Test.Server
     {
         public static int Main(string[] args)
         {
+            if (args.Length > 0 && args[0] == "--verify-pvp-replay")
+                return RainPassReplayEvidence.RunVerification(args);
+
             ServerOptions options;
             double? runForSeconds;
             string verifyTournament;

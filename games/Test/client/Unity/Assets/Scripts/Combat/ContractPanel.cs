@@ -157,6 +157,8 @@ namespace Test.Client.Combat
             if (expedition != null) expedition.gameObject.SetActive(available);
         }
 
+        private EventSystem focusEvents;
+
         private void Show(string title, string message, ContractAction primaryAction = ContractAction.None,
             ContractAction secondaryAction = ContractAction.None, string errorMessage = null)
         {
@@ -173,17 +175,21 @@ namespace Test.Client.Combat
                 acceptLabel.text = translate(offerText);
                 retreatLabel.text = translate("Next contract");
             }
-            if (!refocus) return;
-
-            primary = primaryAction;
-            secondary = secondaryAction;
-            for (int index = 0; index < buttons.Length; index++)
+            if (refocus)
             {
-                var action = (ContractAction)(index + 1);
-                buttons[index].gameObject.SetActive(action == primary || action == secondary);
+                primary = primaryAction;
+                secondary = secondaryAction;
+                for (int index = 0; index < buttons.Length; index++)
+                {
+                    var action = (ContractAction)(index + 1);
+                    buttons[index].gameObject.SetActive(action == primary || action == secondary);
+                }
             }
             var events = EventSystem.current;
-            if (events == null) return;
+            if (events == null || events.gameObject.scene != gameObject.scene) events = null;
+            bool focusChanged = refocus || focusEvents != events;
+            focusEvents = events;
+            if (!focusChanged || events == null) return;
             var focused = primary != ContractAction.None ? primary : secondary;
             events.SetSelectedGameObject(focused == ContractAction.None ? null : buttons[(int)focused - 1].gameObject);
         }

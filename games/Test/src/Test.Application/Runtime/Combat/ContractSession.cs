@@ -77,11 +77,7 @@ namespace Test.Application.Combat
             var result = await saves.LoadAsync(SaveSlot, token);
             if (result.Status != SaveLoadStatus.NotFound)
             {
-                if (result.Data?.Contracts == null || result.Data.PendingScores == null || result.Data.ScoreCursor < 0)
-                    throw new InvalidDataException("The Rain Pass contract save is missing its completion records.");
-                foreach (var record in result.Data.Contracts.Values)
-                    if (record?.BestTicks == null || record.FirstCompletedUtc == default)
-                        throw new InvalidDataException("The Rain Pass contract save has an invalid completion record.");
+                ValidateProgress(result.Data);
                 progress = result.Data;
             }
             WasMigrated = result.WasMigrated;
@@ -218,7 +214,20 @@ namespace Test.Application.Combat
         private static async Task<byte[]> MigrateProgressAsync(byte[] bytes, CancellationToken token)
         {
             token.ThrowIfCancellationRequested();
-            return await Serializer.SerializeAsync(await Serializer.DeserializeAsync<Progress>(bytes));
+            var migrated = await Serializer.DeserializeAsync<Progress>(bytes);
+            ValidateProgress(migrated);
+            return await Serializer.SerializeAsync(migrated);
+        }
+
+        private static void ValidateProgress(Progress data)
+        {
+            if (data?.Contracts == null || data.PendingScores == null || data.ScoreCursor < 0)
+                throw new InvalidDataException("The Rain Pass contract save is missing its completion records.");
+            foreach (var record in data.Contracts.Values)
+            {
+                if (record?.BestTicks == null || record.FirstCompletedUtc == default)
+                    throw new InvalidDataException("The Rain Pass contract save has an invalid completion record.");
+            }
         }
 
         private sealed class LegacyCompletion { public bool Completed { get; set; } }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Net.WebSockets;
 using System.Text.Json;
@@ -23,13 +24,14 @@ namespace Test.Server.Pvp
         private const int Rate = PvpCombatConfig.StepsPerSecond;
         private const int InputWindow = 12;
         private const int ReconnectTicks = Rate * 12;
-        private const int MaximumMatchTicks = Rate * 180;
+        internal const int MaximumMatchTicks = Rate * 180;
         private const int MessageLimit = 16384;
         private const int ReplayBatchSize = 48;
         private const int MaxReplayFrames = ReplayBatchSize * 24;
         private readonly int port;
         private readonly ServerWebHosting hosting;
         private readonly ServerReadinessState readiness;
+        private readonly string replayEvidenceDirectory;
         private readonly object gate = new object();
         private readonly Dictionary<string, Room> rooms = new Dictionary<string, Room>(StringComparer.Ordinal);
         private readonly HashSet<Peer> peers = new HashSet<Peer>();
@@ -46,6 +48,7 @@ namespace Test.Server.Pvp
             this.hosting = hosting;
             this.readiness = readiness;
             tournamentDirectory = options.PvpTournamentDirectory;
+            replayEvidenceDirectory = options.PvpReplayEvidenceDirectory;
         }
         public override string Id => "Test.pvp-realtime";
 
@@ -68,6 +71,7 @@ namespace Test.Server.Pvp
             lock (gate)
             {
                 foreach (var peer in peers) peer.Connection.Abort();
+                foreach (var room in rooms.Values) CloseReplayEvidence(room);
                 rooms.Clear();
             }
             if (web == null) return;
@@ -119,10 +123,14 @@ namespace Test.Server.Pvp
             var secondControls = Consume(second, tick);
             var result = room.Match.Advance(PvpFrameSync.Decode(tick, 0, firstControls), PvpFrameSync.Decode(tick, 1, secondControls));
             if (room.Frames != null)
-                room.Frames.Add(new PvpSimulationFrame
+            {
+                var frame = new PvpSimulationFrame
                 {
                     Tick = tick, Controls = new[] { firstControls, secondControls }, StateHash = result.Snapshot.StateHash
-                });
+                };
+                room.Frames.Add(frame);
+                RecordReplayFrame(room, frame);
+            }
             else
                 room.Cues.AddRange(result.Cues);
             if (result.Snapshot.Result != null)
@@ -132,6 +140,43 @@ namespace Test.Server.Pvp
             else if (tick % 2 == 0 || result.Cues.Count != 0)
                 Broadcast(room);
         }
+
+        private void RecordReplayFrame(Room room, PvpSimulationFrame frame)
+        {
+            if (replayEvidenceDirectory == null) return;
+            try
+            {
+                if (frame.Tick == 1)
+                    room.ReplayEvidence = RainPassReplayEvidence.Create(replayEvidenceDirectory, room.MatchId);
+                room.ReplayEvidence?.Append(frame);
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                LogReplayEvidenceFailure(room, error);
+                CloseReplayEvidence(room);
+            }
+        }
+
+        private static void CloseReplayEvidence(Room room, int winner = -1, string reason = null)
+        {
+            var evidence = room.ReplayEvidence;
+            if (evidence == null) return;
+            room.ReplayEvidence = null;
+            try
+            {
+                using (evidence)
+                {
+                    if (reason != null) evidence.Complete(room.Match.Snapshot, winner, reason);
+                }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+            {
+                LogReplayEvidenceFailure(room, error);
+            }
+        }
+
+        private static void LogReplayEvidenceFailure(Room room, Exception error) =>
+            Program.Log("warning", "pvp_replay_recording_failed", new { room.MatchId, Error = error.Message });
 
         private static PvpFrameControls Consume(Seat seat, int tick)
         {
@@ -416,6 +461,7 @@ namespace Test.Server.Pvp
         private void Finish(Room room, int winner, string reason)
         {
             if (room.State == "Finished") return;
+            CloseReplayEvidence(room, winner, reason);
             if (room.Tournament != null)
             {
                 FinishTournamentRound(room, winner, reason);
@@ -541,6 +587,7 @@ namespace Test.Server.Pvp
             internal readonly Seat[] Players = new Seat[2];
             internal IPvpNetworkMatch Match;
             internal List<PvpSimulationFrame> Frames;
+            internal RainPassReplayEvidence ReplayEvidence;
             internal readonly List<PvpNetworkCue> Cues = new List<PvpNetworkCue>();
             internal string State = "WaitingForPlayers";
             internal string EndReason;

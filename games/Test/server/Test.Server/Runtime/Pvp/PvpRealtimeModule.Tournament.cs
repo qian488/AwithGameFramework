@@ -220,8 +220,11 @@ namespace Test.Server.Pvp
             });
         }
 
-        private void EndTournament(Room room, int winner, string reason) =>
+        private void EndTournament(Room room, int winner, string reason)
+        {
+            CloseReplayEvidence(room, winner, reason);
             PersistTournament(room, room.Tournament.End(winner, reason), () => CloseTournamentRound(room));
+        }
 
         private static void CloseTournamentRound(Room room)
         {

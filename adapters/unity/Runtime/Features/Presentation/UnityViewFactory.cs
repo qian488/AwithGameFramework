@@ -14,10 +14,19 @@ namespace AwithGameFrame.Unity.Presentation
     {
         private readonly RectTransform parent;
         private readonly Action<ViewRequest, GameObject> initialize;
+        private readonly Func<EventSystem> eventSystem;
         private readonly int thread = Environment.CurrentManagedThreadId;
         public UnityViewFactory(RectTransform parent) : this(parent, null) { }
         public UnityViewFactory(RectTransform parent, Action<ViewRequest, GameObject> initialize)
-        { this.parent = parent != null ? parent : throw new ArgumentNullException(nameof(parent)); this.initialize = initialize; }
+            : this(parent, initialize, () => EventSystem.current) { }
+
+        /// <summary>Resolve the EventSystem that owns this view's selection. Return null until input is handed over.</summary>
+        public UnityViewFactory(RectTransform parent, Action<ViewRequest, GameObject> initialize, Func<EventSystem> eventSystem)
+        {
+            this.parent = parent != null ? parent : throw new ArgumentNullException(nameof(parent));
+            this.initialize = initialize;
+            this.eventSystem = eventSystem ?? throw new ArgumentNullException(nameof(eventSystem));
+        }
 
         public async Task<IView> CreateAsync(ViewRequest request, ResourceScope resources, CancellationToken cancellationToken)
         {
@@ -43,7 +52,7 @@ namespace AwithGameFrame.Unity.Presentation
                 var content = UnityEngine.Object.Instantiate(prefab.Value, rect, false);
                 if (!(content.transform is RectTransform)) throw new InvalidOperationException("A Unity UI view prefab must have a RectTransform root.");
                 initialize?.Invoke(request, content);
-                return new View(root, content.GetComponent<UnityViewBehaviour>(), thread);
+                return new View(root, content.GetComponent<UnityViewBehaviour>(), eventSystem, thread);
             }
             catch { if (root != null) UnityEngine.Object.Destroy(root); throw; }
         }
@@ -56,9 +65,19 @@ namespace AwithGameFrame.Unity.Presentation
             private readonly GameObject root;
             private readonly UnityViewBehaviour hooks;
             private readonly CanvasGroup group;
+            private readonly UnitySelectionScope selection;
+            private readonly Func<EventSystem> eventSystem;
             private readonly int thread;
             private bool disposed;
-            public View(GameObject root, UnityViewBehaviour hooks, int thread) { this.root = root; this.hooks = hooks; this.thread = thread; group = root.GetComponent<CanvasGroup>(); }
+            public View(GameObject root, UnityViewBehaviour hooks, Func<EventSystem> eventSystem, int thread)
+            {
+                this.root = root;
+                this.hooks = hooks;
+                this.eventSystem = eventSystem;
+                this.thread = thread;
+                group = root.GetComponent<CanvasGroup>();
+                selection = new UnitySelectionScope(root.transform);
+            }
             private void Verify() { if (Environment.CurrentManagedThreadId != thread) throw new InvalidOperationException("Unity view lifecycle requires the creating thread."); }
             public async Task ShowAsync(CancellationToken token)
             { Verify(); token.ThrowIfCancellationRequested(); root.SetActive(true); if (hooks != null) await hooks.ShowAsync(token); }
@@ -66,28 +85,22 @@ namespace AwithGameFrame.Unity.Presentation
             {
                 Verify();
                 try { if (!disposed && hooks != null) await hooks.HideAsync(token); }
-                finally { Verify(); if (root != null) root.SetActive(false); }
+                finally
+                {
+                    Verify();
+                    selection.Release(eventSystem());
+                    if (root != null) root.SetActive(false);
+                }
             }
             public void ApplyState(ViewState state)
             {
                 Verify(); if (disposed || root == null) return;
                 root.transform.SetSiblingIndex(state.Order);
-                group.interactable = state.IsInputEnabled; group.blocksRaycasts = state.IsInputEnabled;
-                var system = EventSystem.current;
-                if (system != null)
-                {
-                    var selected = system.currentSelectedGameObject;
-                    bool ownsSelection = selected != null && selected.transform.IsChildOf(root.transform);
-                    if (!state.IsFocused && ownsSelection) system.SetSelectedGameObject(null);
-                    else if (state.IsFocused && !ownsSelection)
-                    {
-                        foreach (var selectable in root.GetComponentsInChildren<Selectable>())
-                        {
-                            if (!selectable.IsActive() || !selectable.IsInteractable()) continue;
-                            system.SetSelectedGameObject(selectable.gameObject); break;
-                        }
-                    }
-                }
+                var system = eventSystem();
+                if (!state.IsFocused) selection.Release(system);
+                group.interactable = state.IsInputEnabled;
+                group.blocksRaycasts = state.IsInputEnabled;
+                if (state.IsFocused) selection.Restore(system);
                 if (hooks != null) hooks.OnPresentationChanged(state);
             }
             public bool HandleInput(ViewInput input) { Verify(); return !disposed && hooks != null && hooks.HandleInput(input); }

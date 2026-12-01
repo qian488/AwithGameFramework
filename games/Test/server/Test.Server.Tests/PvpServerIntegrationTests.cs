@@ -292,7 +292,8 @@ namespace Test.Server.Tests
                 Session = new Uri($"ws://127.0.0.1:{port}/pvp/session");
             }
 
-            internal static async Task<ServerProcess> StartAsync(CancellationToken token, int port = 0, string tournamentDirectory = null)
+            internal static async Task<ServerProcess> StartAsync(CancellationToken token, int port = 0,
+                string tournamentDirectory = null, string replayDirectory = null)
             {
                 if (port == 0)
                 {
@@ -307,6 +308,7 @@ namespace Test.Server.Tests
                     ["pvpPort"] = port,
                     ["pvpTournamentDirectory"] = tournamentDirectory ?? config + "-tournaments"
                 };
+                if (replayDirectory != null) settings["pvpReplayEvidenceDirectory"] = replayDirectory;
                 await File.WriteAllTextAsync(config, JsonSerializer.Serialize(settings), token);
                 var start = new ProcessStartInfo("dotnet")
                 {

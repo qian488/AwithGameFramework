@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test 开发期玩法基础（2026-12-01）
+
+- Unity **2022.3.16f1** 在隔离项目后台导入，EditMode **16/16**、PlayMode **40/40**。大厅和雨夜委托覆盖迟到的附加场景、子宿主先于卸载停止、初始化与卸载准备失败后的重试、营地就绪前后的手柄交接，以及连续进出时的场景和音频清理。擂台赛覆盖 Tab 跳过禁用控件，以及模态关闭时恢复原控件和原控件失效时的回退。证据位于 `artifacts/game-unity/Test/20261201-135550-8caeada7/summary.json`。 [场景回归入口](../../games/Test/design/showcase-hub/verification.md)
+- .NET 8 测试通过 Test.Domain **60/60**、Test.Application **121/121**、Test.Server **16/16**。历史存档专项涵盖 v1/v2 升级与重开，以及非法进度迁移失败时保留健康备份。两个本机 .NET 客户端经真实服务端产生 Rain Pass 权威记录，覆盖正常结局、服务端强制停止、首个分歧 Tick、缺帧和未写完的尾行。TRX 位于 `artifacts/gameplay-development-hardening`。 [历史存档](../../games/Test/design/contract-save-compatibility/verification.md) · [联机复算](../../games/Test/design/pvp-framework-validation/replay-evidence.md)
+
 ## 游戏工作区开发检查（2026-12-01）
 
 - Test 通过 `game.ps1 dev` 的配置和协议校验、隔离构建、同步、Unity **2022.3.16f1** 后台诊断、.NET 测试和本地服务端冒烟。Domain **60/60**、Application **115/115**、Server **14/14**。健康和就绪探针均返回 200，服务端正常退出。报告位于 `artifacts/games/Test/Debug/dev/20261201-030742-2a1394e4/dev-report.json`。
