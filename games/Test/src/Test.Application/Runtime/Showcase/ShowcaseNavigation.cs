@@ -7,7 +7,7 @@ using AwithGameFrame.Extensions.Presentation;
 
 namespace Test.Application.Showcase
 {
-    public enum ShowcaseRoute { Effects, RainPass, BBads, Tournament, RainPassCoop, RainPassExpedition }
+    public enum ShowcaseRoute { Effects, RainPass, BBads, Tournament, RainPassCoop, RainPassExpedition, TrunkDuel }
     public enum ShowcasePhase { Lobby, Loading, Playing, Returning, LoadFailed, ReturnFailed }
 
     /// <summary>Coordinates one lobby and the currently requested playable route on the host thread.</summary>

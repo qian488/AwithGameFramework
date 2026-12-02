@@ -1,5 +1,20 @@
 # 最近验证
 
+## Test M001 本机联机、试炼与档案（2026-12-02）
+
+- Unity **2022.3.16f1** 同步后通过 Test 原工程后台编译。隔离导入、EditMode **16/16**、PlayMode **42/42** 和九场景 Windows Release 构建通过。PlayMode 从大厅完成首关、退出重进后读回两星并进入第二关，同时核对两关主题和缺失资源诊断。用例报告位于 `artifacts/game-unity/Test/20261202-143550-1667a5d6/summary.json`。
+- 两个 Windows Player 经独立本机 Test.Server 建房并完成召唤、指针拖放合成和四回合终局。截断客端轮询后，两端恢复同一局，棋盘、血量和终局一致。第二组在服务重启后收到旧房间失效提示并重新建房。房主通过档案面板领取对局奖励、升至 2 级并领取首战邮件。最终构建及运行报告位于 `artifacts/game-unity/Test/20261202-144704-adb8222b`。
+- Test.Domain **65/65**、Test.Application **138/138**、Test.Server **19/19**。档案回归覆盖迁移、重复结算、重启读取和升级后的战斗属性。固定 UTC 时钟的本机 HTTP 用例验证活动到期后仍能打完普通 1v1，随后跨周重置并保留历史领奖记录。标准检查通过框架 **587/587**、模板 **13/13**、Headless 和 AgentKit 契约。人工试玩可检查窗口内拖拽手感和两关节奏。 [运行与复跑](../../games/Test/design/trunk-reproduction/verification.md)
+
+## Test M001 人机对局（2026-12-01）
+
+- Unity **2022.3.16f1** 同步后通过 Test 原工程编译，后台 EditMode **16/16**、PlayMode **41/41**。M001 从大厅入口验证召唤、合成扩散、整局胜负、重开和场景释放。Windows Release Player 构建和既有大厅后台冒烟通过。
+- Test 开发检查通过 Domain **65/65**、Application **124/124**、Server **16/16** 和本机服务端冒烟。标准检查通过框架 **587/587**、模板 **13/13**、Headless 和 AgentKit 契约。 [M001 复跑与人工验收](../../games/Test/design/trunk-reproduction/verification.md)
+
+## Test 原工程工作区包同步（2026-12-01）
+
+- Unity **2022.3.16f1** 直接打开 Test 时，跟踪的客户端脚本已更新到 `da7a198`，本地工作区包仍来自 `0ef67a9`，导致 `TournamentLobbyView.cs(27,17)` 报 `CS0246`。对原工程执行 `powershell -File tools/game.ps1 sync -Name Test` 后，同一编辑器会话成功重新编译并加载 `Test.Client.dll`。证据位于 `artifacts/TestUnityWorkspaceSync/20261201/editor-compile.txt`。 [打开 Test 的步骤](../../games/Test/README.md)
+
 ## Test 开发期玩法基础（2026-12-01）
 
 - Unity **2022.3.16f1** 在隔离项目后台导入，EditMode **16/16**、PlayMode **40/40**。大厅和雨夜委托覆盖迟到的附加场景、子宿主先于卸载停止、初始化与卸载准备失败后的重试、营地就绪前后的手柄交接，以及连续进出时的场景和音频清理。擂台赛覆盖 Tab 跳过禁用控件，以及模态关闭时恢复原控件和原控件失效时的回退。证据位于 `artifacts/game-unity/Test/20261201-135550-8caeada7/summary.json`。 [场景回归入口](../../games/Test/design/showcase-hub/verification.md)

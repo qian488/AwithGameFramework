@@ -11,6 +11,9 @@ namespace Test.Server
         public int DispatchBudgetPerTick { get; set; } = 64;
         public int OnlineProbePort { get; set; }
         public int PvpPort { get; set; }
+        public int DuelPort { get; set; }
+        public string DuelProfileDirectory { get; set; } = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AwithGameFrame", "Test", "DuelProfiles");
         public string PvpTournamentDirectory { get; set; } =
             Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AwithGameFrame", "Test", "PvpTournaments");
         public string PvpReplayEvidenceDirectory { get; set; }
@@ -72,6 +75,13 @@ namespace Test.Server
             if (options.ScorePort < 0 || options.ScorePort > 65535 ||
                 options.ScorePort != 0 && (options.ScorePort == options.OnlineProbePort || options.ScorePort == options.PvpPort || string.IsNullOrWhiteSpace(options.ScoreDirectory)))
                 throw new InvalidDataException("ScorePort needs a distinct TCP port and a score directory.");
+            if (options.DuelPort < 0 || options.DuelPort > 65535 ||
+                options.DuelPort != 0 && (options.DuelPort == options.OnlineProbePort ||
+                    options.DuelPort == options.PvpPort || options.DuelPort == options.ScorePort))
+                throw new InvalidDataException("DuelPort must be zero (disabled) or a distinct TCP port.");
+            if (string.IsNullOrWhiteSpace(options.DuelProfileDirectory))
+                throw new InvalidDataException("DuelProfileDirectory cannot be empty.");
+            options.DuelProfileDirectory = Path.GetFullPath(options.DuelProfileDirectory, Path.GetDirectoryName(path));
             if (options.MaxConcurrentWebSockets < 1 || options.MaxConcurrentWebSockets > 65535)
                 throw new InvalidDataException("MaxConcurrentWebSockets must be between 1 and 65535.");
             if (options.AuthTokenEnvironmentVariable != null && options.TlsCertificatePath == null)

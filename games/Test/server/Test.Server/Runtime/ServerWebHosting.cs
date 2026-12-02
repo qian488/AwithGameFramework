@@ -39,7 +39,7 @@ namespace Test.Server
             }
         }
 
-        internal WebApplication Build(int port)
+        internal WebApplication Build(int port, bool localDuel = false)
         {
             var builder = WebApplication.CreateBuilder();
             builder.Logging.ClearProviders().AddJsonConsole();
@@ -48,12 +48,12 @@ namespace Test.Server
                 server.Limits.MaxConcurrentUpgradedConnections = maxConcurrentWebSockets;
                 server.Listen(IPAddress.Loopback, port, listener =>
                 {
-                    if (certificate != null) listener.UseHttps(certificate);
+                    if (!localDuel && certificate != null) listener.UseHttps(certificate);
                 });
             });
             var web = builder.Build();
             web.UseRouting();
-            if (tokenHash != null)
+            if (!localDuel && tokenHash != null)
             {
                 web.Use(async (context, next) =>
                 {

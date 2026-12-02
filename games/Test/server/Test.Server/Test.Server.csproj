@@ -9,6 +9,7 @@
   </PropertyGroup>
   <ItemGroup>
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <InternalsVisibleTo Include="Test.Server.Tests" />
     <Compile Include="Runtime/**/*.cs" />
     <ProjectReference Include="../../src/Test.Application/Test.Application.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />

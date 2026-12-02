@@ -11,20 +11,27 @@ Test 是用来检验框架开发流程的演示工程。粒子演示验证公式
 
 `game.json` 记录游戏名称、引擎和构建入口，生成的项目通过相对路径引用本克隆的框架。客户端位置和接入命令见仓库的游戏工作区指南，Spine、TMP 等组件在实际引擎工程内安装。
 
-在 Unity Hub 中添加 `games/Test/client/Unity`，使用 Unity **2022.3.16f1** 打开。原来的 `games/Test` 工程已整体移入此目录，原场景 GUID 保留。无需再次创建工程。
+首次打开或拉取更新、切换分支后，先从仓库根目录同步客户端：
+
+```powershell
+powershell -File tools/game.ps1 sync -Name Test
+```
+
+同步成功后，在 Unity Hub 中添加 `games/Test/client/Unity`，使用 Unity **2022.3.16f1** 打开。工程已在仓库中，原场景 GUID 保留。
 
 需要玩法功能时先在游戏中实现，经过实际维护后再考虑提取为公共框架能力。独立功能的规则和应用编排参考 [portable-feature 模板](../../templates/portable-feature/README.md)。
+
+以 trunk 为参考的分阶段本地复现计划见 [Test 玩法复现计划](design/trunk-reproduction/brief.md)。
 
 从仓库根目录执行：
 
 ```powershell
 powershell -File tools/game.ps1 paths -Name Test
 powershell -File tools/game.ps1 build -Name Test
-powershell -File tools/game.ps1 sync -Name Test
 powershell -File tools/game.ps1 run-server -Name Test
 ```
 
-修改外部代码后执行 `sync` 即可。`sync` 会先构建当前外部代码，再更新 `Packages/com.awithgameframe.workspace`，避免 Unity 继续加载旧 DLL。生成目录不提交，手写脚本放在客户端 `Assets` 中。需要单独诊断编译时仍可先执行 `build`。
+修改外部 C#、Unity 适配源码或客户端使用的配置后，重新执行 `sync`。它会先构建外部代码，再更新 `Packages/com.awithgameframe.workspace` 中的 DLL、适配源码和配置。Git 更新会保留这个本地生成目录。若 Unity 找不到刚加入的类型或方法，先同步，再让编辑器刷新和编译。手写脚本放在客户端 `Assets` 中。
 
 ## 演示场景
 
@@ -36,6 +43,23 @@ powershell -File tools/game.ps1 run-server -Name Test
 - `Assets/Scenes/RainPassRaid.unity` 是本地双人 Boss 战。可从大厅的 **Rain Pass Co-op** 进入。
 - `Assets/Scenes/RainPassCoopExpedition.unity` 是双人远征入口。完成首段后进入休整，继续到杉林决战。
 - `Assets/BBads/Scenes/BBadsBattle.unity` 是背包战斗和美术流水线演示。
+- `Assets/Scenes/TrunkDuel.unity` 提供 **M001 Duel** 的本机人机、双人对局和两关试炼，也可从试玩大厅进入。
+
+## M001 对局与试炼
+
+从 **ShowcaseHub** 选择 **M001 Duel**。准备阶段点击 **Summon** 用食物召唤英雄。把一个英雄拖到同类同星的英雄上，确认亮起的邻格后松开。目标英雄升星，亮起的友军提升本局战斗等级。点击 **Ready** 开战，也可以等准备倒计时结束。每轮败方损失一点对局生命，整局结束后可重开或返回大厅。
+
+在 **Trials** 中选择 **Lantern Gate**。在指定回合内耗尽敌方的对局生命可获得星级，首关获得一星即可进入 **Ember Rampart**。两关各有固定敌方阵容。结算后自动保留最佳星级，重开客户端可读回。**Back to practice** 返回人机练习。Windows Player 可传入 `-trunk-duel-trial-data <目录>`，为试炼使用独立进度目录。
+
+### 本机双人与档案
+
+从仓库根目录运行 `powershell -File tools/game.ps1 run-server -Name Test`。在同一台机器打开两个 Windows Player，或打开 Unity 的 Test 工程和一个 Windows Player，分别从大厅进入 **M001 Duel**。
+
+1. 如需保留奖励和阵容，在两个客户端分别打开 **Profile**，输入不同的本机昵称，点击 **Load profile**。档案在入座时选定，后续阵容或升级用于下一局。
+2. 两端打开 **Local Multiplayer**。一端点击 **Create Room**，另一端输入房间码并点击 **Join Room**。准备后分别点击 **Ready** 开战，或等准备倒计时结束。掉线时对局暂缓，在保留期内保持客户端打开可自动恢复。重启服务端后重新建房。
+3. 有档案的玩家在终局用 **Claim result** 领取本局奖励。重复领取返回同一收据。**Profile** 可轮换候选英雄顺序，并消耗 3 金币和 1 碎片将一名英雄升一级。档案中也可领取首局邮件和周活动奖励。 [服务配置和奖励规则](server/Test.Server/README.md#m001-本机双人)
+
+基础棋盘和英雄参数、试炼阵容与评星门槛分别维护在两份配置中。每关通过 `ThemeKey` 读取自制的配色资源，缺少资源时会在试炼窗口提示具体键名。修改配置后执行 `game.ps1 config -Name Test` 和 `game.ps1 sync -Name Test`。 [棋盘与英雄配置](configuration/Data/TrunkDuel.json) · [试炼配置](configuration/Data/TrunkDuelTrial.json) · [配色资源](client/Unity/Assets/Resources/TrunkDuel/TrialThemes) · [复跑与结果](design/trunk-reproduction/verification.md)
 
 ## BBads 背包战斗
 

@@ -1,0 +1,311 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using Test.Application.Showcase;
+using Test.Application.TrunkDuel;
+using Test.Client.Combat;
+using Test.Client.Showcase;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.SceneManagement;
+using UnityEngine.UI;
+
+namespace Test.Client.TrunkDuel
+{
+    internal static class TrunkDuelPlayerSmoke
+    {
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
+        private static void Start()
+        {
+            string output = RainPassCamp.Argument("-trunk-duel-pvp-smoke");
+            if (!UnityEngine.Application.isEditor && !string.IsNullOrEmpty(output)) _ = RunAsync(output);
+        }
+
+        private static async Task RunAsync(string output)
+        {
+            var report = new SmokeReport { version = UnityEngine.Application.unityVersion };
+            try
+            {
+                UnityEngine.Application.runInBackground = true;
+                report.role = RainPassCamp.Argument("-trunk-duel-pvp-role");
+                string scenario = RainPassCamp.Argument("-trunk-duel-pvp-scenario");
+                bool host = report.role == "host";
+                var hub = await ShowcasePlayerSmoke.ReadyAsync();
+                Click(hub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+                await ShowcasePlayerSmoke.Playing(hub);
+                var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+                ShowcasePlayerSmoke.Need(duel != null && duel.Initialized, "M001 duel scene");
+                if (host && scenario == "recovery") await LoadNewProfile(duel, report);
+                Click(Find<Button>(duel, "Local Multiplayer"));
+                report.room = await EnterRoom(duel, output, host, again: false);
+                if (report.profile != null)
+                    ShowcasePlayerSmoke.Need(duel.OnlineSeatedProfileName == report.profile, "Host entered using the loaded profile");
+                await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Both seats joined");
+                if (scenario == "recovery")
+                {
+                    await BuildOpening(duel, host ? 6 : 5);
+                    if (host) await MakeMerge(duel);
+                }
+                else await BuildOpening(duel, 2);
+
+                Emit(output, "assembled", Snapshot(duel.OnlineState));
+                await WaitFile(output, "ready");
+                await Press(duel, "Ready");
+                await WaitState(duel, state => state.Match.Phase == DuelPhase.Fighting, "First authoritative fight");
+                Emit(output, "fighting", Snapshot(duel.OnlineState));
+
+                if (scenario == "recovery")
+                {
+                    if (host)
+                    {
+                        await WaitState(duel, state => state.Paused, "Server pause after guest missed polling");
+                        ShowcasePlayerSmoke.Need(Find<Text>(duel, "Action feedback").text.Contains("reconnect"),
+                            "The host sees the paused room status");
+                        Emit(output, "paused", Snapshot(duel.OnlineState));
+                        await Task.Delay(500);
+                        ShowcasePlayerSmoke.Need(duel.OnlineState.Paused, "Match stayed paused while the guest was away");
+                        Emit(output, "frozen", Snapshot(duel.OnlineState));
+                    }
+                    else
+                    {
+                        await ShowcasePlayerSmoke.WaitAsync(() => duel.OnlineConnectionInterrupted, "Guest sees connection interruption");
+                        ShowcasePlayerSmoke.Need(Find<Text>(duel, "Action feedback").text.Contains("Connection interrupted"),
+                            "The guest sees the connection status");
+                        await WaitState(duel, state => !state.Paused && !duel.OnlineConnectionInterrupted, "Guest reconnects to the same room");
+                        Emit(output, "resumed", Snapshot(duel.OnlineState));
+                    }
+
+                    await FinishMatch(duel);
+                    var result = Snapshot(duel.OnlineState);
+                    report.winner = duel.OnlineState.Match.Winner;
+                    report.result = result.snapshot;
+                    string expectedText = report.winner < 0 ? "Draw" : report.winner == duel.OnlineState.Seat ? "Victory" : "Defeat";
+                    ShowcasePlayerSmoke.Need(Find<Text>(duel, "Duel result").text == expectedText, "Authoritative result is visible");
+                    Emit(output, "settled", result);
+                    if (report.profile != null) await ClaimAndUpgrade(duel, report);
+                    await WaitFile(output, "return");
+                }
+                else if (scenario == "restart")
+                {
+                    await ShowcasePlayerSmoke.WaitAsync(() => duel.OnlineState == null && duel.OnlineRoomEnded,
+                        "The old room is visibly ended after server restart");
+                    ShowcasePlayerSmoke.Need(Find<Text>(duel, "Action feedback").text.Contains("The room ended"),
+                        "The expired room status is visible");
+                    Emit(output, "ended", new RoomMarker { room = report.room });
+                    await WaitFile(output, "new-room");
+                    report.newRoom = await EnterRoom(duel, output, host, again: true);
+                    ShowcasePlayerSmoke.Need(report.room != report.newRoom, "The new lobby regenerated the room");
+                    await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Replacement room seats ready");
+                    Emit(output, "recreated", Snapshot(duel.OnlineState));
+                    await WaitFile(output, "return");
+                }
+                else throw new InvalidOperationException("Unknown M001 Player smoke scenario.");
+
+                Click(Find<Button>(duel, "Return to Showcase"));
+                await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+                report.passed = true;
+            }
+            catch (Exception error)
+            {
+                report.error = error.ToString();
+                Debug.LogError(report.error);
+            }
+            finally
+            {
+                Emit(output, "result", report);
+                UnityEngine.Application.Quit(report.passed ? 0 : 1);
+            }
+        }
+
+        private static async Task LoadNewProfile(TrunkDuelView duel, SmokeReport report)
+        {
+            report.profile = "smoke-" + Guid.NewGuid().ToString("N").Substring(0, 12);
+            await Press(duel, "M001 Profile");
+            Find<InputField>(duel, "M001 Profile Name").text = report.profile;
+            await Press(duel, "M001 Load Profile");
+            await WaitForProfileStatus(duel, $"{report.profile}  |  0 gold  |  0 shards");
+            ShowcasePlayerSmoke.Need(Active<Button>(duel, "M001 Welcome Mail") is { interactable: false },
+                "First match mail starts locked");
+            await Press(duel, "Close progression");
+        }
+
+        private static async Task ClaimAndUpgrade(TrunkDuelView duel, SmokeReport report)
+        {
+            ShowcasePlayerSmoke.Need(report.winner == 0, "The fixture earns a winning profile reward");
+            await Press(duel, "M001 Claim Match");
+            report.reward = await WaitForProfileStatus(duel, "Match reward: 3 gold and 1 shards");
+            await Press(duel, "Close progression");
+            await Press(duel, "M001 Profile");
+            report.earnedBalance = await WaitForProfileStatus(duel, $"{report.profile}  |  3 gold  |  1 shards");
+
+            await Press(duel, "M001 Upgrade Hero");
+            await WaitForProfileStatus(duel, $"{report.profile}  |  0 gold  |  0 shards");
+            report.upgradedRoster = Find<Text>(duel, "Candidate order").text;
+            ShowcasePlayerSmoke.Need(report.upgradedRoster.StartsWith("Guard Lv 2", StringComparison.Ordinal),
+                "The profile shows the upgraded hero");
+            ShowcasePlayerSmoke.Need(Active<Button>(duel, "M001 Upgrade Hero") is { interactable: false },
+                "An additional upgrade is unavailable after spending the reward");
+
+            await Press(duel, "M001 Welcome Mail");
+            report.mailBalance = await WaitForProfileStatus(duel, $"{report.profile}  |  2 gold  |  0 shards");
+            var mail = Active<Button>(duel, "M001 Welcome Mail");
+            report.mailStatus = mail.GetComponentInChildren<Text>().text;
+            ShowcasePlayerSmoke.Need(!mail.IsInteractable() && report.mailStatus == "First match mail claimed",
+                "The UI shows the claimed mail");
+            await Press(duel, "Close progression");
+        }
+
+        private static async Task<string> WaitForProfileStatus(TrunkDuelView duel, string expected)
+        {
+            string current = null;
+            await ShowcasePlayerSmoke.WaitAsync(() =>
+            {
+                current = Active<Text>(duel, "Progression status")?.text;
+                return current == expected;
+            }, expected);
+            return current;
+        }
+
+        private static async Task<string> EnterRoom(TrunkDuelView duel, string output, bool host, bool again)
+        {
+            if (!host)
+            {
+                string code = await WaitFile(output, again ? "rejoin" : "join");
+                Find<InputField>(duel, "Room code").text = code;
+            }
+            await Press(duel, host ? "Create Room" : "Join Room");
+            await WaitState(duel, state => state.Seat == (host ? 0 : 1), "Player joined expected seat");
+            string room = duel.OnlineState.RoomCode;
+            if (host) Emit(output, again ? "recreated-host" : "created", new RoomMarker { room = room });
+            return room;
+        }
+
+        private static async Task BuildOpening(TrunkDuelView duel, int count)
+        {
+            for (int attempt = 0; attempt < count; ++attempt)
+            {
+                var state = duel.OnlineState;
+                int before = state.Match.Seats[state.Seat].Cells.Count(piece => piece != null);
+                await Press(duel, "Summon");
+                await WaitState(duel, next => next.Sequence > state.Sequence &&
+                    next.Match.Seats[next.Seat].Cells.Count(piece => piece != null) == before + 1, "Authoritative summon");
+            }
+        }
+
+        private static async Task MakeMerge(TrunkDuelView duel)
+        {
+            await WaitButton(Find<Button>(duel, "Summon"));
+            var state = duel.OnlineState;
+            var cells = state.Match.Seats[state.Seat].Cells;
+            int source = 0;
+            int target = Enumerable.Range(1, cells.Count - 1).First(index => cells[index]?.HeroId == cells[source].HeroId);
+            Canvas.ForceUpdateCanvases();
+            var from = Find<RectTransform>(duel, $"Your cell {source}");
+            var to = Find<RectTransform>(duel, $"Your cell {target}");
+            var pointer = new PointerEventData(EventSystem.current)
+            {
+                button = PointerEventData.InputButton.Left,
+                position = RectTransformUtility.WorldToScreenPoint(null, from.TransformPoint(from.rect.center))
+            };
+            ExecuteEvents.Execute(from.gameObject, pointer, ExecuteEvents.beginDragHandler);
+            pointer.position = RectTransformUtility.WorldToScreenPoint(null, to.TransformPoint(to.rect.center));
+            ExecuteEvents.Execute(from.gameObject, pointer, ExecuteEvents.dragHandler);
+            ExecuteEvents.Execute(from.gameObject, pointer, ExecuteEvents.endDragHandler);
+            await WaitState(duel, next => next.Sequence > state.Sequence && next.Match.Seats[next.Seat].Cells[target]?.Stars == 2,
+                "Authoritative merge from the board drag");
+        }
+
+        private static async Task FinishMatch(TrunkDuelView duel)
+        {
+            while (duel.OnlineState.Match.Phase != DuelPhase.Finished)
+            {
+                await WaitState(duel, state => state.Match.Phase is DuelPhase.Preparing or DuelPhase.Finished && !state.Paused,
+                    "Next preparation or final result");
+                if (duel.OnlineState.Match.Phase == DuelPhase.Finished) return;
+                int round = duel.OnlineState.Match.Round;
+                if (!duel.OnlineState.Match.Seats[duel.OnlineState.Seat].Ready) await Press(duel, "Ready");
+                await WaitState(duel, state => state.Match.Round > round || state.Match.Phase == DuelPhase.Finished, "Round result");
+            }
+        }
+
+        private static MatchMarker Snapshot(DuelOnlineState state)
+        {
+            var match = state.Match;
+            string board = string.Join("|", match.Seats.Select(seat =>
+                $"{seat.Food}:{seat.Life}:" + string.Join(",", seat.Cells.Select(piece =>
+                    piece == null ? "_" : $"{piece.HeroId}/{piece.Stars}/{piece.Level}"))));
+            string fighters = string.Join(",", match.Fighters.Select(unit => $"{unit.Id}/{unit.Health}/{unit.X}/{unit.Y}"));
+            return new MatchMarker
+            {
+                room = state.RoomCode, seat = state.Seat, round = match.Round, board = board,
+                snapshot = $"{match.Round}:{match.Phase}:{match.RemainingTicks}:{match.Winner}:{match.FightTick}:{board}:{fighters}"
+            };
+        }
+
+        private static Task WaitState(TrunkDuelView duel, Func<DuelOnlineState, bool> predicate, string label) =>
+            ShowcasePlayerSmoke.WaitAsync(() => duel.OnlineState != null && predicate(duel.OnlineState), label);
+
+        private static async Task<string> WaitFile(string directory, string name)
+        {
+            string file = Path.Combine(directory, name + ".txt");
+            await ShowcasePlayerSmoke.WaitAsync(() => File.Exists(file) && new FileInfo(file).Length > 0, name + " signal");
+            return File.ReadAllText(file).Trim();
+        }
+
+        private static void Emit(string directory, string name, object value)
+        {
+            string path = Path.Combine(directory, name + ".json");
+            string staging = path + ".tmp";
+            File.WriteAllText(staging, JsonUtility.ToJson(value, true));
+            File.Move(staging, path);
+        }
+
+        private static void Click(Button button)
+        {
+            ShowcasePlayerSmoke.Need(button != null && button.isActiveAndEnabled && button.IsInteractable(), "Expected active M001 button");
+            var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+            ExecuteEvents.Execute(button.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+        }
+
+        private static async Task Press(TrunkDuelView duel, string name)
+        {
+            Button button = null;
+            await ShowcasePlayerSmoke.WaitAsync(() =>
+            {
+                button = Active<Button>(duel, name);
+                return button != null && button.IsInteractable();
+            }, name);
+            Click(button);
+        }
+
+        private static Task WaitButton(Button button) => ShowcasePlayerSmoke.WaitAsync(
+            () => button != null && button.isActiveAndEnabled && button.IsInteractable(), button.name);
+
+        private static T Find<T>(TrunkDuelView duel, string name) where T : Component => duel.gameObject.scene
+            .GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>()).Single(item => item.name == name);
+
+        private static T Active<T>(TrunkDuelView duel, string name) where T : Behaviour => duel.gameObject.scene
+            .GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<T>())
+            .SingleOrDefault(item => item.name == name && item.isActiveAndEnabled);
+
+        [Serializable]
+        private sealed class RoomMarker { public string room; }
+
+        [Serializable]
+        private sealed class MatchMarker
+        {
+            public string room, board, snapshot;
+            public int seat, round;
+        }
+
+        [Serializable]
+        private sealed class SmokeReport
+        {
+            public string version, role, room, newRoom, result, error;
+            public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus;
+            public int winner;
+            public bool passed;
+        }
+    }
+}

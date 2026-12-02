@@ -1,0 +1,276 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
+using AwithGameFrame.Core.Hosting;
+using AwithGameFrame.Core.Resources;
+using AwithGameFrame.Unity.Hosting;
+using Test.Application.TrunkDuel;
+using Test.Client.Showcase;
+using Test.Domain.TrunkDuel;
+using UnityEngine;
+using UnityEngine.EventSystems;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.UI;
+using UnityEngine.SceneManagement;
+
+namespace Test.Client.TrunkDuel
+{
+    public sealed partial class TrunkDuelView : GameHostBehaviour
+    {
+        public const string ScenePath = "Assets/Scenes/TrunkDuel.unity";
+        private const string ConfigurationKey = "AwithConfiguration/Test/TrunkDuel";
+        private const uint Seed = 20261201;
+        private const double SecondsPerTick = 1d / DuelSession.TicksPerSecond;
+        private DuelBoardUi board;
+        private EventSystem input;
+        private Action returnToHub;
+        private bool leavingStandalone;
+        private double elapsed;
+        private bool mounted;
+        private int dragSource = -1;
+        private int dragTarget = -1;
+        private int? pointer;
+        private string feedback = "";
+
+        internal bool Initialized { get; private set; }
+        internal DuelSession Match { get; private set; }
+        internal IReadOnlyList<int> PreviewedCells { get; private set; } = Array.Empty<int>();
+
+        protected override void ConfigureHost(GameHost host)
+        {
+            var store = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
+            host.AddModule(new ResourceModule(store));
+            host.AddModule(new Lifetime(this));
+        }
+
+        protected override Task OnStartedAsync()
+        {
+            Initialized = true;
+            if (SceneManager.sceneCount == 1 && SceneManager.GetActiveScene() == gameObject.scene)
+                CommitHubEntry();
+            return Task.CompletedTask;
+        }
+
+        internal void AttachToHub(Action back) => returnToHub = back;
+
+        internal void CommitHubEntry()
+        {
+            mounted = true;
+            input.enabled = true;
+            board.Show(true);
+            Render();
+            input.SetSelectedGameObject(board.SummonButton.gameObject);
+        }
+
+        private async Task InitializeAsync(GameContext context, CancellationToken token)
+        {
+            await using var scope = new ResourceScope(context.Services.Get<ResourceStore>());
+            var configuration = await scope.LoadAsync<TextAsset>(ConfigurationKey, token);
+            var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, token);
+            token.ThrowIfCancellationRequested();
+            Match = new DuelSession(rules, Seed);
+            board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
+                BeginDrag, Drag, EnterCell, EndDrag);
+            var inputHost = new GameObject("Trunk Duel Input");
+            inputHost.SetActive(false);
+            inputHost.transform.SetParent(transform, false);
+            input = inputHost.AddComponent<EventSystem>();
+            input.enabled = false;
+            inputHost.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            inputHost.SetActive(true);
+            CreateOnlineControls(context.LifetimeToken);
+            InstallSupplementalControls();
+        }
+
+        protected override void Update()
+        {
+            base.Update();
+            PollOnline();
+            if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
+                Gamepad.current?.buttonEast.wasPressedThisFrame == true))
+            {
+                if (ProgressionOpen) CloseProgression();
+                else Leave();
+            }
+        }
+
+        private void OnApplicationFocus(bool focused)
+        {
+            if (focused || !mounted || !pointer.HasValue) return;
+            ResetDrag();
+            Render();
+        }
+
+        private void Advance(double deltaSeconds)
+        {
+            if (!mounted || OnlineActive || ProgressionOpen || Match.Phase == DuelPhase.Finished) return;
+            elapsed += deltaSeconds;
+            if (elapsed < SecondsPerTick) return;
+            DuelPhase previously = Match.Phase;
+            while (elapsed >= SecondsPerTick && Match.Phase != DuelPhase.Finished)
+            {
+                elapsed -= SecondsPerTick;
+                Match.Step();
+            }
+            if (Match.Phase != previously)
+            {
+                ResetDrag();
+                feedback = "";
+                if (Match.Phase == DuelPhase.Finished) input.SetSelectedGameObject(board.RestartButton.gameObject);
+            }
+            Render();
+        }
+
+        private void Summon()
+        {
+            if (!CanPrepare) return;
+            ResetDrag();
+            feedback = "";
+            if (OnlineActive)
+            {
+                SubmitOnline("summon");
+                return;
+            }
+            if (!Match.TrySummon())
+                feedback = Match.Player.Food < Match.Rules.SummonCost ? "Not enough food." : "There is no room to summon.";
+            Render();
+        }
+
+        private void Ready()
+        {
+            if (!CanPrepare) return;
+            if (OnlineActive)
+            {
+                ResetDrag();
+                SubmitOnline("ready");
+                return;
+            }
+            if (!Match.Ready()) return;
+            ResetDrag();
+            feedback = "";
+            Render();
+        }
+
+        private void Restart()
+        {
+            if (!mounted || OnlineActive) return;
+            bool handled = false;
+            TryRestartSupplemental(ref handled);
+            if (handled) return;
+            Match = new DuelSession(Match.Rules, Seed);
+            elapsed = 0;
+            ResetDrag();
+            feedback = "";
+            input.SetSelectedGameObject(board.SummonButton.gameObject);
+            Render();
+        }
+
+        private void BeginDrag(int source, PointerEventData data)
+        {
+            if (!CanPrepare || pointer.HasValue || PlayerCells[source] == null) return;
+            pointer = data.pointerId;
+            dragSource = source;
+            feedback = "";
+            Render();
+        }
+
+        private void Drag(PointerEventData data) => EnterCell(board.CellAt(data.position), data);
+
+        private void EnterCell(int target, PointerEventData data)
+        {
+            if (pointer != data.pointerId || !CanPrepare || target == dragTarget) return;
+            dragTarget = target;
+            PreviewedCells = target >= 0 ? DuelBoard.PreviewMerge(Match.Rules, PlayerCells, dragSource, target) : Array.Empty<int>();
+            Render();
+        }
+
+        private void EndDrag(PointerEventData data)
+        {
+            if (pointer != data.pointerId) return;
+            int target = board.CellAt(data.position);
+            int source = dragSource;
+            ResetDrag();
+            if (CanPrepare && target >= 0 && target != source)
+            {
+                if (!DuelBoard.CanMerge(Match.Rules, PlayerCells, source, target))
+                    feedback = "Merge heroes of the same type and star level.";
+                else if (OnlineActive) SubmitOnline("merge", source, target);
+                else Match.TryMerge(source, target);
+            }
+            Render();
+        }
+
+        private void ResetDrag()
+        {
+            pointer = null;
+            dragSource = dragTarget = -1;
+            PreviewedCells = Array.Empty<int>();
+        }
+
+        private void Render()
+        {
+            var state = OnlineState;
+            board.Render(state?.Match ?? Match.Capture(), state?.Seat ?? 0, dragSource, dragTarget, PreviewedCells,
+                FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive);
+            RenderOnlineControls();
+            if (!OnlineActive) OnOfflineMatchChanged();
+        }
+
+        partial void InstallSupplementalControls();
+        partial void StopSupplementalControls();
+        partial void OnOfflineMatchChanged();
+        partial void TryRestartSupplemental(ref bool handled);
+
+        private void Leave()
+        {
+            if (!mounted) return;
+            if (returnToHub != null)
+            {
+                returnToHub();
+                return;
+            }
+            if (leavingStandalone) return;
+            leavingStandalone = true;
+            _ = ReturnFromStandaloneAsync();
+        }
+
+        private async Task ReturnFromStandaloneAsync()
+        {
+            try
+            {
+                await ShutdownAsync();
+                SceneManager.LoadScene(ShowcaseHub.ScenePath);
+            }
+            catch (Exception error)
+            {
+                Debug.LogException(error, this);
+            }
+        }
+
+        private sealed class Lifetime : GameModule
+        {
+            private readonly TrunkDuelView owner;
+            internal Lifetime(TrunkDuelView owner) => this.owner = owner;
+            public override IReadOnlyCollection<string> Dependencies { get; } = new[] { "resources" };
+            public override Task StartAsync(GameContext context, CancellationToken token) => owner.InitializeAsync(context, token);
+            public override void Tick(GameContext context, double deltaSeconds) => owner.Advance(deltaSeconds);
+            public override Task PauseAsync(GameContext context, CancellationToken token)
+            {
+                owner.ResetDrag();
+                return Task.CompletedTask;
+            }
+            public override async Task StopAsync(GameContext context, CancellationToken token)
+            {
+                owner.mounted = false;
+                owner.Initialized = false;
+                owner.ResetDrag();
+                if (owner.input != null) owner.input.enabled = false;
+                owner.board?.Show(false);
+                owner.StopSupplementalControls();
+                await owner.StopOnlineAsync();
+                owner.Match = null;
+            }
+        }
+    }
+}

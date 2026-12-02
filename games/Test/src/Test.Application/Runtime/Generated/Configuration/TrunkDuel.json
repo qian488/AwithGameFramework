@@ -1,0 +1,1 @@
+{"schemaHash":"ab11feecd20060fc899ad96e520761f642be37d0f8ba48afd22b11f8bdcff577","rows":[{"BattleTicks":200,"Columns":4,"FoodPerRound":18,"HeroDamage":[7,6,8],"HeroHealth":[55,31,37],"HeroIds":[1,2,3],"HeroNames":["Guard","Ranger","Spark"],"HeroRange":[1,3,2],"HeroSkillBonus":[4,7,10],"Id":1,"MatchLife":4,"MaxRounds":6,"PrepareTicks":250,"Rows":3,"SummonCost":3}]}

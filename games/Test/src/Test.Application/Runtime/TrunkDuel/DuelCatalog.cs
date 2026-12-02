@@ -1,0 +1,54 @@
+using System;
+using System.IO;
+using System.Threading;
+using System.Threading.Tasks;
+using AwithGameFrame.Data.Configuration;
+using AwithGameFrame.Foundation.DataPersistence;
+using Test.Application.Configuration;
+using Test.Domain.TrunkDuel;
+
+namespace Test.Application.TrunkDuel
+{
+    public static class DuelCatalog
+    {
+        private const string ResourceName = "Test.TrunkDuel.Rules.json";
+
+        public static async Task<DuelRules> LoadAsync(CancellationToken token = default)
+        {
+            using var stream = typeof(DuelCatalog).Assembly.GetManifestResourceStream(ResourceName)
+                ?? throw new InvalidOperationException($"Missing embedded configuration '{ResourceName}'.");
+            using var bytes = new MemoryStream();
+            await stream.CopyToAsync(bytes, 81920, token).ConfigureAwait(false);
+            return await LoadAsync(bytes.ToArray(), token).ConfigureAwait(false);
+        }
+
+        public static async Task<DuelRules> LoadAsync(ReadOnlyMemory<byte> data, CancellationToken token = default)
+        {
+            var table = await ConfigTable<Configuration.TrunkDuel>.LoadAsync(data.ToArray(), new JsonSerializer(),
+                Configuration.TrunkDuel.SchemaHash, row => row.Id, token).ConfigureAwait(false);
+            if (!table.TryGet(1, out var row))
+                throw new ConfigurationValidationException("TrunkDuel requires the default rules with ID 1.");
+
+            int count = row.HeroIds?.Length ?? 0;
+            if (count == 0 || row.HeroNames?.Length != count || row.HeroHealth?.Length != count ||
+                row.HeroDamage?.Length != count || row.HeroRange?.Length != count || row.HeroSkillBonus?.Length != count)
+                throw new ConfigurationValidationException($"TrunkDuel ID {row.Id}: hero columns must share a nonzero length.");
+
+            var heroes = new DuelHero[count];
+            try
+            {
+                for (int i = 0; i < count; ++i)
+                {
+                    heroes[i] = new DuelHero(row.HeroIds[i], row.HeroNames[i], row.HeroHealth[i],
+                        row.HeroDamage[i], row.HeroRange[i], row.HeroSkillBonus[i]);
+                }
+                return new DuelRules(row.Columns, row.Rows, row.MatchLife, row.MaxRounds, row.FoodPerRound,
+                    row.SummonCost, row.PrepareTicks, row.BattleTicks, heroes);
+            }
+            catch (ArgumentException error)
+            {
+                throw new ConfigurationValidationException($"TrunkDuel ID {row.Id}: {error.Message}");
+            }
+        }
+    }
+}

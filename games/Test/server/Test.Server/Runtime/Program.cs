@@ -7,6 +7,7 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using Test.Application;
 using Test.Server.Pvp;
+using Test.Server.TrunkDuel;
 
 namespace Test.Server
 {
@@ -74,6 +75,7 @@ namespace Test.Server
                 host.AddModule(new TestModule());
                 if (options.OnlineProbePort != 0) host.AddModule(new OnlineProbeModule(options.OnlineProbePort, readiness, hosting));
                 if (options.PvpPort != 0) host.AddModule(new PvpRealtimeModule(options, hosting, readiness));
+                if (options.DuelPort != 0) host.AddModule(new DuelOnlineModule(options, hosting, readiness));
                 if (options.ScorePort != 0) host.AddModule(new ContractScoresModule(options, hosting));
                 Task startup = host.StartAsync(startupCancellation.Token);
                 PumpUntil(startup, host, context, () =>

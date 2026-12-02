@@ -32,6 +32,42 @@
         { "name": "FollowUp", "type": "int[]", "references": "BossStrike" },
         { "name": "Desperation", "type": "int[]", "references": "BossStrike" }
       ]
+    },
+    {
+      "name": "TrunkDuel",
+      "fields": [
+        { "name": "Id", "type": "int" },
+        { "name": "Columns", "type": "int" },
+        { "name": "Rows", "type": "int" },
+        { "name": "MatchLife", "type": "int" },
+        { "name": "MaxRounds", "type": "int" },
+        { "name": "FoodPerRound", "type": "int" },
+        { "name": "SummonCost", "type": "int" },
+        { "name": "PrepareTicks", "type": "int" },
+        { "name": "BattleTicks", "type": "int" },
+        { "name": "HeroIds", "type": "int[]" },
+        { "name": "HeroNames", "type": "string[]" },
+        { "name": "HeroHealth", "type": "int[]" },
+        { "name": "HeroDamage", "type": "int[]" },
+        { "name": "HeroRange", "type": "int[]" },
+        { "name": "HeroSkillBonus", "type": "int[]" }
+      ]
+    },
+    {
+      "name": "TrunkDuelTrial",
+      "fields": [
+        { "name": "Id", "type": "int" },
+        { "name": "Name", "type": "string" },
+        { "name": "ThemeKey", "type": "string" },
+        { "name": "RequiredTrialId", "type": "int" },
+        { "name": "ThreeStarRound", "type": "int" },
+        { "name": "TwoStarRound", "type": "int" },
+        { "name": "OneStarRound", "type": "int" },
+        { "name": "OpponentLife", "type": "int" },
+        { "name": "Seed", "type": "int" },
+        { "name": "EnemySlots", "type": "int[]" },
+        { "name": "EnemyHeroes", "type": "int[]" }
+      ]
     }
   ]
 }

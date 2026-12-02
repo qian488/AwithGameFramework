@@ -1,0 +1,84 @@
+using System;
+using System.Collections.Generic;
+
+namespace Test.Domain.TrunkDuel
+{
+    public sealed class DuelHero
+    {
+        public DuelHero(int id, string name, int health, int damage, int range, int skillBonus)
+        {
+            if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A hero name is required.", nameof(name));
+            if (health <= 0) throw new ArgumentOutOfRangeException(nameof(health));
+            if (damage <= 0) throw new ArgumentOutOfRangeException(nameof(damage));
+            if (range <= 0) throw new ArgumentOutOfRangeException(nameof(range));
+            if (skillBonus < 0) throw new ArgumentOutOfRangeException(nameof(skillBonus));
+            Id = id;
+            Name = name;
+            Health = health;
+            Damage = damage;
+            Range = range;
+            SkillBonus = skillBonus;
+        }
+
+        public int Id { get; }
+        public string Name { get; }
+        public int Health { get; }
+        public int Damage { get; }
+        public int Range { get; }
+        public int SkillBonus { get; }
+    }
+
+    public sealed class DuelRules
+    {
+        private readonly Dictionary<int, DuelHero> heroesById;
+
+        public DuelRules(int columns, int rows, int matchLife, int maxRounds, int foodPerRound,
+            int summonCost, int prepareTicks, int battleTicks, IReadOnlyList<DuelHero> heroes)
+        {
+            if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
+            if (rows <= 0 || (long)columns * rows > int.MaxValue / 2) throw new ArgumentOutOfRangeException(nameof(rows));
+            if (matchLife <= 0) throw new ArgumentOutOfRangeException(nameof(matchLife));
+            if (maxRounds <= 0) throw new ArgumentOutOfRangeException(nameof(maxRounds));
+            if (foodPerRound <= 0) throw new ArgumentOutOfRangeException(nameof(foodPerRound));
+            if (summonCost <= 0) throw new ArgumentOutOfRangeException(nameof(summonCost));
+            if (prepareTicks <= 0) throw new ArgumentOutOfRangeException(nameof(prepareTicks));
+            if (battleTicks <= 0) throw new ArgumentOutOfRangeException(nameof(battleTicks));
+            if (heroes == null) throw new ArgumentNullException(nameof(heroes));
+            if (heroes.Count == 0) throw new ArgumentException("At least one hero is required.", nameof(heroes));
+
+            heroesById = new Dictionary<int, DuelHero>(heroes.Count);
+            var pool = new DuelHero[heroes.Count];
+            for (int i = 0; i < pool.Length; i++)
+            {
+                DuelHero hero = heroes[i];
+                if (hero == null || !heroesById.TryAdd(hero.Id, hero))
+                    throw new ArgumentException("Hero entries must have unique IDs.", nameof(heroes));
+                pool[i] = hero;
+            }
+
+            Columns = columns;
+            Rows = rows;
+            MatchLife = matchLife;
+            MaxRounds = maxRounds;
+            FoodPerRound = foodPerRound;
+            SummonCost = summonCost;
+            PrepareTicks = prepareTicks;
+            BattleTicks = battleTicks;
+            Heroes = Array.AsReadOnly(pool);
+        }
+
+        public int Columns { get; }
+        public int Rows { get; }
+        public int MatchLife { get; }
+        public int MaxRounds { get; }
+        public int FoodPerRound { get; }
+        public int SummonCost { get; }
+        public int PrepareTicks { get; }
+        public int BattleTicks { get; }
+        public IReadOnlyList<DuelHero> Heroes { get; }
+
+        internal bool HasHero(int id) => heroesById.ContainsKey(id);
+        internal DuelHero Hero(int id) => heroesById[id];
+    }
+}

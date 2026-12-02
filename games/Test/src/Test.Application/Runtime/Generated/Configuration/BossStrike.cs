@@ -6,7 +6,7 @@ namespace Test.Application.Configuration
     [global::System.SerializableAttribute]
     public sealed class BossStrike
     {
-        public const string SchemaHash = "02ecd095f75b61765d0230befa7edd153a0f2dff771e74685ebe784aa376e300";
+        public const string SchemaHash = "ab11feecd20060fc899ad96e520761f642be37d0f8ba48afd22b11f8bdcff577";
         public int Id { get; set; }
         public int Windup { get; set; }
         public int Active { get; set; }

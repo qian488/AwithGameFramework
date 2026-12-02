@@ -13,7 +13,9 @@
     <EmbeddedResource Include="../../configuration/rain-pass-coop.json" LogicalName="Test.RainPass.Coop.json" />
     <EmbeddedResource Include="../../configuration/expedition.json" LogicalName="Test.RainPass.Expedition.json" />
     <EmbeddedResource Include="../../configuration/BBads/*.csv" LogicalName="Test.BBads.%(Filename).csv" />
-    <EmbeddedResource Include="Runtime/Generated/Configuration/*.json" LogicalName="Test.RainPass.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Runtime/Generated/Configuration/Boss*.json" LogicalName="Test.RainPass.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuel.json" LogicalName="Test.TrunkDuel.Rules.json" />
+    <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuelTrial.json" LogicalName="Test.TrunkDuel.Trials.json" />
     <ProjectReference Include="../Test.Domain/Test.Domain.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Data/AwithGameFrame.Data.csproj" />

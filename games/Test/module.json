@@ -25,7 +25,8 @@
         "games/Test/design/rain-pass-local-coop/verification.md",
         "games/Test/design/coop-expedition/verification.md",
         "games/Test/design/pvp-network-chaos/verification.md",
-        "games/Test/design/pvp-process-recovery/verification.md"
+        "games/Test/design/pvp-process-recovery/verification.md",
+        "games/Test/design/trunk-reproduction/brief.md"
                     ],
     "readme":  "games/Test/README.md",
     "dependencies":  [

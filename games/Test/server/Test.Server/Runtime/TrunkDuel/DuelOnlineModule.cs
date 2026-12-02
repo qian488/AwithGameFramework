@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Security.Cryptography;
+using System.Threading;
+using System.Threading.Tasks;
+using AwithGameFrame.Core.Hosting;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Test.Application.TrunkDuel;
+using Test.Domain.TrunkDuel;
+
+namespace Test.Server.TrunkDuel
+{
+    internal sealed class DuelOnlineModule : GameModule
+    {
+        private const int Rate = DuelSession.TicksPerSecond;
+        private const int IdleTicks = Rate;
+        private const int ReconnectTicks = Rate * 15;
+        private const int RoomRetentionTicks = Rate * 60;
+        private const int RoomLimit = 32;
+        private readonly int port;
+        private readonly string profileDirectory;
+        private readonly ServerWebHosting hosting;
+        private readonly ServerReadinessState readiness;
+        private readonly Func<DateTimeOffset> utcNow;
+        private readonly object gate = new object();
+        private readonly Dictionary<string, Room> rooms = new Dictionary<string, Room>(StringComparer.OrdinalIgnoreCase);
+        private WebApplication web;
+        private DuelRules rules;
+        private DuelProfileStore profiles;
+        private long clock;
+        private double elapsed;
+
+        internal DuelOnlineModule(ServerOptions options, ServerWebHosting hosting, ServerReadinessState readiness,
+            Func<DateTimeOffset> utcNow = null)
+        {
+            port = options.DuelPort;
+            profileDirectory = options.DuelProfileDirectory;
+            this.hosting = hosting;
+            this.readiness = readiness;
+            this.utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
+        }
+
+        public override string Id => "Test.trunk-duel";
+
+        public override async Task StartAsync(GameContext context, CancellationToken token)
+        {
+            rules = await DuelCatalog.LoadAsync(token);
+            profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
+            web = hosting.Build(port, localDuel: true);
+            web.Use(async (request, next) =>
+            {
+                var limits = request.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
+                if (limits is { IsReadOnly: false }) limits.MaxRequestBodySize = 4096;
+                request.Response.Headers.CacheControl = "no-store";
+                await next(request);
+            });
+            web.MapGet("/trunk-duel/status", (Func<IResult>)(() => Results.Ok(new { ready = readiness.Snapshot().Ready })));
+            web.MapPost("/trunk-duel/create", (Func<ProfileRequest, CancellationToken, Task<IResult>>)CreateAsync);
+            web.MapPost("/trunk-duel/join", (Func<JoinRequest, CancellationToken, Task<IResult>>)JoinAsync);
+            web.MapPost("/trunk-duel/state", (Func<SeatRequest, IResult>)State);
+            web.MapPost("/trunk-duel/command", (Func<CommandRequest, IResult>)Command);
+            web.MapPost("/trunk-duel/leave", (Func<SeatRequest, IResult>)Leave);
+            web.MapPost("/trunk-duel/profile", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ProfileAsync);
+            web.MapPost("/trunk-duel/roster", (Func<RosterRequest, CancellationToken, Task<IResult>>)RosterAsync);
+            web.MapPost("/trunk-duel/upgrade", (Func<UpgradeRequest, CancellationToken, Task<IResult>>)UpgradeAsync);
+            web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
+            web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
+            web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);
+            await web.StartAsync(token);
+        }
+
+        public override async Task StopAsync(GameContext context, CancellationToken token)
+        {
+            if (web == null) return;
+            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
+            deadline.CancelAfter(TimeSpan.FromSeconds(5));
+            try { await web.StopAsync(deadline.Token); }
+            finally { await web.DisposeAsync(); }
+        }
+
+        public override void Tick(GameContext context, double deltaSeconds)
+        {
+            lock (gate)
+            {
+                elapsed += deltaSeconds;
+                const double step = 1d / Rate;
+                while (elapsed + 1e-9 >= step)
+                {
+                    elapsed -= step;
+                    ++clock;
+                    foreach (Room room in rooms.Values.ToArray()) Advance(room);
+                }
+            }
+        }
+
+        private void Advance(Room room)
+        {
+            if (room.Match.Phase is DuelPhase.WaitingForOpponent or DuelPhase.Finished)
+            {
+                if (clock - room.LastActivity > RoomRetentionTicks) rooms.Remove(room.Code);
+                return;
+            }
+
+            bool hostExpired = clock - room.Seats[0].LastSeen > ReconnectTicks;
+            bool guestExpired = clock - room.Seats[1].LastSeen > ReconnectTicks;
+            if (hostExpired && guestExpired) rooms.Remove(room.Code);
+            else if (hostExpired || guestExpired) room.Match.Forfeit(hostExpired ? 0 : 1);
+            else if (!IsPaused(room)) room.Match.Step();
+            StampCompleted(room);
+        }
+
+        private Task<IResult> CreateAsync(ProfileRequest request, CancellationToken token) =>
+            WithOptionalProfileAsync(request.Profile, Create, token);
+
+        private IResult Create(DuelProfile profile)
+        {
+            lock (gate)
+            {
+                if (!readiness.Snapshot().Ready) return Results.StatusCode(503);
+                if (rooms.Count >= RoomLimit) return Results.StatusCode(429);
+                string code;
+                do { code = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)); }
+                while (rooms.ContainsKey(code));
+                var match = new DuelSession(rules, 20261201, versusHuman: true);
+                if (profile != null) match.TrySetRoster(0, profile.CreateRoster(rules));
+                var room = new Room(code, match, new Seat(0, clock, profile?.Name));
+                rooms.Add(code, room);
+                return Reply(room, room.Seats[0]);
+            }
+        }
+
+        private Task<IResult> JoinAsync(JoinRequest request, CancellationToken token) =>
+            WithOptionalProfileAsync(request.Profile, profile => Join(request.RoomCode, profile), token);
+
+        private IResult Join(string roomCode, DuelProfile profile)
+        {
+            lock (gate)
+            {
+                if (!FindRoom(roomCode, out var room)) return Results.NotFound();
+                if (room.Match.Phase != DuelPhase.WaitingForOpponent || room.Seats[1] != null) return Results.Conflict();
+                if (clock - room.Seats[0].LastSeen > IdleTicks) return Results.Conflict();
+                if (profile != null && profile.Name == room.Seats[0].Profile) return Results.Conflict();
+                var seat = new Seat(1, clock, profile?.Name);
+                if (profile != null) room.Match.TrySetRoster(1, profile.CreateRoster(rules));
+                room.Seats[1] = seat;
+                room.LastActivity = clock;
+                room.Match.Start();
+                return Reply(room, seat);
+            }
+        }
+
+        private IResult State(SeatRequest request)
+        {
+            lock (gate)
+            {
+                if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
+                Touch(room, seat);
+                return Reply(room, seat);
+            }
+        }
+
+        private IResult Command(CommandRequest request)
+        {
+            DuelCommandKind kind = request.Kind switch
+            {
+                "summon" => DuelCommandKind.Summon,
+                "merge" => DuelCommandKind.Merge,
+                "ready" => DuelCommandKind.Ready,
+                _ => 0
+            };
+            if (kind == 0 || request.Sequence <= 0) return Results.BadRequest();
+            lock (gate)
+            {
+                if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
+                Touch(room, seat);
+                if (request.Sequence == seat.Sequence)
+                    return request == seat.LastCommand ? Reply(room, seat, seat.Accepted) : Results.Conflict();
+                if (request.Sequence - 1 != seat.Sequence) return Results.Conflict();
+
+                seat.Accepted = !IsPaused(room) && room.Match.Apply(seat.Index, new DuelCommand(kind, request.Source, request.Target));
+                StampCompleted(room);
+                seat.Sequence = request.Sequence;
+                seat.LastCommand = request;
+                return Reply(room, seat, seat.Accepted);
+            }
+        }
+
+        private IResult Leave(SeatRequest request)
+        {
+            lock (gate)
+            {
+                if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NoContent();
+                if (room.Match.Phase == DuelPhase.WaitingForOpponent) rooms.Remove(room.Code);
+                else
+                {
+                    room.Match.Forfeit(seat.Index);
+                    StampCompleted(room);
+                    seat.Left = true;
+                    room.LastActivity = clock;
+                    if (room.Seats.All(member => member.Left) && room.Seats.All(member => member.Profile == null)) rooms.Remove(room.Code);
+                }
+                return Results.NoContent();
+            }
+        }
+
+        private async Task<IResult> SettleAsync(SeatRequest request, CancellationToken token)
+        {
+            string profile;
+            Guid matchId;
+            DuelProfileOutcome outcome;
+            DateTimeOffset? completedAt;
+            lock (gate)
+            {
+                if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
+                if (room.Match.Phase != DuelPhase.Finished || seat.Profile == null) return Results.Conflict();
+                Touch(room, seat);
+                profile = seat.Profile;
+                matchId = room.MatchId;
+                completedAt = room.CompletedAt;
+                outcome = room.Match.Winner == -1 ? DuelProfileOutcome.Draw :
+                    room.Match.Winner == seat.Index ? DuelProfileOutcome.Win : DuelProfileOutcome.Loss;
+            }
+            return await ProfileOperationAsync(() => profiles.SettleAsync(profile, matchId, outcome, token, completedAt));
+        }
+
+        private Task<IResult> ProfileAsync(ProfileRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.GetAsync(request.Profile, token));
+
+        private Task<IResult> RosterAsync(RosterRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.SaveCandidatesAsync(request.Profile, request.Candidates, token));
+
+        private Task<IResult> UpgradeAsync(UpgradeRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.UpgradeAsync(request.Profile, request.HeroId, token));
+
+        private Task<IResult> ClaimMailAsync(ProfileRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.ClaimWelcomeMailAsync(request.Profile, token));
+
+        private Task<IResult> ClaimActivityAsync(ProfileRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.ClaimActivityAsync(request.Profile, token));
+
+        private void StampCompleted(Room room)
+        {
+            if (room.Match.Phase == DuelPhase.Finished) room.CompletedAt ??= utcNow();
+        }
+
+        private async Task<IResult> WithOptionalProfileAsync(string name, Func<DuelProfile, IResult> use, CancellationToken token)
+        {
+            if (string.IsNullOrEmpty(name)) return use(null);
+            try { return use(await profiles.GetAsync(name, token)); }
+            catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
+            catch (IOException) { return Results.StatusCode(500); }
+        }
+
+        private static async Task<IResult> ProfileOperationAsync<T>(Func<Task<T>> action)
+        {
+            try { return Results.Ok(await action()); }
+            catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
+            catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
+            catch (IOException) { return Results.StatusCode(500); }
+        }
+
+        private IResult Reply(Room room, Seat seat, bool accepted = false) => Results.Ok(new DuelOnlineState
+        {
+            RoomCode = room.Code,
+            SeatToken = seat.Token,
+            Seat = seat.Index,
+            Sequence = seat.Sequence,
+            CommandAccepted = accepted,
+            Paused = IsPaused(room),
+            Match = room.Match.Capture()
+        });
+
+        private bool IsPaused(Room room) => room.Match.Phase is not (DuelPhase.WaitingForOpponent or DuelPhase.Finished) &&
+            room.Seats.Any(seat => clock - seat.LastSeen > IdleTicks);
+
+        private bool FindRoom(string code, out Room room)
+        {
+            room = null;
+            return code?.Length == 8 && rooms.TryGetValue(code, out room);
+        }
+
+        private bool FindSeat(string code, string token, out Room room, out Seat seat)
+        {
+            seat = null;
+            if (!FindRoom(code, out room) || token?.Length != 32) return false;
+            seat = room.Seats.FirstOrDefault(member => member != null && !member.Left && member.Token == token);
+            return seat != null;
+        }
+
+        private void Touch(Room room, Seat seat) => room.LastActivity = seat.LastSeen = clock;
+
+        private sealed class Room
+        {
+            internal Room(string code, DuelSession match, Seat host)
+            {
+                Code = code;
+                Match = match;
+                Seats = new[] { host, null };
+                LastActivity = host.LastSeen;
+            }
+
+            internal string Code { get; }
+            internal Guid MatchId { get; } = Guid.NewGuid();
+            internal DateTimeOffset? CompletedAt { get; set; }
+            internal DuelSession Match { get; }
+            internal Seat[] Seats { get; }
+            internal long LastActivity { get; set; }
+        }
+
+        private sealed class Seat
+        {
+            internal Seat(int index, long seen, string profile) { Index = index; LastSeen = seen; Profile = profile; }
+
+            internal int Index { get; }
+            internal string Profile { get; }
+            internal string Token { get; } = Convert.ToHexString(RandomNumberGenerator.GetBytes(16));
+            internal long LastSeen { get; set; }
+            internal long Sequence { get; set; }
+            internal CommandRequest LastCommand { get; set; }
+            internal bool Accepted { get; set; }
+            internal bool Left { get; set; }
+        }
+
+        private sealed record ProfileRequest(string Profile);
+        private sealed record JoinRequest(string RoomCode, string Profile);
+        private sealed record RosterRequest(string Profile, int[] Candidates);
+        private sealed record UpgradeRequest(string Profile, int HeroId);
+        private sealed record SeatRequest(string RoomCode, string SeatToken);
+        private sealed record CommandRequest(string RoomCode, string SeatToken, long Sequence, string Kind, int Source, int Target);
+    }
+}

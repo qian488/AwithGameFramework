@@ -18,6 +18,16 @@ Tick 使用固定秒数并有限追赶；严重卡顿时丢弃积压并写警告
 node games/Test/verify-online.mjs artifacts/bin/Test.Server/Debug/net8.0/Test.Server.dll artifacts/TestOnlineCheck
 ```
 
+## M001 本机双人
+
+从仓库根目录执行 `powershell -File tools/game.ps1 run-server -Name Test`。随工作区提供的 `server.json` 在 `127.0.0.1:17850` 启用 M001 HTTP 服务。自定义配置可通过 `-ServerConfig '<配置路径>'` 传入。`DuelPort` 为 `0` 时关闭 M001，改用其他端口时需避开同进程的 PvP、成绩和探针端口，并给 Windows Player 传入 `-trunk-duel-port <端口>`。
+
+M001 使用内存房间和每席凭证。双方入座后由 Test.Server 推进准备和战斗，客户端发送召唤、合成或就绪命令并读取快照。短时掉线会暂停推进，客户端恢复轮询后继续。单方超时或主动离场按弃权结算。重启服务端会清空当前房间，已领取的奖励和档案可以读回。
+
+`DuelProfileDirectory` 默认为当前用户本地应用数据下的 `AwithGameFrame/Test/DuelProfiles`。相对目录以服务端配置文件所在目录为基准。昵称使用 1–24 个 ASCII 字母、数字、连字符或下划线，开头为字母或数字，按小写归一化。建房和加入时可选用档案。终局时服务端用对局 ID 保存收据与余额，胜利给 3 金币和 1 碎片，平局给 2 金币，战败给 1 金币。档案、候选顺序和英雄等级在下一次入座时重新读取。
+
+首次结算后可领取一封 2 金币的邮件。周活动从周一 00:00 UTC 开放至周日 00:00 UTC，按服务端记录的完赛时间计算已领取结算的对局。同一开放期完成两局可领 3 金币。下一周独立计数，历史奖励保留。 [玩家入口](../../README.md#m001-对局与试炼) · [复跑与结果](../../design/trunk-reproduction/verification.md)
+
 ## HTTPS 联调
 
 Test.Server 的探针、PvP 和成绩服务分别在各自端口监听 IPv4 回环地址。为联调主机提供带私钥的 PKCS#12 证书，并在启动进程的环境中设置证书密码和联调令牌。证书路径相对于配置文件目录解析。启用令牌验证时需要 TLS。HTTP 请求和 WebSocket 握手均使用 `Authorization: Bearer <token>`，状态、健康和就绪端点允许匿名访问。`MaxConcurrentWebSockets` 控制每个监听端口同时升级的 WebSocket 连接数量，默认为 128。

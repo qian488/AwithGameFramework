@@ -293,7 +293,7 @@ namespace Test.Server.Tests
             }
 
             internal static async Task<ServerProcess> StartAsync(CancellationToken token, int port = 0,
-                string tournamentDirectory = null, string replayDirectory = null)
+                string tournamentDirectory = null, string replayDirectory = null, bool duel = false, string duelProfiles = null)
             {
                 if (port == 0)
                 {
@@ -305,10 +305,11 @@ namespace Test.Server.Tests
                 string config = Path.GetTempFileName();
                 var settings = new Dictionary<string, object>
                 {
-                    ["pvpPort"] = port,
+                    [duel ? "duelPort" : "pvpPort"] = port,
                     ["pvpTournamentDirectory"] = tournamentDirectory ?? config + "-tournaments"
                 };
                 if (replayDirectory != null) settings["pvpReplayEvidenceDirectory"] = replayDirectory;
+                if (duelProfiles != null) settings["duelProfileDirectory"] = duelProfiles;
                 await File.WriteAllTextAsync(config, JsonSerializer.Serialize(settings), token);
                 var start = new ProcessStartInfo("dotnet")
                 {
@@ -333,7 +334,8 @@ namespace Test.Server.Tests
                     {
                         try
                         {
-                            using var response = await http.GetAsync($"http://127.0.0.1:{port}/pvp/status", token);
+                            string route = duel ? "trunk-duel" : "pvp";
+                            using var response = await http.GetAsync($"http://127.0.0.1:{port}/{route}/status", token);
                             if (response.IsSuccessStatusCode) return server;
                         }
                         catch (HttpRequestException) { }

@@ -10,6 +10,7 @@ using BBads.Data;
 using Test.Application.Showcase;
 using Test.Client.BBads;
 using Test.Client.Combat;
+using Test.Client.TrunkDuel;
 using UnityEngine;
 using UnityEngine.SceneManagement;
 
@@ -26,6 +27,7 @@ namespace Test.Client.Showcase
         private Scene candidate => sceneSession.Scene;
         private RainPassCamp camp;
         private RainPassRaid raid;
+        private TrunkDuelView duel;
         private CombatShowcase combat;
         private PvpClientShowcase pvp;
         private bool confirming;
@@ -95,6 +97,7 @@ namespace Test.Client.Showcase
                 view.SuspendLobbyInput();
                 sceneSession.CommitInput();
                 if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
+                if (route == ShowcaseRoute.TrunkDuel) duel?.CommitHubEntry();
             }
             Refresh();
         }
@@ -175,6 +178,7 @@ namespace Test.Client.Showcase
                 ShowcaseRoute.Tournament => CombatShowcase.ScenePath,
                 ShowcaseRoute.RainPassCoop => RainPassRaid.ScenePath,
                 ShowcaseRoute.RainPassExpedition => RainPassRaid.ExpeditionScenePath,
+                ShowcaseRoute.TrunkDuel => TrunkDuelView.ScenePath,
                 _ => throw new ArgumentOutOfRangeException(nameof(route))
             };
             try
@@ -183,6 +187,7 @@ namespace Test.Client.Showcase
                 camp = route == ShowcaseRoute.RainPass ? FindInScene<RainPassCamp>(candidate) : null;
                 combat = route == ShowcaseRoute.Tournament ? FindInScene<CombatShowcase>(candidate) : null;
                 raid = route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition ? FindInScene<RainPassRaid>(candidate) : null;
+                duel = route == ShowcaseRoute.TrunkDuel ? FindInScene<TrunkDuelView>(candidate) : null;
                 if (BeforeInitialize != null) await BeforeInitialize(route, token);
                 token.ThrowIfCancellationRequested();
                 await InitializeRouteAsync(route, token);
@@ -222,6 +227,11 @@ namespace Test.Client.Showcase
                     await GameplaySceneSession.WaitUntilReadyAsync(() => raid.Initialized, raid, token);
                     raid.AttachToHub(RequestReturn);
                     break;
+                case ShowcaseRoute.TrunkDuel:
+                    Require(duel);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => duel.Initialized, duel, token);
+                    duel.AttachToHub(RequestReturn);
+                    break;
             }
 
             T Require<T>(T component) where T : Component => component != null ? component :
@@ -233,6 +243,7 @@ namespace Test.Client.Showcase
             await sceneSession.CloseAsync();
             camp = null;
             raid = null;
+            duel = null;
             combat = null;
             pvp = null;
             Cursor.lockState = CursorLockMode.None;

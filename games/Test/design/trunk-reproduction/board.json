@@ -1,0 +1,443 @@
+{
+  "version": 1,
+  "id": "test-trunk-reproduction",
+  "brief": "games/Test/design/trunk-reproduction/brief.md",
+  "decisionSource": "用户要求在 Test 分期重建 trunk，先识别核心 MVP 与养成、活动等后续业务，服务在本机重建，素材使用来源明确的 Test 资源或新生成资源，暂缓埋点和 SDK。M001 及切片范围依据工作区玩法拆解与源码，首局详细方案在 mvp-spec 工单记录。",
+  "tickets": [
+    {
+      "id": "mvp-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化 M001 首版 1v1 的行为依据、实现边界和可复跑验收。",
+        "readModules": [
+          "game-test"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/mvp-spec.md",
+          "games/Test/design/bbads-framework-validation/integration.md",
+          "games/Test/design/pvp-framework-validation/integration.md"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/mvp-spec.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "docs-verify",
+          "agent-contracts"
+        ],
+        "requiredChecks": [
+          "docs-verify",
+          "agent-contracts"
+        ],
+        "acceptance": [
+          "S1. 用大厅入口、共享战斗规则和地图表说明 M001 的基本对局循环，以及合成扩散为何属于第一期。",
+          "S2. 写明具体首版方案、可观察验收、失败条件和仍待细化的内容，并记录本机服务和素材约束。"
+        ]
+      }
+    },
+    {
+      "id": "round-preparation",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [
+        "mvp-spec"
+      ],
+      "scope": {
+        "objective": "实现首版 1v1 回合准备，覆盖食物、召唤、合成与扩散。",
+        "readModules": [
+          "game-test",
+          "data"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "P1. 固定输入可稳定生成召唤结果。食物不足及满格不消耗食物或改变棋盘。",
+          "P2. 同类同星合法合成，合成落点改变增益对象。非法输入不改变棋盘或战斗等级。"
+        ]
+      }
+    },
+    {
+      "id": "match-rounds",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [
+        "round-preparation"
+      ],
+      "scope": {
+        "objective": "完成可复跑的自动战斗、多回合扣血及终局。",
+        "readModules": [
+          "game-test",
+          "core"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "R1. 就绪或准备超时进入自动战斗。清场和超时与已定判定一致。",
+          "R2. 败方扣血一次，进入下一回合或终局。重开取得独立对局，用固定输入能对照结果。"
+        ]
+      }
+    },
+    {
+      "id": "unity-playable",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [
+        "match-rounds"
+      ],
+      "scope": {
+        "objective": "从 Test 大厅进入机器人 1v1 并完成实际 Unity 验收。",
+        "readModules": [
+          "game-test",
+          "unity",
+          "gameplay"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Application/Runtime/Showcase",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/Showcase",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel.meta",
+          "games/Test/client/Unity/Assets/Scenes/TrunkDuel.unity",
+          "games/Test/client/Unity/Assets/Scenes/TrunkDuel.unity.meta",
+          "games/Test/client/Unity/Assets/Content/TrunkDuel",
+          "games/Test/client/Unity/Assets/Content/TrunkDuel.meta",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs.meta",
+          "games/Test/client/Unity/ProjectSettings/EditorBuildSettings.asset",
+          "games/Test/game.json",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/README.md",
+          "games/Test/design/trunk-reproduction/verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "U1. 干净检出同步后打开实际 Test Unity 工程可编译。从正式大厅操作召唤、扩散预览、合成和开战。",
+          "U2. 两组固定操作产生可解释的差异。走完胜负、重开和回大厅，并实测多轮清理及已有大厅入口。",
+          "U3. 保留 Unity 版本、PlayMode 或 Player 复跑命令、结果及素材来源。"
+        ]
+      }
+    },
+    {
+      "id": "loopback-pvp",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [
+        "unity-playable"
+      ],
+      "scope": {
+        "objective": "用本机服务承载同规则双人 1v1。",
+        "readModules": [
+          "game-test",
+          "networking"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/protocol",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Protocol",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/Program.cs",
+          "games/Test/server/Test.Server/Runtime/ServerOptions.cs",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/design/trunk-reproduction/loopback-verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "N1. 两个 Unity 客户端经本机建房、就绪并产生一致的终局结果。",
+          "N2. 对局中断开一个客户端再恢复，核对棋盘、回合和血量。服务重启时旧对局得到明确结果且能重新建房。"
+        ]
+      }
+    },
+    {
+      "id": "profile-progression",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [
+        "loopback-pvp"
+      ],
+      "scope": {
+        "objective": "用本机档案串联阵容、一次性结算和一档升级。",
+        "readModules": [
+          "game-test",
+          "data",
+          "gameplay"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/protocol",
+          "games/Test/src/Test.Application/Runtime/Generated/Protocol",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/design/trunk-reproduction/progression-verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "G1. 结算后资源只入账一次。服务重启后可读取阵容、资源和升级等级。",
+          "G2. 升级扣除资源，下一局使用新属性。保留真实旧档验证格式升级。"
+        ]
+      }
+    },
+    {
+      "id": "second-battle-mode",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [
+        "profile-progression"
+      ],
+      "scope": {
+        "objective": "用一个独立目标的 PvE 模式检验 1v1 备战与战斗规则的复用。",
+        "readModules": [
+          "game-test",
+          "gameplay",
+          "unity",
+          "data"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/Content/TrunkDuel",
+          "games/Test/design/trunk-reproduction/pve-verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "M1. 按确认的 PvE 规格从备战到评价和解锁走完一关，记录复用的接口。",
+          "M2. 用配置和独立素材加第二关，真实客户端能进入。错误表引用或资源键能定位。"
+        ]
+      }
+    },
+    {
+      "id": "persistent-business",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [
+        "profile-progression"
+      ],
+      "scope": {
+        "objective": "用一项常驻任务和一封奖励邮件验证持续业务接入。",
+        "readModules": [
+          "game-test",
+          "data"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/protocol",
+          "games/Test/src/Test.Application/Runtime/Generated/Protocol",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/design/trunk-reproduction/persistent-business-verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "B1. 本机对局结果更新任务进度，领取邮件奖励后重启可读回状态。",
+          "B2. 重复通知或重复领取保持同一进度和库存。"
+        ]
+      }
+    },
+    {
+      "id": "scheduled-activity",
+      "owner": "",
+      "priority": 3,
+      "dependsOn": [
+        "second-battle-mode",
+        "persistent-business"
+      ],
+      "scope": {
+        "objective": "复现一个使用本机时间、对局结果与奖励的活动。",
+        "readModules": [
+          "game-test",
+          "core",
+          "data"
+        ],
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/protocol",
+          "games/Test/src/Test.Application/Runtime/Generated/Protocol",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/design/trunk-reproduction/activity-verification.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "O1. 用可控本机时间复跑开放、完成、领取、到期及下一期重置。",
+          "O2. 活动结束后仍可进入基础 1v1，档案与此前奖励状态可查。"
+        ]
+      }
+    }
+  ]
+}

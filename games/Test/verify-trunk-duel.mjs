@@ -1,0 +1,221 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { createWriteStream } from 'node:fs';
+import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { createServer, request as forward } from 'node:http';
+import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const [assemblyArgument, playerArgument, outputArgument, ...extra] = process.argv.slice(2);
+if (!assemblyArgument || !playerArgument || !outputArgument || extra.length)
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, and a new report directory.');
+
+const assembly = resolve(assemblyArgument);
+const player = resolve(playerArgument);
+const output = resolve(outputArgument);
+await Promise.all([access(assembly), access(player)]);
+await mkdir(output);
+
+const children = [];
+const report = { passed: false };
+const proxy = createServer((incoming, outgoing) => {
+    const isState = incoming.method === 'POST' && incoming.url === '/trunk-duel/state';
+    if (dropPolling && isState) {
+        ++droppedPolls;
+        incoming.resume();
+        outgoing.writeHead(503, { connection: 'close' }).end();
+        return;
+    }
+    const upstream = forward({ hostname: '127.0.0.1', port: serverPort, path: incoming.url,
+        method: incoming.method, headers: { ...incoming.headers, host: `127.0.0.1:${serverPort}` }, agent: false }, response => {
+        if (isState && response.statusCode === 404) ++missingRoomResponses;
+        outgoing.writeHead(response.statusCode, response.headers);
+        response.pipe(outgoing);
+    });
+    upstream.on('error', () => {
+        if (!outgoing.headersSent) outgoing.writeHead(502);
+        outgoing.end();
+    });
+    outgoing.on('close', () => upstream.destroy());
+    incoming.pipe(upstream);
+});
+let serverPort;
+let dropPolling = false;
+let droppedPolls = 0;
+let missingRoomResponses = 0;
+
+try {
+    const reservedPort = createServer();
+    serverPort = await listen(reservedPort);
+    await new Promise(done => reservedPort.close(done));
+    const proxyPort = await listen(proxy);
+    const configuration = join(output, 'server.json');
+    await writeFile(configuration, JSON.stringify({ duelPort: serverPort, duelProfileDirectory: join(output, 'profiles') }));
+    let server = await startServer(configuration, 'server-initial');
+
+    const recovery = await startPlayers('recovery', serverPort, proxyPort);
+    const assembled = await joined(recovery);
+    await signal(recovery, 'ready');
+    await Promise.all(recovery.map(client => stage(client, 'fighting')));
+    dropPolling = true;
+    const paused = await stage(recovery[0], 'paused');
+    const frozen = await stage(recovery[0], 'frozen');
+    assert.equal(paused.snapshot, frozen.snapshot, 'The authoritative match advanced while its guest was disconnected.');
+    assert.equal(paused.round, 1);
+    assert.ok(droppedPolls > 0, 'The proxy did not interrupt any guest state requests.');
+    dropPolling = false;
+    const resumed = await stage(recovery[1], 'resumed');
+    assert.equal(resumed.room, paused.room);
+    assert.equal(resumed.board, paused.board, 'The recovered guest saw different boards or match life.');
+    assert.equal(resumed.round, paused.round);
+    const settled = await Promise.all(recovery.map(client => stage(client, 'settled')));
+    assert.equal(settled[0].snapshot, settled[1].snapshot);
+    await signal(recovery, 'return');
+    const completed = await completedPlayers(recovery);
+    assert.equal(completed[0].result, completed[1].result);
+    assert.notEqual(completed[0].winner, -1, 'Expected the supplied strategy to produce a winner.');
+    assert.match(completed[0].profile, /^smoke-[a-f0-9]{12}$/);
+    assert.equal(completed[0].reward, 'Match reward: 3 gold and 1 shards');
+    assert.match(completed[0].upgradedRoster, /^Guard Lv 2/);
+    assert.match(completed[0].mailBalance, /2 gold  \|  0 shards$/);
+    assert.equal(completed[0].mailStatus, 'First match mail claimed');
+    report.recovery = { room: assembled.room, droppedPolls, paused, resumed, players: completed };
+
+    const restart = await startPlayers('restart', serverPort, proxyPort);
+    const interrupted = await joined(restart);
+    await signal(restart, 'ready');
+    const fighting = await Promise.all(restart.map(client => stage(client, 'fighting')));
+    assert.equal(fighting[0].room, fighting[1].room);
+    server.child.kill();
+    report.stoppedServer = await server.completed;
+    server = await startServer(configuration, 'server-restarted');
+    const rejected = await Promise.all(restart.map(client => stage(client, 'ended')));
+    assert.ok(missingRoomResponses > 0, 'The restarted server did not return HTTP 404 for the guest’s old room.');
+    assert.ok(rejected.every(client => client.room === interrupted.room));
+    await signal(restart, 'new-room');
+    const newRoom = await joined(restart, 'recreated');
+    assert.notEqual(newRoom.room, interrupted.room);
+    assert.notEqual(newRoom.room, assembled.room);
+    await signal(restart, 'return');
+    report.restart = { oldRoom: interrupted.room, newRoom: newRoom.room, missingRoomResponses,
+        players: await completedPlayers(restart) };
+    report.passed = true;
+} catch (error) {
+    report.error = error.stack;
+    process.exitCode = 1;
+    console.error(error.message);
+} finally {
+    await Promise.all(children.map(async job => {
+        if (!job.exit) job.child.kill();
+        await job.completed.catch(() => {});
+    }));
+    proxy.closeAllConnections();
+    await new Promise(done => proxy.close(done));
+    await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
+}
+
+async function listen(server) {
+    const bound = once(server, 'listening');
+    server.listen(0, '127.0.0.1');
+    await bound;
+    return server.address().port;
+}
+
+function launch(executable, args, log) {
+    const child = spawn(executable, args, { windowsHide: true });
+    const job = { child };
+    if (log) {
+        const stream = createWriteStream(log);
+        child.stdout.pipe(stream, { end: false });
+        child.stderr.pipe(stream, { end: false });
+        child.once('close', () => stream.end());
+    } else {
+        child.stdout.resume();
+        child.stderr.resume();
+    }
+    job.completed = new Promise((done, fail) => {
+        child.once('error', fail);
+        child.once('close', (code, signal) => { job.exit = { code, signal }; done(job.exit); });
+    });
+    job.completed.catch(() => {});
+    children.push(job);
+    return job;
+}
+
+async function startServer(configuration, name) {
+    const server = launch('dotnet', [assembly, '--config', configuration, '--run-for-seconds', '210'],
+        join(output, `${name}.log`));
+    await waitFor(
+        async () => {
+            const response = await fetch(`http://127.0.0.1:${serverPort}/trunk-duel/status`,
+                { signal: AbortSignal.timeout(500) }).catch(() => null);
+            return response?.ok && (await response.json()).ready;
+        }, `Test.Server startup (${name})`, 15000, server);
+    return server;
+}
+
+async function startPlayers(scenario, hostPort, guestPort) {
+    const folder = join(output, scenario);
+    await mkdir(folder);
+    const clients = [];
+    for (const [role, port] of [['host', hostPort], ['guest', guestPort]]) {
+        const directory = join(folder, role);
+        await mkdir(directory);
+        const log = join(directory, 'Player.log');
+        const job = launch(player, ['-batchmode', '-nographics', '-logFile', log,
+            '-trunk-duel-pvp-smoke', directory, '-trunk-duel-pvp-role', role,
+            '-trunk-duel-pvp-scenario', scenario, '-trunk-duel-port', String(port)]);
+        Object.assign(job, { directory, role, log });
+        clients.push(job);
+    }
+    return clients;
+}
+
+async function joined(clients, stageName = 'assembled') {
+    const marker = stageName === 'assembled' ? 'created' : 'recreated-host';
+    const created = await stage(clients[0], marker);
+    assert.ok(created.room);
+    await writeFile(join(clients[1].directory, stageName === 'assembled' ? 'join.txt' : 'rejoin.txt'), created.room);
+    const [host, guest] = await Promise.all(clients.map(client => stage(client, stageName)));
+    assert.equal(host.room, created.room);
+    assert.equal(guest.room, created.room);
+    assert.equal(host.seat, 0);
+    assert.equal(guest.seat, 1);
+    return host;
+}
+
+function signal(clients, stageName) {
+    return Promise.all(clients.map(client => writeFile(join(client.directory, `${stageName}.txt`), 'go')));
+}
+
+function stage(client, stageName) {
+    return waitFor(async () => {
+        const value = await readFile(join(client.directory, `${stageName}.json`), 'utf8').catch(error => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+        });
+        return value && JSON.parse(value);
+    }, `${client.role} ${stageName} (${client.log})`, 35000, client);
+}
+
+async function completedPlayers(clients) {
+    return Promise.all(clients.map(async client => {
+        const result = await stage(client, 'result');
+        assert.ok(result.passed, result.error);
+        const exited = await waitFor(() => client.exit, `${client.role} shutdown`, 10000);
+        assert.equal(exited.code, 0);
+        return result;
+    }));
+}
+
+async function waitFor(read, description, milliseconds, job) {
+    const deadline = Date.now() + milliseconds;
+    while (Date.now() < deadline) {
+        const found = await read();
+        if (found) return found;
+        if (job?.exit) throw new Error(`${description}: process exited ${JSON.stringify(job.exit)}.`);
+        await delay(75);
+    }
+    throw new Error(`Timed out waiting for ${description}.`);
+}

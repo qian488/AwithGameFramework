@@ -29,4 +29,7 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/RainPassCoopExpedition.unity
     guid: e53cf5dee3bf47159c8958b51b3e52bd
+  - enabled: 1
+    path: Assets/Scenes/TrunkDuel.unity
+    guid: 30f76951327f461faefd89d4a474e2d5
   m_configObjects: {}
