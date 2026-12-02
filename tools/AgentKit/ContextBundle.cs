@@ -22,7 +22,7 @@ public sealed class ContextManifest
 public static class ContextBundle
 {
     private static readonly HashSet<string> Extensions = new(StringComparer.OrdinalIgnoreCase)
-        { ".md", ".cs", ".json", ".csproj", ".props", ".targets", ".ps1", ".yml", ".yaml", ".asmdef", ".txt" };
+        { ".md", ".cs", ".json", ".csproj", ".props", ".targets", ".ps1", ".mjs", ".yml", ".yaml", ".asmdef", ".txt" };
     private static readonly HashSet<string> Excluded = new(StringComparer.OrdinalIgnoreCase)
         { ".git", "artifacts", "bin", "obj", ".godot", "Library", "Temp", "node_modules", "Plugins", "Packages" };
 

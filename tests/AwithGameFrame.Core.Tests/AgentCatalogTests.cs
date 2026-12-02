@@ -108,6 +108,18 @@ namespace AwithGameFrame.Core.Tests
         }
 
         [Test]
+        public void SelectedModuleCollectsNodeVerificationEntry()
+        {
+            const string script = "src/gameplay/verify-online.mjs";
+            Write(script, "export const ready = true;\n");
+            Alter(module => module.EntryPoints = new[] { script });
+
+            Start();
+
+            Assert.That(ContextBundle.ReadFresh(workspace, directory, task).Files.Select(file => file.Path), Does.Contain(script));
+        }
+
+        [Test]
         public void UnselectedSourceAndDependencyReadmeAreNotCollectedImplicitly()
         {
             Start();
