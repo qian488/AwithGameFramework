@@ -23,10 +23,13 @@ namespace Test.Client.TrunkDuel
         private InputField profileName;
         private Button trialsButton;
         private Button claimMatchButton;
+        private Button closeProgressionButton;
+        private bool showingProfile;
+        private int progressionVersion;
         internal string TrialDataDirectory { get; set; }
         private bool ProgressionOpen => progressionPanel != null && progressionPanel.activeSelf;
-        private bool CanClaimMatch => OnlineState?.Match.Phase == DuelPhase.Finished && profile != null &&
-            string.Equals(profile.Name, OnlineSeatedProfileName, StringComparison.OrdinalIgnoreCase);
+        private bool CanClaimMatch => !isQueuedRoom && OnlineState?.Match.Phase == DuelPhase.Finished &&
+            profile != null && string.Equals(profile.Name, OnlineSeatedProfileName, StringComparison.OrdinalIgnoreCase);
 
         partial void InstallSupplementalControls()
         {
@@ -35,6 +38,7 @@ namespace Test.Client.TrunkDuel
             board.AddSupplementalButton("M001 Profile", "Profile", OpenProfile);
             claimMatchButton = board.AddSupplementalButton("M001 Claim Match", "Claim result", () => _ = ClaimMatchAsync());
             claimMatchButton.gameObject.SetActive(false);
+            matchmakingButton = board.AddSupplementalButton("M001 Matchmaking", "Find Match", () => OpenMatchmaking(), shareLastSlot: true);
             var overlay = AddRect(board.SupplementalRoot, "M001 Progression Overlay");
             overlay.anchorMin = Vector2.zero;
             overlay.anchorMax = Vector2.one;
@@ -43,7 +47,7 @@ namespace Test.Client.TrunkDuel
             progressionPanel = overlay.gameObject;
             var panel = AddRect(overlay, "M001 Progression");
             panel.anchorMin = panel.anchorMax = new Vector2(.5f, .5f);
-            panel.sizeDelta = new Vector2(620, 474);
+            panel.sizeDelta = new Vector2(620, 498);
             panel.gameObject.AddComponent<Image>().color = new Color32(24, 46, 38, 255);
             var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(24, 24, 18, 18);
@@ -57,7 +61,7 @@ namespace Test.Client.TrunkDuel
             rows.childControlHeight = true;
             rows.childForceExpandHeight = false;
             progressionRows.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1;
-            AddButton(panel, "Close progression", "Close", CloseProgression);
+            closeProgressionButton = AddButton(panel, "Close progression", "Close", CloseProgression);
             progressionPanel.SetActive(false);
         }
 
@@ -72,6 +76,7 @@ namespace Test.Client.TrunkDuel
         {
             if (claimMatchButton == null) return;
             claimMatchButton.gameObject.SetActive(CanClaimMatch);
+            RefreshAutomaticallySettledProfile();
             trialsButton.interactable = !OnlineActive;
             if (OnlineActive && trialActive)
             {
@@ -208,6 +213,7 @@ namespace Test.Client.TrunkDuel
         private void RenderProfile()
         {
             OpenProgression(profile == null ? "Local player profile" : $"{profile.Name}  |  {profile.Gold} gold  |  {profile.Shards} shards");
+            showingProfile = true;
             profileName = AddInput(progressionRows, profile?.Name ?? "");
             AddButton(progressionRows, "M001 Load Profile", "Load profile", () =>
             {
@@ -223,6 +229,7 @@ namespace Test.Client.TrunkDuel
             AddButton(progressionRows, "M001 Rotate Roster", "Move first candidate to last", () =>
                 _ = ChangeProfileAsync(() => OnlineClient.SaveCandidatesAsync(profile.Name,
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
+            AddButton(progressionRows, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
             int upgrade = profile.Candidates.FirstOrDefault(id => profile.Heroes.Any(hero => hero.HeroId == id && hero.Level < DuelProfile.MaxHeroLevel));
             if (upgrade != 0)
             {
@@ -249,7 +256,7 @@ namespace Test.Client.TrunkDuel
         {
             var loaded = await request();
             if (!mounted) return;
-            profile = loaded;
+            SetDuelProfile(loaded);
             RenderProfile();
             OnlineChanged();
         });
@@ -264,7 +271,7 @@ namespace Test.Client.TrunkDuel
             if (!mounted) return;
             var updated = await OnlineClient.ProfileAsync(name, token);
             if (!mounted) return;
-            profile = updated;
+            SetDuelProfile(updated);
             RenderProfile();
             progressionStatus.text = $"Match reward: {award.Gold} gold and {award.Shards} shards";
         });
@@ -288,6 +295,8 @@ namespace Test.Client.TrunkDuel
 
         private void OpenProgression(string title)
         {
+            ++progressionVersion;
+            showingProfile = false;
             foreach (Transform child in progressionRows)
             {
                 child.gameObject.SetActive(false);
@@ -297,11 +306,14 @@ namespace Test.Client.TrunkDuel
             ResetDrag();
             progressionPanel.SetActive(true);
             progressionPanel.transform.SetAsLastSibling();
+            closeProgressionButton.gameObject.SetActive(true);
             input.SetSelectedGameObject(null);
         }
 
         private void CloseProgression()
         {
+            ++progressionVersion;
+            showingProfile = false;
             progressionPanel.SetActive(false);
             if (!OnlineActive) input.SetSelectedGameObject(board.SummonButton.gameObject);
             Render();

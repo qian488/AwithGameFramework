@@ -32,7 +32,7 @@ namespace Test.Client.TrunkDuel
         internal bool OnlineRoomEnded { get; private set; }
         internal DuelOnlineState OnlineState { get; private set; }
         internal string OnlineSeatedProfileName { get; private set; }
-        private DuelOnlineClient OnlineClient => onlineClient ??= new DuelOnlineClient(ReadOnlinePort());
+        private DuelOnlineClient OnlineClient => onlineClient ??= CreateDuelOnlineClient();
         private CancellationToken OnlineLifetimeToken => onlineLifetime.Token;
 
         private string OnlineProfileName
@@ -64,7 +64,7 @@ namespace Test.Client.TrunkDuel
 
         private void ToggleOnline()
         {
-            if (!mounted || onlineBusy) return;
+            if (!mounted || onlineBusy || MatchmakingActive || !matchmakingCleanup.IsCompleted) return;
             ResetDrag();
             feedback = "";
             if (OnlineActive && OnlineState != null)
@@ -85,6 +85,7 @@ namespace Test.Client.TrunkDuel
         {
             OnlineActive = active;
             OnlineState = null;
+            isQueuedRoom = false;
             OnlineSeatedProfileName = null;
             OnlineConnectionInterrupted = false;
             OnlineRoomEnded = false;
@@ -96,7 +97,7 @@ namespace Test.Client.TrunkDuel
 
         private void OpenRoom(bool join)
         {
-            if (!OnlineActive || onlineBusy || OnlineState != null) return;
+            if (!OnlineActive || onlineBusy || OnlineState != null || MatchmakingActive || !matchmakingCleanup.IsCompleted) return;
             string code = roomCode.text.Trim().ToUpperInvariant();
             if (join && code.Length == 0)
             {
@@ -189,7 +190,8 @@ namespace Test.Client.TrunkDuel
                     OnlineConnectionInterrupted = false;
                     OnlineRoomEnded = true;
                     pending = null;
-                    onlineMessage = "The room ended. Create or join a new room.";
+                    onlineMessage = isQueuedRoom ? "The room ended. Find another match." : "The room ended. Create or join a new room.";
+                    isQueuedRoom = false;
                     ResetDrag();
                     OnlineChanged();
                 }
@@ -227,8 +229,13 @@ namespace Test.Client.TrunkDuel
             var state = OnlineState;
             if (state == null) return "Start Test.Server, then create or join a local room.";
             if (state.Paused) return $"Room {state.RoomCode}  /  Waiting for the other client to reconnect.";
-            if (state.Match.Phase == DuelPhase.WaitingForOpponent) return $"Room {state.RoomCode}  /  Share this code with the other client.";
+            if (state.Match.Phase == DuelPhase.WaitingForOpponent)
+                return isQueuedRoom ? "Waiting for the matched player to connect…" : $"Room {state.RoomCode}  /  Share this code with the other client.";
             if (state.Match.Phase == DuelPhase.Preparing && state.Match.Seats[state.Seat].Ready) return "Ready. Waiting for the other player.";
+            if (state.AutoSettlement == DuelAutoSettlement.Pending) return "Saving the match result…";
+            if (state.AutoSettlement == DuelAutoSettlement.Saved) return "Match result saved. View it in Profile.";
+            if (isQueuedRoom && state.Match.Phase == DuelPhase.Finished && state.Match.ForfeitedSeat >= 0)
+                return "Match ended by forfeit. Rewards require a completed match.";
             return feedback;
         }
 
@@ -244,6 +251,7 @@ namespace Test.Client.TrunkDuel
             createRoom.interactable = !onlineBusy;
             joinRoom.gameObject.SetActive(chooser);
             joinRoom.interactable = !onlineBusy;
+            RenderMatchmakingControls();
         }
 
         private async Task StopOnlineAsync()
@@ -252,6 +260,7 @@ namespace Test.Client.TrunkDuel
             onlineLifetime.Cancel();
             try
             {
+                await StopMatchmakingAsync();
                 await onlineOperation;
                 var state = OnlineState;
                 if (state != null && onlineClient != null)

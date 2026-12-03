@@ -31,6 +31,7 @@ namespace Test.Client.Showcase
         private readonly EventSystem input;
         private readonly Text status;
         private readonly Action cancelLoad, cancelReturn, goBack;
+        private readonly Button quickMatch;
         private GameObject focusBeforePrompt;
         private ShowcasePhase? previous;
         private bool promptWasVisible;
@@ -39,7 +40,7 @@ namespace Test.Client.Showcase
         internal readonly Button[] Cards = new Button[Titles.Length];
         internal readonly Button Cancel, Back, Retry, Stay, Forfeit;
 
-        internal ShowcaseHubView(Transform owner, Action<ShowcaseRoute> enter, Action cancel, Action back,
+        internal ShowcaseHubView(Transform owner, Action<ShowcaseRoute> enter, Action findMatch, Action cancel, Action back,
             Action retry, Action stay, Action forfeit)
         {
             cancelLoad = cancel;
@@ -61,34 +62,23 @@ namespace Test.Client.Showcase
             for (int i = 0; i < Cards.Length; i++)
             {
                 var route = (ShowcaseRoute)i;
-                float left = i % 2 == 0 ? -464 : 12;
-                float bottom = 70 - (i / 2) * 88;
-                var card = MakeButton(lobby, Titles[i], "", new Rect(left, bottom, 452, 76), () => enter(route));
-                Cards[i] = card;
-                var rect = (RectTransform)card.transform;
-                var accent = Fill(rect, "Accent", Accents[i]);
-                accent.anchorMax = new Vector2(0, 1);
-                accent.sizeDelta = new Vector2(5, 0);
-                accent.GetComponent<Image>().raycastTarget = false;
-                Label(rect, Titles[i], 25, Ink, new Rect(-198, 0, 392, 34), FontStyle.Bold);
-                Label(rect, Descriptions[i], 17, Muted, new Rect(-198, -30, 392, 28));
+                Cards[i] = MakeCard(i, Titles[i], Titles[i], Descriptions[i], Accents[i], () => enter(route));
             }
-            for (int i = 0; i < Cards.Length; i++)
+            quickMatch = MakeCard(Cards.Length, "M001 Quick Match", "Find Match", "Queue for local M001 matchmaking", Mint, findMatch);
+            var lobbyButtons = new Button[Cards.Length + 1];
+            Array.Copy(Cards, lobbyButtons, Cards.Length);
+            lobbyButtons[Cards.Length] = quickMatch;
+            for (int i = 0; i < lobbyButtons.Length; ++i)
             {
                 int peer = i ^ 1;
-                int above = i - 2;
-                int below = i + 2;
-                int column = i % 2;
-                int lastInColumn = (Cards.Length - 1 - column) / 2 * 2 + column;
-                var links = new Navigation
+                lobbyButtons[i].navigation = new Navigation
                 {
                     mode = Navigation.Mode.Explicit,
-                    selectOnLeft = peer < Cards.Length ? Cards[peer] : null,
-                    selectOnRight = peer < Cards.Length ? Cards[peer] : null,
-                    selectOnUp = Cards[above >= 0 ? above : lastInColumn],
-                    selectOnDown = Cards[below < Cards.Length ? below : column]
+                    selectOnLeft = lobbyButtons[peer],
+                    selectOnRight = lobbyButtons[peer],
+                    selectOnUp = lobbyButtons[(i + lobbyButtons.Length - 2) % lobbyButtons.Length],
+                    selectOnDown = lobbyButtons[(i + 2) % lobbyButtons.Length]
                 };
-                Cards[i].navigation = links;
             }
             status = Label(lobby, "", 20, Ink, new Rect(-464, -326, 706, 62));
             Cancel = MakeButton(lobby, "Cancel loading", "Cancel", new Rect(256, -318, 208, 50), cancel);
@@ -128,6 +118,7 @@ namespace Test.Client.Showcase
             Cancel.gameObject.SetActive(loading);
             Retry.gameObject.SetActive(error);
             foreach (var card in Cards) card.interactable = selectable;
+            quickMatch.interactable = selectable;
             status.text = phase switch
             {
                 ShowcasePhase.Loading => $"Loading {Titles[(int)route]}…",
@@ -180,6 +171,21 @@ namespace Test.Client.Showcase
         }
 
         private static void Select(GameObject target) => EventSystem.current?.SetSelectedGameObject(target);
+
+        private Button MakeCard(int slot, string name, string title, string description, Color accentColor, Action action)
+        {
+            float left = slot % 2 == 0 ? -464 : 12;
+            float bottom = 70 - (slot / 2) * 88;
+            var card = MakeButton(lobby, name, "", new Rect(left, bottom, 452, 76), action);
+            var rect = (RectTransform)card.transform;
+            var accent = Fill(rect, "Accent", accentColor);
+            accent.anchorMax = new Vector2(0, 1);
+            accent.sizeDelta = new Vector2(5, 0);
+            accent.GetComponent<Image>().raycastTarget = false;
+            Label(rect, title, 25, Ink, new Rect(-198, 0, 392, 34), FontStyle.Bold);
+            Label(rect, description, 17, Muted, new Rect(-198, -30, 392, 28));
+            return card;
+        }
 
         private Button MakeButton(RectTransform parent, string name, string caption, Rect bounds, Action action)
         {

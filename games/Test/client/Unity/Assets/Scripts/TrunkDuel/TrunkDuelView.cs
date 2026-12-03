@@ -25,6 +25,7 @@ namespace Test.Client.TrunkDuel
         private DuelBoardUi board;
         private EventSystem input;
         private Action returnToHub;
+        private Action<string> rememberDuelProfile;
         private bool leavingStandalone;
         private double elapsed;
         private bool mounted;
@@ -52,7 +53,11 @@ namespace Test.Client.TrunkDuel
             return Task.CompletedTask;
         }
 
-        internal void AttachToHub(Action back) => returnToHub = back;
+        internal void AttachToHub(Action back, Action<string> rememberProfile)
+        {
+            returnToHub = back;
+            rememberDuelProfile = rememberProfile;
+        }
 
         internal void CommitHubEntry()
         {
@@ -86,12 +91,14 @@ namespace Test.Client.TrunkDuel
         protected override void Update()
         {
             base.Update();
+            PollMatchmaking();
             PollOnline();
             if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {
-                if (ProgressionOpen) CloseProgression();
-                else Leave();
+                if (!ProgressionOpen) Leave();
+                else if (MatchmakingActive) RequestCancelMatchmaking();
+                else if (matchmakingCleanup.IsCompleted) CloseProgression();
             }
         }
 

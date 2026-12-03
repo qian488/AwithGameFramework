@@ -10,7 +10,7 @@ using Newtonsoft.Json;
 
 namespace Test.Application.TrunkDuel
 {
-    public sealed class DuelOnlineState
+    public sealed partial class DuelOnlineState
     {
         public string RoomCode { get; set; }
         public string SeatToken { get; set; }
@@ -29,17 +29,29 @@ namespace Test.Application.TrunkDuel
         public HttpStatusCode StatusCode { get; }
     }
 
-    public sealed class DuelOnlineClient : IDisposable
+    public sealed partial class DuelOnlineClient : IDisposable
     {
         public const int DefaultPort = 17850;
-        private readonly HttpClientTransport transport = new HttpClientTransport(
-            new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }, 64 * 1024);
+        private readonly IHttpTransport transport;
         private readonly Uri address;
+        private readonly bool usesNativeTimeout;
 
         public DuelOnlineClient(int port = DefaultPort)
         {
             if (port < 1 || port > 65535) throw new ArgumentOutOfRangeException(nameof(port));
             address = new Uri($"http://127.0.0.1:{port}/trunk-duel/");
+            transport = new HttpClientTransport(new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false }, 64 * 1024);
+            usesNativeTimeout = true;
+        }
+
+        public DuelOnlineClient(Uri loopbackOrigin, IHttpTransport transport)
+        {
+            if (loopbackOrigin == null || !loopbackOrigin.IsAbsoluteUri || !loopbackOrigin.IsLoopback ||
+                (loopbackOrigin.Scheme != Uri.UriSchemeHttp && loopbackOrigin.Scheme != Uri.UriSchemeHttps) ||
+                loopbackOrigin.UserInfo.Length != 0)
+                throw new ArgumentOutOfRangeException(nameof(loopbackOrigin), "M001 requires a local HTTP or HTTPS origin.");
+            address = new Uri(loopbackOrigin, "/trunk-duel/");
+            this.transport = transport ?? throw new ArgumentNullException(nameof(transport));
         }
 
         public Task<DuelOnlineState> CreateAsync(CancellationToken token = default) => ReadAsync("create", new { }, token);
@@ -79,11 +91,11 @@ namespace Test.Application.TrunkDuel
             ReadAsync("command", new { roomCode, seatToken, sequence, kind, source, target }, token);
 
         public async Task LeaveAsync(string roomCode, string seatToken, CancellationToken token = default) =>
-            await SendAsync("leave", new { roomCode, seatToken }, token).ConfigureAwait(false);
+            await SendAsync("leave", new { roomCode, seatToken }, token);
 
         private async Task<DuelOnlineState> ReadAsync(string route, object payload, CancellationToken token)
         {
-            var state = await DecodeAsync<DuelOnlineState>(route, payload, token).ConfigureAwait(false);
+            var state = await DecodeAsync<DuelOnlineState>(route, payload, token);
             if (state.Match != null && state.Seat is 0 or 1 && !string.IsNullOrEmpty(state.RoomCode) &&
                 !string.IsNullOrEmpty(state.SeatToken) && state.Sequence >= 0) return state;
             throw new DuelOnlineException(0, "Invalid M001 match state.");
@@ -91,7 +103,7 @@ namespace Test.Application.TrunkDuel
 
         private async Task<T> DecodeAsync<T>(string route, object payload, CancellationToken token) where T : class
         {
-            var response = await SendAsync(route, payload, token).ConfigureAwait(false);
+            var response = await SendAsync(route, payload, token);
             try
             {
                 return JsonConvert.DeserializeObject<T>(Encoding.UTF8.GetString(response.Body))
@@ -105,13 +117,14 @@ namespace Test.Application.TrunkDuel
 
         private async Task<TransportResponse> SendAsync(string route, object payload, CancellationToken token)
         {
-            using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
-            deadline.CancelAfter(TimeSpan.FromSeconds(2));
+            using var deadline = usesNativeTimeout ? CancellationTokenSource.CreateLinkedTokenSource(token) : null;
+            deadline?.CancelAfter(TimeSpan.FromSeconds(2));
             var request = new TransportRequest(new Uri(address, route), HttpMethod.Post,
                 Encoding.UTF8.GetBytes(JsonConvert.SerializeObject(payload)), "application/json");
             try
             {
-                var response = await transport.SendAsync(request, deadline.Token).ConfigureAwait(false);
+                // Browser transport completes on Unity's event loop, with no worker thread pool.
+                var response = await transport.SendAsync(request, deadline?.Token ?? token);
                 if (response.IsSuccessStatusCode) return response;
                 throw new DuelOnlineException((HttpStatusCode)response.StatusCode,
                     $"M001 server returned HTTP {response.StatusCode}.");
@@ -126,6 +139,6 @@ namespace Test.Application.TrunkDuel
             }
         }
 
-        public void Dispose() => transport.Dispose();
+        public void Dispose() => (transport as IDisposable)?.Dispose();
     }
 }

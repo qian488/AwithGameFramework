@@ -42,6 +42,12 @@ namespace Test.Application.TrunkDuel
         public Task<DuelProfile> GetAsync(string name, CancellationToken token = default) =>
             WithProfileAsync(name, (key, save, _) => Task.FromResult(Snapshot(key, save)), token);
 
+        public Task<DuelMatchHistory> HistoryAsync(string name, CancellationToken token = default) =>
+            WithProfileAsync(name, (_, save, _) => Task.FromResult(new DuelMatchHistory(save.Receipts
+                .OrderByDescending(pair => pair.Value.CompletedAt).ThenBy(pair => pair.Key).Take(20).Select(pair =>
+                    new DuelMatchHistoryEntry(pair.Key, pair.Value.Opponent, pair.Value.Outcome, pair.Value.Gold,
+                        pair.Value.Shards, pair.Value.CompletedAt)).ToArray())), token);
+
         public Task<DuelProfile> ClaimWelcomeMailAsync(string name, CancellationToken token = default) =>
             WithProfileAsync(name, async (key, save, store) =>
             {
@@ -108,7 +114,7 @@ namespace Test.Application.TrunkDuel
         }
 
         public Task<DuelProfileReceipt> SettleAsync(string name, Guid matchId, DuelProfileOutcome outcome,
-            CancellationToken token = default, DateTimeOffset? completedAt = null)
+            CancellationToken token = default, DateTimeOffset? completedAt = null, string opponent = null)
         {
             if (matchId == Guid.Empty) throw new ArgumentException("A stable match ID is required.", nameof(matchId));
             DuelProfileReceipt receipt = outcome switch
@@ -131,7 +137,8 @@ namespace Test.Application.TrunkDuel
                 save.Shards = checked(save.Shards + receipt.Shards);
                 save.Receipts.Add(matchId, new SavedReceipt
                 {
-                    Outcome = outcome, Gold = receipt.Gold, Shards = receipt.Shards, CompletedAt = completedAt ?? clock()
+                    Outcome = outcome, Gold = receipt.Gold, Shards = receipt.Shards, CompletedAt = completedAt ?? clock(),
+                    Opponent = opponent
                 });
                 await SaveAsync(store, save, token).ConfigureAwait(false);
                 return receipt;
@@ -230,6 +237,7 @@ namespace Test.Application.TrunkDuel
             [JsonProperty(Required = Required.Always)] public int Gold { get; set; }
             [JsonProperty(Required = Required.Always)] public int Shards { get; set; }
             public DateTimeOffset? CompletedAt { get; set; }
+            public string Opponent { get; set; }
         }
 
         private sealed class LegacyProfile

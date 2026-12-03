@@ -116,8 +116,11 @@ namespace Test.Client.TrunkDuel
 
         internal void ResetTheme() => SetTheme(Background, Panel, Gold);
 
-        internal Button AddSupplementalButton(string name, string caption, Action action) =>
-            MakeButton(name, caption, -166 + supplementalButtons++ * 146, 281, 138, action, Pale, out _);
+        internal Button AddSupplementalButton(string name, string caption, Action action, bool shareLastSlot = false)
+        {
+            int slot = shareLastSlot ? supplementalButtons - 1 : supplementalButtons++;
+            return MakeButton(name, caption, -166 + slot * 146, 281, 138, action, Pale, out _);
+        }
 
         internal InputField AddRoomCode()
         {

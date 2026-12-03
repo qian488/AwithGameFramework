@@ -30,6 +30,8 @@ namespace Test.Client.Showcase
         private TrunkDuelView duel;
         private CombatShowcase combat;
         private PvpClientShowcase pvp;
+        private string duelProfileName;
+        private bool retryQuickMatch;
         private bool confirming;
         private bool stopped;
         private Exception displayedFailure;
@@ -43,7 +45,7 @@ namespace Test.Client.Showcase
 
         protected override void ConfigureHost(GameHost host)
         {
-            view = new ShowcaseHubView(transform, Enter, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
+            view = new ShowcaseHubView(transform, Enter, FindDuelMatch, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
             var resources = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
             sceneSession = new GameplaySceneSession(host.Context, resources, gameObject.scene, handOffInput: true, leaving: LeaveRouteAsync);
             navigation = new ShowcaseNavigation(host.Context, OpenAsync, CloseAsync);
@@ -85,9 +87,12 @@ namespace Test.Client.Showcase
         }
 
         private void Enter(ShowcaseRoute route) => _ = EnterAsync(route);
-        private async Task EnterAsync(ShowcaseRoute route)
+        private void FindDuelMatch() => _ = EnterAsync(ShowcaseRoute.TrunkDuel, quickMatch: true);
+
+        private async Task EnterAsync(ShowcaseRoute route, bool quickMatch = false)
         {
-            if (!IsReady || stopped) return;
+            if (!IsReady || stopped || Phase is not (ShowcasePhase.Lobby or ShowcasePhase.LoadFailed)) return;
+            retryQuickMatch = quickMatch;
             Task entering = navigation.EnterAsync(route);
             Refresh();
             await entering;
@@ -97,7 +102,11 @@ namespace Test.Client.Showcase
                 view.SuspendLobbyInput();
                 sceneSession.CommitInput();
                 if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
-                if (route == ShowcaseRoute.TrunkDuel) duel?.CommitHubEntry();
+                if (route == ShowcaseRoute.TrunkDuel)
+                {
+                    duel.CommitHubEntry();
+                    if (quickMatch) duel.OpenMatchmaking(duelProfileName);
+                }
             }
             Refresh();
         }
@@ -111,7 +120,7 @@ namespace Test.Client.Showcase
         private void Retry()
         {
             if (Phase == ShowcasePhase.ReturnFailed) _ = ReturnAsync();
-            else Enter(navigation.Selected);
+            else _ = EnterAsync(navigation.Selected, retryQuickMatch);
         }
 
         private void RequestReturn()
@@ -230,7 +239,7 @@ namespace Test.Client.Showcase
                 case ShowcaseRoute.TrunkDuel:
                     Require(duel);
                     await GameplaySceneSession.WaitUntilReadyAsync(() => duel.Initialized, duel, token);
-                    duel.AttachToHub(RequestReturn);
+                    duel.AttachToHub(RequestReturn, name => duelProfileName = name);
                     break;
             }
 

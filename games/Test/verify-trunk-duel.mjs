@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { createWriteStream } from 'node:fs';
-import { access, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { access, mkdir, readFile, rename, writeFile } from 'node:fs/promises';
 import { createServer, request as forward } from 'node:http';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -176,7 +176,7 @@ async function joined(clients, stageName = 'assembled') {
     const marker = stageName === 'assembled' ? 'created' : 'recreated-host';
     const created = await stage(clients[0], marker);
     assert.ok(created.room);
-    await writeFile(join(clients[1].directory, stageName === 'assembled' ? 'join.txt' : 'rejoin.txt'), created.room);
+    await writeSignal(join(clients[1].directory, stageName === 'assembled' ? 'join.txt' : 'rejoin.txt'), created.room);
     const [host, guest] = await Promise.all(clients.map(client => stage(client, stageName)));
     assert.equal(host.room, created.room);
     assert.equal(guest.room, created.room);
@@ -186,7 +186,13 @@ async function joined(clients, stageName = 'assembled') {
 }
 
 function signal(clients, stageName) {
-    return Promise.all(clients.map(client => writeFile(join(client.directory, `${stageName}.txt`), 'go')));
+    return Promise.all(clients.map(client => writeSignal(join(client.directory, `${stageName}.txt`), 'go')));
+}
+
+async function writeSignal(path, message) {
+    const pending = path + '.tmp';
+    await writeFile(pending, message);
+    await rename(pending, path);
 }
 
 function stage(client, stageName) {

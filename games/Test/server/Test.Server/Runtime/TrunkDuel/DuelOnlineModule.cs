@@ -13,7 +13,7 @@ using Test.Domain.TrunkDuel;
 
 namespace Test.Server.TrunkDuel
 {
-    internal sealed class DuelOnlineModule : GameModule
+    internal sealed partial class DuelOnlineModule : GameModule
     {
         private const int Rate = DuelSession.TicksPerSecond;
         private const int IdleTicks = Rate;
@@ -49,6 +49,7 @@ namespace Test.Server.TrunkDuel
         {
             rules = await DuelCatalog.LoadAsync(token);
             profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
+            await ReplayPendingSettlementsAsync(token);
             web = hosting.Build(port, localDuel: true);
             web.Use(async (request, next) =>
             {
@@ -69,6 +70,9 @@ namespace Test.Server.TrunkDuel
             web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
             web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
             web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);
+            web.MapPost("/trunk-duel/queue", (Func<QueueRequest, CancellationToken, Task<IResult>>)QueueMatchAsync);
+            web.MapPost("/trunk-duel/cancel-queue", (Func<CancelQueueRequest, IResult>)CancelMatch);
+            web.MapPost("/trunk-duel/history", (Func<ProfileRequest, CancellationToken, Task<IResult>>)HistoryAsync);
             await web.StartAsync(token);
         }
 
@@ -77,7 +81,14 @@ namespace Test.Server.TrunkDuel
             if (web == null) return;
             using var deadline = CancellationTokenSource.CreateLinkedTokenSource(token);
             deadline.CancelAfter(TimeSpan.FromSeconds(5));
-            try { await web.StopAsync(deadline.Token); }
+            try
+            {
+                await web.StopAsync(deadline.Token);
+                Room[] finishedMatches;
+                lock (gate)
+                    finishedMatches = rooms.Values.Where(room => AutoSettlement(room) == DuelAutoSettlement.Pending).ToArray();
+                await Task.WhenAll(finishedMatches.Select(room => EnsureSettlementIntentAsync(room, deadline.Token)));
+            }
             finally { await web.DisposeAsync(); }
         }
 
@@ -92,21 +103,31 @@ namespace Test.Server.TrunkDuel
                     elapsed -= step;
                     ++clock;
                     foreach (Room room in rooms.Values.ToArray()) Advance(room);
+                    TrimQueue();
                 }
             }
         }
 
         private void Advance(Room room)
         {
+            if (room.QueueEntries != null && room.Match.Phase == DuelPhase.WaitingForOpponent)
+            {
+                var idle = room.Seats.FirstOrDefault(seat => clock - seat.LastSeen > QueueIdleTicks);
+                if (idle != null) DropUnstartedRoom(room, idle);
+                return;
+            }
+
             if (room.Match.Phase is DuelPhase.WaitingForOpponent or DuelPhase.Finished)
             {
-                if (clock - room.LastActivity > RoomRetentionTicks) rooms.Remove(room.Code);
+                ScheduleSettlement(room);
+                if (clock - room.LastActivity > RoomRetentionTicks && AutoSettlement(room) != DuelAutoSettlement.Pending)
+                    RemoveRoom(room);
                 return;
             }
 
             bool hostExpired = clock - room.Seats[0].LastSeen > ReconnectTicks;
             bool guestExpired = clock - room.Seats[1].LastSeen > ReconnectTicks;
-            if (hostExpired && guestExpired) rooms.Remove(room.Code);
+            if (hostExpired && guestExpired) RemoveRoom(room);
             else if (hostExpired || guestExpired) room.Match.Forfeit(hostExpired ? 0 : 1);
             else if (!IsPaused(room)) room.Match.Step();
             StampCompleted(room);
@@ -121,13 +142,7 @@ namespace Test.Server.TrunkDuel
             {
                 if (!readiness.Snapshot().Ready) return Results.StatusCode(503);
                 if (rooms.Count >= RoomLimit) return Results.StatusCode(429);
-                string code;
-                do { code = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)); }
-                while (rooms.ContainsKey(code));
-                var match = new DuelSession(rules, 20261201, versusHuman: true);
-                if (profile != null) match.TrySetRoster(0, profile.CreateRoster(rules));
-                var room = new Room(code, match, new Seat(0, clock, profile?.Name));
-                rooms.Add(code, room);
+                var room = CreateRoom(profile);
                 return Reply(room, room.Seats[0]);
             }
         }
@@ -158,6 +173,7 @@ namespace Test.Server.TrunkDuel
             {
                 if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
                 Touch(room, seat);
+                AcknowledgeSeat(room, seat);
                 return Reply(room, seat);
             }
         }
@@ -176,6 +192,7 @@ namespace Test.Server.TrunkDuel
             {
                 if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
                 Touch(room, seat);
+                AcknowledgeSeat(room, seat);
                 if (request.Sequence == seat.Sequence)
                     return request == seat.LastCommand ? Reply(room, seat, seat.Accepted) : Results.Conflict();
                 if (request.Sequence - 1 != seat.Sequence) return Results.Conflict();
@@ -193,15 +210,7 @@ namespace Test.Server.TrunkDuel
             lock (gate)
             {
                 if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NoContent();
-                if (room.Match.Phase == DuelPhase.WaitingForOpponent) rooms.Remove(room.Code);
-                else
-                {
-                    room.Match.Forfeit(seat.Index);
-                    StampCompleted(room);
-                    seat.Left = true;
-                    room.LastActivity = clock;
-                    if (room.Seats.All(member => member.Left) && room.Seats.All(member => member.Profile == null)) rooms.Remove(room.Code);
-                }
+                ReleaseSeat(room, seat);
                 return Results.NoContent();
             }
         }
@@ -209,21 +218,34 @@ namespace Test.Server.TrunkDuel
         private async Task<IResult> SettleAsync(SeatRequest request, CancellationToken token)
         {
             string profile;
+            string opponent;
             Guid matchId;
             DuelProfileOutcome outcome;
             DateTimeOffset? completedAt;
+            Task<SettlementAttempt> automatic = null;
+            bool queued;
             lock (gate)
             {
                 if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
-                if (room.Match.Phase != DuelPhase.Finished || seat.Profile == null) return Results.Conflict();
+                if (room.Match.Phase != DuelPhase.Finished || seat.Profile == null ||
+                    (room.QueueEntries != null && room.Match.ForfeitedSeat != -1)) return Results.Conflict();
                 Touch(room, seat);
                 profile = seat.Profile;
+                opponent = room.Seats[1 - seat.Index]?.Profile;
                 matchId = room.MatchId;
                 completedAt = room.CompletedAt;
-                outcome = room.Match.Winner == -1 ? DuelProfileOutcome.Draw :
-                    room.Match.Winner == seat.Index ? DuelProfileOutcome.Win : DuelProfileOutcome.Loss;
+                outcome = Outcome(room.Match.Winner, seat.Index);
+                queued = room.QueueEntries != null;
+                if (queued)
+                {
+                    ScheduleSettlement(room);
+                    automatic = room.Settlement;
+                }
             }
-            return await ProfileOperationAsync(() => profiles.SettleAsync(profile, matchId, outcome, token, completedAt));
+
+            if (queued && (automatic == null || !(await automatic.WaitAsync(token)).Saved))
+                return Results.StatusCode(503);
+            return await ProfileOperationAsync(() => profiles.SettleAsync(profile, matchId, outcome, token, completedAt, opponent));
         }
 
         private Task<IResult> ProfileAsync(ProfileRequest request, CancellationToken token) =>
@@ -243,7 +265,9 @@ namespace Test.Server.TrunkDuel
 
         private void StampCompleted(Room room)
         {
-            if (room.Match.Phase == DuelPhase.Finished) room.CompletedAt ??= utcNow();
+            if (room.Match.Phase != DuelPhase.Finished) return;
+            room.CompletedAt ??= utcNow();
+            ScheduleSettlement(room);
         }
 
         private async Task<IResult> WithOptionalProfileAsync(string name, Func<DuelProfile, IResult> use, CancellationToken token)
@@ -262,7 +286,9 @@ namespace Test.Server.TrunkDuel
             catch (IOException) { return Results.StatusCode(500); }
         }
 
-        private IResult Reply(Room room, Seat seat, bool accepted = false) => Results.Ok(new DuelOnlineState
+        private IResult Reply(Room room, Seat seat, bool accepted = false) => Results.Ok(Capture(room, seat, accepted));
+
+        private DuelOnlineState Capture(Room room, Seat seat, bool accepted = false) => new DuelOnlineState
         {
             RoomCode = room.Code,
             SeatToken = seat.Token,
@@ -270,8 +296,9 @@ namespace Test.Server.TrunkDuel
             Sequence = seat.Sequence,
             CommandAccepted = accepted,
             Paused = IsPaused(room),
-            Match = room.Match.Capture()
-        });
+            Match = room.Match.Capture(),
+            AutoSettlement = AutoSettlement(room)
+        };
 
         private bool IsPaused(Room room) => room.Match.Phase is not (DuelPhase.WaitingForOpponent or DuelPhase.Finished) &&
             room.Seats.Any(seat => clock - seat.LastSeen > IdleTicks);
@@ -308,6 +335,9 @@ namespace Test.Server.TrunkDuel
             internal DuelSession Match { get; }
             internal Seat[] Seats { get; }
             internal long LastActivity { get; set; }
+            internal QueueEntry[] QueueEntries { get; set; }
+            internal Task<SettlementAttempt> Settlement { get; set; }
+            internal long SettlementRetryAt { get; set; }
         }
 
         private sealed class Seat
@@ -322,6 +352,7 @@ namespace Test.Server.TrunkDuel
             internal CommandRequest LastCommand { get; set; }
             internal bool Accepted { get; set; }
             internal bool Left { get; set; }
+            internal bool AssignmentAcknowledged { get; set; }
         }
 
         private sealed record ProfileRequest(string Profile);

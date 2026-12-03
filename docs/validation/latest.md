@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test M001 本机 WebGL 与快捷匹配（2026-12-02）
+
+- Unity **2022.3.16f1** WebGL Release 在 Chrome **158.0.8127.38** 运行。鼠标实测召唤、拖拽合成和人机终局。随后两页经过本机同源预览服务取消并重进匹配队列、自动入房、四回合完赛、查询战绩并重试结算。双方终局一致，各档案只入账一次。构建和浏览器报告位于 `artifacts/game-unity/Test/20261202-174229-5557dee6`。
+- M001 本机 HTTP 专项 **6/6**，覆盖一方写入失败后的强制停止与补发。Unity EditMode **16/16**、PlayMode **42/42**，Windows Release 房间码、重连和重新建房回归通过。 [启动与复跑](../../games/Test/design/trunk-reproduction/verification.md#本机-webgl-与快捷匹配)
+
 ## Test M001 本机联机、试炼与档案（2026-12-02）
 
 - Unity **2022.3.16f1** 同步后通过 Test 原工程后台编译。隔离导入、EditMode **16/16**、PlayMode **42/42** 和九场景 Windows Release 构建通过。PlayMode 从大厅完成首关、退出重进后读回两星并进入第二关，同时核对两关主题和缺失资源诊断。用例报告位于 `artifacts/game-unity/Test/20261202-143550-1667a5d6/summary.json`。

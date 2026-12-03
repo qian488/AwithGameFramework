@@ -55,11 +55,17 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 从仓库根目录运行 `powershell -File tools/game.ps1 run-server -Name Test`。在同一台机器打开两个 Windows Player，或打开 Unity 的 Test 工程和一个 Windows Player，分别从大厅进入 **M001 Duel**。
 
+也可以直接在大厅点击 **Find Match**。两边使用不同的本机昵称，入队后会自动进入对局。等待时可取消。正常完赛后，**Profile → Match history** 会显示对手、胜负、时间和奖励。同一个大厅会话会记住上次加载的昵称。
+
 1. 如需保留奖励和阵容，在两个客户端分别打开 **Profile**，输入不同的本机昵称，点击 **Load profile**。档案在入座时选定，后续阵容或升级用于下一局。
 2. 两端打开 **Local Multiplayer**。一端点击 **Create Room**，另一端输入房间码并点击 **Join Room**。准备后分别点击 **Ready** 开战，或等准备倒计时结束。掉线时对局暂缓，在保留期内保持客户端打开可自动恢复。重启服务端后重新建房。
 3. 有档案的玩家在终局用 **Claim result** 领取本局奖励。重复领取返回同一收据。**Profile** 可轮换候选英雄顺序，并消耗 3 金币和 1 碎片将一名英雄升一级。档案中也可领取首局邮件和周活动奖励。 [服务配置和奖励规则](server/Test.Server/README.md#m001-本机双人)
 
 基础棋盘和英雄参数、试炼阵容与评星门槛分别维护在两份配置中。每关通过 `ThemeKey` 读取自制的配色资源，缺少资源时会在试炼窗口提示具体键名。修改配置后执行 `game.ps1 config -Name Test` 和 `game.ps1 sync -Name Test`。 [棋盘与英雄配置](configuration/Data/TrunkDuel.json) · [试炼配置](configuration/Data/TrunkDuelTrial.json) · [配色资源](client/Unity/Assets/Resources/TrunkDuel/TrialThemes) · [复跑与结果](design/trunk-reproduction/verification.md)
+
+### 本机 WebGL
+
+用 Unity 2022.3.16f1 构建 **ShowcaseHub** 与 **TrunkDuel**，然后通过本机预览脚本启动浏览器入口及隔离的 Test.Server。两页打开脚本打印的 `M001_WEBGL_URL`，可使用 **M001 Duel** 练习或用 **Find Match** 联调。 [构建和启动命令](design/trunk-reproduction/verification.md#本机-webgl-与快捷匹配)
 
 ## BBads 背包战斗
 
