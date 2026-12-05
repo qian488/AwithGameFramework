@@ -48,6 +48,14 @@ namespace Test.Client.TrunkDuel
                 if (report.profile != null)
                     ShowcasePlayerSmoke.Need(duel.OnlineSeatedProfileName == report.profile, "Host entered using the loaded profile");
                 await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Both seats joined");
+                if (scenario == "strategy")
+                {
+                    await VerifyPreparationStrategyAsync(duel, output, report, host);
+                    await Press(duel, "Return to Showcase");
+                    await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+                    report.passed = true;
+                    return;
+                }
                 if (scenario == "recovery")
                 {
                     await BuildOpening(duel, host ? 6 : 5);
@@ -122,6 +130,77 @@ namespace Test.Client.TrunkDuel
                 Emit(output, "result", report);
                 UnityEngine.Application.Quit(report.passed ? 0 : 1);
             }
+        }
+
+        private static async Task VerifyPreparationStrategyAsync(TrunkDuelView duel, string output, SmokeReport report, bool host)
+        {
+            if (host)
+            {
+                await BuildOpening(duel, 1);
+                var state = duel.OnlineState;
+                var board = state.Match.Seats[state.Seat];
+                var selection = Find<RectTransform>(duel, "Your cell 0");
+                var pointer = new PointerEventData(EventSystem.current) { button = PointerEventData.InputButton.Left };
+                ExecuteEvents.Execute(selection.gameObject, pointer, ExecuteEvents.pointerClickHandler);
+                await WaitForTextAsync(duel, "Sell Hero Caption", text => text.Contains($"+{board.Cells[0].Stars} food"));
+                await Press(duel, "Sell Hero");
+                await WaitState(duel, next => next.Sequence > state.Sequence && next.Match.Seats[state.Seat].Cells[0] == null &&
+                    next.Match.Seats[state.Seat].Food == board.Food + board.Cells[0].Stars, "Sale frees the slot and refunds food");
+                var sale = duel.OnlineState.Match.Seats[state.Seat];
+                await BuildOpening(duel, 1);
+                var returned = duel.OnlineState.Match.Seats[state.Seat];
+                ShowcasePlayerSmoke.Need(returned.Cells[0] != null && returned.Food == sale.Food - duel.Match.Rules.SummonCost,
+                    "Summoning fills the freed slot at the expected price");
+                Emit(output, "sold", new SaleMarker { before = board.Food, after = sale.Food, resummoned = returned.Food });
+                await BuildOpening(duel, 4);
+            }
+            else await BuildOpening(duel, 2);
+
+            Emit(output, "assembled", Snapshot(duel.OnlineState));
+            await WaitFile(output, "ready");
+            await Press(duel, "Ready");
+            await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 2 } &&
+                state.Match.Seats[state.Seat].BlessingOffers.Count == 2, "Round two blessing offer");
+            var offers = duel.OnlineState.Match.Seats[duel.OnlineState.Seat].BlessingOffers;
+            ShowcasePlayerSmoke.Need(offers[0].Id != offers[1].Id, "The round offers two distinct blessings");
+            for (int index = 0; index < offers.Count; index++)
+            {
+                string name = offers[index].Name;
+                await WaitForTextAsync(duel, $"Blessing Option {index + 1} Caption", text => text.Contains(name));
+            }
+            int choice = host ? 0 : 1;
+            await Press(duel, $"Blessing Option {choice + 1}");
+            await WaitState(duel, state => state.Match.Seats[state.Seat].Blessing?.Id == offers[choice].Id &&
+                state.Match.Seats[state.Seat].BlessingOffers.Count == 0, "Selected blessing replaces the offer");
+            await WaitForTextAsync(duel, "Active Blessing", text => text.Contains(offers[choice].Name));
+            await WaitState(duel, state => state.Match.Seats.All(seat => seat.Blessing != null), "Both choices visible in authoritative state");
+            Emit(output, "chosen", Snapshot(duel.OnlineState));
+            if (host)
+            {
+                await WaitState(duel, state => state.Paused, "Guest disconnected after making its choice");
+                Emit(output, "paused", Snapshot(duel.OnlineState));
+            }
+            else
+            {
+                await ShowcasePlayerSmoke.WaitAsync(() => duel.OnlineConnectionInterrupted, "Strategy connection interruption");
+                await WaitState(duel, state => !state.Paused && !duel.OnlineConnectionInterrupted, "Same strategy room resumed");
+                await WaitForTextAsync(duel, "Active Blessing", text => text.Contains(offers[choice].Name));
+                Emit(output, "resumed", Snapshot(duel.OnlineState));
+            }
+
+            await WaitFile(output, "finish");
+            await FinishMatch(duel);
+            Emit(output, "settled", Snapshot(duel.OnlineState));
+            await WaitFile(output, "new-room");
+            await Press(duel, "Local Multiplayer");
+            await ShowcasePlayerSmoke.WaitAsync(() => !duel.OnlineActive, "Left finished strategy room");
+            await Press(duel, "Local Multiplayer");
+            report.newRoom = await EnterRoom(duel, output, host, again: true);
+            await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Fresh strategy room");
+            ShowcasePlayerSmoke.Need(duel.OnlineState.Match.Seats.All(seat => seat.Blessing == null && seat.BlessingOffers.Count == 0 &&
+                seat.Cells.All(piece => piece == null)), "Fresh match resets the strategy state");
+            Emit(output, "recreated", Snapshot(duel.OnlineState));
+            await WaitFile(output, "return");
         }
 
         private static async Task RunCompetitiveAsync(string output, SmokeReport report, ShowcaseHub hub, bool host, bool reopen)
@@ -365,6 +444,8 @@ namespace Test.Client.TrunkDuel
             return new MatchMarker
             {
                 room = state.RoomCode, seat = state.Seat, round = match.Round, board = board,
+                blessings = match.Seats.Select(seat => seat.Blessing?.Id ?? 0).ToArray(),
+                offers = match.Seats.Select(seat => seat.BlessingOffers.Count).ToArray(),
                 snapshot = $"{match.Round}:{match.Phase}:{match.RemainingTicks}:{match.Winner}:{match.FightTick}:{board}:{fighters}"
             };
         }
@@ -419,10 +500,14 @@ namespace Test.Client.TrunkDuel
         private sealed class RoomMarker { public string room; }
 
         [Serializable]
+        private sealed class SaleMarker { public int before, after, resummoned; }
+
+        [Serializable]
         private sealed class MatchMarker
         {
             public string room, board, snapshot;
             public int seat, round;
+            public int[] blessings, offers;
         }
 
         [Serializable]

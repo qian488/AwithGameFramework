@@ -50,7 +50,12 @@
         { "name": "HeroHealth", "type": "int[]" },
         { "name": "HeroDamage", "type": "int[]" },
         { "name": "HeroRange", "type": "int[]" },
-        { "name": "HeroSkillBonus", "type": "int[]" }
+        { "name": "HeroSkillBonus", "type": "int[]" },
+        { "name": "BlessingRound", "type": "int" },
+        { "name": "BlessingIds", "type": "int[]" },
+        { "name": "BlessingNames", "type": "string[]" },
+        { "name": "BlessingHealth", "type": "int[]" },
+        { "name": "BlessingDamage", "type": "int[]" }
       ]
     },
     {

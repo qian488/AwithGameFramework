@@ -187,6 +187,8 @@ namespace Test.Server.TrunkDuel
                 "summon" => DuelCommandKind.Summon,
                 "merge" => DuelCommandKind.Merge,
                 "ready" => DuelCommandKind.Ready,
+                "sell" => DuelCommandKind.Sell,
+                "blessing" => DuelCommandKind.ChooseBlessing,
                 _ => 0
             };
             if (kind == 0 || request.Sequence <= 0) return Results.BadRequest();
@@ -375,6 +377,6 @@ namespace Test.Server.TrunkDuel
         private sealed record RosterRequest(string Profile, int[] Candidates);
         private sealed record UpgradeRequest(string Profile, int HeroId);
         private sealed record SeatRequest(string RoomCode, string SeatToken);
-        private sealed record CommandRequest(string RoomCode, string SeatToken, long Sequence, string Kind, int Source, int Target);
+        private sealed record CommandRequest(string RoomCode, string SeatToken, long Sequence, string Kind, int Source = -1, int Target = -1);
     }
 }

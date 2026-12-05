@@ -2,6 +2,8 @@ using System;
 using System.Linq;
 using System.IO;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -13,6 +15,93 @@ namespace Test.Server.Tests
 {
     public sealed partial class PvpServerIntegrationTests
     {
+        [Test]
+        public async Task DuelPreparationCommandsApplyOnceAndRecoverTheSameBlessingState()
+        {
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(30));
+            var token = timeout.Token;
+            string directory = Directory.CreateTempSubdirectory("awith-duel-preparation-").FullName;
+            var listener = new TcpListener(IPAddress.Loopback, 0);
+            listener.Start();
+            int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+            listener.Stop();
+            var options = new ServerOptions { DuelPort = port, DuelProfileDirectory = directory };
+            var readiness = new ServerReadinessState("duel-preparation-test");
+            using var hosting = new ServerWebHosting(options);
+            var module = new DuelOnlineModule(options, hosting, readiness);
+            try
+            {
+                await module.StartAsync(null, token);
+                readiness.SetPhase(ServerReadinessState.Phase.Ready);
+                using var first = new DuelOnlineClient(port);
+                using var second = new DuelOnlineClient(port);
+                var host = await first.CreateAsync(token);
+                var guest = await second.JoinAsync(host.RoomCode, token);
+
+                var summon = await first.CommandAsync(host.RoomCode, host.SeatToken, 1, "summon", token: token);
+                Assert.That(summon.CommandAccepted, Is.True);
+                Assert.That(summon.Match.Seats[0].BlessingOffers, Is.Empty);
+                using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}/trunk-duel/") };
+                using var missingSource = await http.PostAsJsonAsync("command",
+                    new { host.RoomCode, host.SeatToken, Sequence = 2, Kind = "sell" }, token);
+                Assert.That(missingSource.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var unsold = await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                Assert.That(unsold.Sequence, Is.EqualTo(2));
+                Assert.That(unsold.Match.Seats[0].Cells[0], Is.Not.Null);
+                Assert.That(unsold.Match.Seats[0].Food, Is.EqualTo(summon.Match.Seats[0].Food));
+
+                var sold = await first.CommandAsync(host.RoomCode, host.SeatToken, 3, "sell", 0, token: token);
+                var replay = await first.CommandAsync(host.RoomCode, host.SeatToken, 3, "sell", 0, token: token);
+                Assert.That(sold.CommandAccepted, Is.True);
+                Assert.That(replay.CommandAccepted, Is.True);
+                Assert.That(replay.Match.Seats[0].Cells[0], Is.Null);
+                Assert.That(replay.Match.Seats[0].Food, Is.EqualTo(summon.Match.Seats[0].Food + 1));
+                var conflict = Assert.ThrowsAsync<DuelOnlineException>(() =>
+                    first.CommandAsync(host.RoomCode, host.SeatToken, 3, "sell", 1, token: token));
+                Assert.That(conflict.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+
+                await first.CommandAsync(host.RoomCode, host.SeatToken, 4, "ready", token: token);
+                var round = await second.CommandAsync(guest.RoomCode, guest.SeatToken, 1, "ready", token: token);
+                Assert.That(round.Match.Phase, Is.EqualTo(DuelPhase.RoundResult));
+                module.Tick(null, .8);
+                await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                await second.StateAsync(guest.RoomCode, guest.SeatToken, token);
+                module.Tick(null, .7);
+                var preparation = await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                Assert.That(preparation.Match.Round, Is.EqualTo(2));
+                var hostOffers = preparation.Match.Seats[0].BlessingOffers;
+                var guestOffers = preparation.Match.Seats[1].BlessingOffers.Select(offer => offer.Id).ToArray();
+                Assert.That(hostOffers.Select(offer => offer.Id).Distinct().Count(), Is.EqualTo(2));
+                Assert.That(guestOffers.Distinct().Count(), Is.EqualTo(2));
+
+                var invalid = await first.CommandAsync(host.RoomCode, host.SeatToken, 5, "blessing", -1, token: token);
+                Assert.That(invalid.CommandAccepted, Is.False);
+                int chosenId = hostOffers[0].Id;
+                var chosen = await first.CommandAsync(host.RoomCode, host.SeatToken, 6, "blessing", chosenId, token: token);
+                Assert.That(chosen.CommandAccepted, Is.True);
+                var repeated = await first.CommandAsync(host.RoomCode, host.SeatToken, 6, "blessing", chosenId, token: token);
+                Assert.That(repeated.CommandAccepted, Is.True);
+                var secondChoice = await first.CommandAsync(host.RoomCode, host.SeatToken, 7, "blessing", hostOffers[1].Id, token: token);
+                Assert.That(secondChoice.CommandAccepted, Is.False);
+
+                module.Tick(null, 1.1);
+                Assert.That((await first.StateAsync(host.RoomCode, host.SeatToken, token)).Paused, Is.True);
+                using var reconnected = new DuelOnlineClient(port);
+                var restored = await reconnected.StateAsync(guest.RoomCode, guest.SeatToken, token);
+                Assert.That(restored.Paused, Is.False);
+                Assert.That(restored.Sequence, Is.EqualTo(1));
+                Assert.That(restored.Match.Seats[0].Blessing.Id, Is.EqualTo(chosenId));
+                Assert.That(restored.Match.Seats[0].BlessingOffers, Is.Empty);
+                Assert.That(restored.Match.Seats[1].Blessing, Is.Null);
+                Assert.That(restored.Match.Seats[1].BlessingOffers.Select(offer => offer.Id), Is.EqualTo(guestOffers));
+            }
+            finally
+            {
+                await module.StopAsync(null, CancellationToken.None);
+                Directory.Delete(directory, recursive: true);
+            }
+        }
+
         [Test]
         public async Task DuelActivityClosesWithoutBlockingBasicMatchesAndRetainsPreviousAward()
         {

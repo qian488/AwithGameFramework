@@ -55,6 +55,7 @@ namespace Test.Domain.TrunkDuel
         internal DuelHero Hero(int id) => rosterById == null ? Rules.Hero(id) : rosterById[id];
         public int Food { get; private set; }
         public IReadOnlyList<DuelPiece> Cells { get; }
+        public DuelBlessing Blessing { get; private set; }
 
         public void GrantFood(int amount)
         {
@@ -82,6 +83,23 @@ namespace Test.Domain.TrunkDuel
         {
             if ((uint)slot >= cells.Length || cells[slot] != null || !Rules.HasHero(heroId)) return false;
             cells[slot] = new DuelPiece(heroId, 1, 1);
+            return true;
+        }
+
+        public static int SellFood(DuelPiece piece) => piece?.Stars ?? 0;
+
+        public bool TrySell(int slot)
+        {
+            if ((uint)slot >= cells.Length || cells[slot] == null) return false;
+            GrantFood(SellFood(cells[slot]));
+            cells[slot] = null;
+            return true;
+        }
+
+        public bool TryChooseBlessing(int blessingId)
+        {
+            if (Blessing != null || !Rules.TryGetBlessing(blessingId, out var blessing)) return false;
+            Blessing = blessing;
             return true;
         }
 

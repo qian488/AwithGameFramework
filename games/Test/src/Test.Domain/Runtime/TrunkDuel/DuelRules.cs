@@ -29,12 +29,35 @@ namespace Test.Domain.TrunkDuel
         public int SkillBonus { get; }
     }
 
+    public sealed class DuelBlessing
+    {
+        public DuelBlessing(int id, string name, int bonusHealth, int bonusDamage)
+        {
+            if (id <= 0) throw new ArgumentOutOfRangeException(nameof(id));
+            if (string.IsNullOrWhiteSpace(name)) throw new ArgumentException("A blessing name is required.", nameof(name));
+            if (bonusHealth < 0) throw new ArgumentOutOfRangeException(nameof(bonusHealth));
+            if (bonusDamage < 0 || (bonusHealth == 0 && bonusDamage == 0))
+                throw new ArgumentOutOfRangeException(nameof(bonusDamage));
+            Id = id;
+            Name = name;
+            BonusHealth = bonusHealth;
+            BonusDamage = bonusDamage;
+        }
+
+        public int Id { get; }
+        public string Name { get; }
+        public int BonusHealth { get; }
+        public int BonusDamage { get; }
+    }
+
     public sealed class DuelRules
     {
         private readonly Dictionary<int, DuelHero> heroesById;
+        private readonly Dictionary<int, DuelBlessing> blessingsById = new Dictionary<int, DuelBlessing>();
 
         public DuelRules(int columns, int rows, int matchLife, int maxRounds, int foodPerRound,
-            int summonCost, int prepareTicks, int battleTicks, IReadOnlyList<DuelHero> heroes)
+            int summonCost, int prepareTicks, int battleTicks, IReadOnlyList<DuelHero> heroes,
+            int blessingRound = 0, IReadOnlyList<DuelBlessing> blessings = null)
         {
             if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
             if (rows <= 0 || (long)columns * rows > int.MaxValue / 2) throw new ArgumentOutOfRangeException(nameof(rows));
@@ -66,6 +89,20 @@ namespace Test.Domain.TrunkDuel
             PrepareTicks = prepareTicks;
             BattleTicks = battleTicks;
             Heroes = Array.AsReadOnly(pool);
+            blessings ??= Array.Empty<DuelBlessing>();
+            if (blessingRound < 0 || blessingRound > maxRounds) throw new ArgumentOutOfRangeException(nameof(blessingRound));
+            if (blessingRound == 0 ? blessings.Count != 0 : blessings.Count < 2)
+                throw new ArgumentException("An enabled blessing round requires at least two blessings.", nameof(blessings));
+            var configuredBlessings = new DuelBlessing[blessings.Count];
+            for (int i = 0; i < configuredBlessings.Length; i++)
+            {
+                var blessing = blessings[i];
+                if (blessing == null || !blessingsById.TryAdd(blessing.Id, blessing))
+                    throw new ArgumentException("Blessings must have unique IDs.", nameof(blessings));
+                configuredBlessings[i] = blessing;
+            }
+            BlessingRound = blessingRound;
+            Blessings = Array.AsReadOnly(configuredBlessings);
         }
 
         public int Columns { get; }
@@ -77,8 +114,11 @@ namespace Test.Domain.TrunkDuel
         public int PrepareTicks { get; }
         public int BattleTicks { get; }
         public IReadOnlyList<DuelHero> Heroes { get; }
+        public int BlessingRound { get; }
+        public IReadOnlyList<DuelBlessing> Blessings { get; }
 
         internal bool HasHero(int id) => heroesById.ContainsKey(id);
         internal DuelHero Hero(int id) => heroesById[id];
+        internal bool TryGetBlessing(int id, out DuelBlessing blessing) => blessingsById.TryGetValue(id, out blessing);
     }
 }

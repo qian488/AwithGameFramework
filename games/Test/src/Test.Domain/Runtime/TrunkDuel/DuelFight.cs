@@ -5,7 +5,7 @@ namespace Test.Domain.TrunkDuel
 {
     public sealed class DuelFighter
     {
-        internal DuelFighter(int id, int seat, int x, int y, DuelPiece piece, DuelHero hero)
+        internal DuelFighter(int id, int seat, int x, int y, DuelPiece piece, DuelHero hero, DuelBlessing blessing)
         {
             Id = id;
             Seat = seat;
@@ -13,9 +13,9 @@ namespace Test.Domain.TrunkDuel
             Y = y;
             HeroId = piece.HeroId;
             Stars = piece.Stars;
-            MaxHealth = Scale(hero.Health, Stars, piece.Level, 3);
+            MaxHealth = Scale(hero.Health, Stars, piece.Level, 3, blessing?.BonusHealth ?? 0);
             Health = MaxHealth;
-            Damage = Scale(hero.Damage, Stars, piece.Level, 2);
+            Damage = Scale(hero.Damage, Stars, piece.Level, 2, blessing?.BonusDamage ?? 0);
             Range = hero.Range;
             SkillBonus = hero.SkillBonus;
         }
@@ -37,10 +37,10 @@ namespace Test.Domain.TrunkDuel
         internal int SkillBonus { get; }
         internal int AttackCount { get; set; }
 
-        private static int Scale(int basis, int stars, int level, int stepDivisor)
+        private static int Scale(int basis, int stars, int level, int stepDivisor, int bonus)
         {
             long progression = (long)stars - 1 + level - 1;
-            return (int)Math.Min(basis + basis * progression / stepDivisor, int.MaxValue);
+            return (int)Math.Min((long)basis + bonus + basis * progression / stepDivisor, int.MaxValue);
         }
     }
 
@@ -152,7 +152,7 @@ namespace Test.Domain.TrunkDuel
                 int column = index % rules.Columns;
                 int x = seat == 0 ? column : width - 1 - column;
                 int id = seat * board.Cells.Count + index + 1;
-                lineup.Add(new DuelFighter(id, seat, x, index / rules.Columns, piece, board.Hero(piece.HeroId)));
+                lineup.Add(new DuelFighter(id, seat, x, index / rules.Columns, piece, board.Hero(piece.HeroId), board.Blessing));
             }
         }
 

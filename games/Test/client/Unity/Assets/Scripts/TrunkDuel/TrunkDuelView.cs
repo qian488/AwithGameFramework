@@ -31,6 +31,7 @@ namespace Test.Client.TrunkDuel
         private bool mounted;
         private int dragSource = -1;
         private int dragTarget = -1;
+        private int selectedCell = -1;
         private int? pointer;
         private string feedback = "";
 
@@ -76,7 +77,7 @@ namespace Test.Client.TrunkDuel
             token.ThrowIfCancellationRequested();
             Match = new DuelSession(rules, Seed);
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
-                BeginDrag, Drag, EnterCell, EndDrag);
+                BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
@@ -115,6 +116,7 @@ namespace Test.Client.TrunkDuel
             elapsed += deltaSeconds;
             if (elapsed < SecondsPerTick) return;
             DuelPhase previously = Match.Phase;
+            int previousRound = Match.Round;
             while (elapsed >= SecondsPerTick && Match.Phase != DuelPhase.Finished)
             {
                 elapsed -= SecondsPerTick;
@@ -126,6 +128,7 @@ namespace Test.Client.TrunkDuel
                 feedback = "";
                 if (Match.Phase == DuelPhase.Finished) input.SetSelectedGameObject(board.RestartButton.gameObject);
             }
+            if (Match.Round != previousRound) selectedCell = -1;
             Render();
         }
 
@@ -168,6 +171,7 @@ namespace Test.Client.TrunkDuel
             Match = new DuelSession(Match.Rules, Seed);
             elapsed = 0;
             ResetDrag();
+            selectedCell = -1;
             feedback = "";
             input.SetSelectedGameObject(board.SummonButton.gameObject);
             Render();
@@ -176,6 +180,7 @@ namespace Test.Client.TrunkDuel
         private void BeginDrag(int source, PointerEventData data)
         {
             if (!CanPrepare || pointer.HasValue || PlayerCells[source] == null) return;
+            selectedCell = -1;
             pointer = data.pointerId;
             dragSource = source;
             feedback = "";
@@ -215,11 +220,63 @@ namespace Test.Client.TrunkDuel
             PreviewedCells = Array.Empty<int>();
         }
 
+        private void SelectHero(int cell)
+        {
+            if (!CanPrepare || ProgressionOpen || pointer.HasValue || PlayerCells[cell] == null) return;
+            selectedCell = selectedCell == cell ? -1 : cell;
+            feedback = "";
+            Render();
+        }
+
+        private void SellSelectedHero()
+        {
+            if (!CanPrepare || ProgressionOpen || selectedCell < 0 || PlayerCells[selectedCell] == null) return;
+            int slot = selectedCell;
+            feedback = "";
+            if (OnlineActive)
+            {
+                SubmitOnline("sell", slot);
+                return;
+            }
+
+            if (!Match.TrySell(slot)) feedback = "That hero is no longer available to sell.";
+            Render();
+        }
+
+        private void ChooseBlessing(int option)
+        {
+            if (!CanPrepare || ProgressionOpen) return;
+            var state = OnlineState;
+            var seat = (state?.Match ?? Match.Capture()).Seats[state?.Seat ?? 0];
+            if (option < 0 || option >= seat.BlessingOffers.Count) return;
+
+            int id = seat.BlessingOffers[option].Id;
+            feedback = "";
+            if (OnlineActive)
+            {
+                SubmitOnline("blessing", id);
+                return;
+            }
+
+            if (Match.TryChooseBlessing(id)) input.SetSelectedGameObject(board.SummonButton.gameObject);
+            else feedback = "That blessing is no longer available.";
+            Render();
+        }
+
         private void Render()
         {
             var state = OnlineState;
-            board.Render(state?.Match ?? Match.Capture(), state?.Seat ?? 0, dragSource, dragTarget, PreviewedCells,
-                FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive);
+            var match = state?.Match ?? Match.Capture();
+            int seatIndex = state?.Seat ?? 0;
+            var seat = match.Seats[seatIndex];
+            if (selectedCell >= 0 && (match.Phase != DuelPhase.Preparing || seat.Ready || seat.Cells[selectedCell] == null))
+            {
+                selectedCell = -1;
+                if (match.Phase == DuelPhase.Preparing && !seat.Ready && input.currentSelectedGameObject == board.SellButton.gameObject)
+                    input.SetSelectedGameObject(board.SummonButton.gameObject);
+            }
+            board.Render(match, seatIndex, dragSource, dragTarget, selectedCell, PreviewedCells,
+                FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive, showPreparation: !OnlineActive || state != null);
             board.SetCompetitiveResult(CompetitiveResultText(state), CompetitiveResultProgress(state));
             RenderOnlineControls();
             if (!OnlineActive) OnOfflineMatchChanged();

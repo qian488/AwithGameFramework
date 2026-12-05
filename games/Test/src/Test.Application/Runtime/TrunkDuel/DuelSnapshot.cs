@@ -5,7 +5,7 @@ using Test.Domain.TrunkDuel;
 
 namespace Test.Application.TrunkDuel
 {
-    public enum DuelCommandKind { Summon = 1, Merge, Ready }
+    public enum DuelCommandKind { Summon = 1, Merge, Ready, Sell, ChooseBlessing }
 
     public readonly struct DuelCommand
     {
@@ -23,18 +23,24 @@ namespace Test.Application.TrunkDuel
 
     public sealed class DuelSeatSnapshot
     {
-        public DuelSeatSnapshot(int food, int life, bool ready, IReadOnlyList<DuelPiece> cells)
+        public DuelSeatSnapshot(int food, int life, bool ready, IReadOnlyList<DuelPiece> cells,
+            IReadOnlyList<DuelBlessing> blessingOffers = null, DuelBlessing blessing = null)
         {
             Food = food;
             Life = life;
             Ready = ready;
             Cells = Array.AsReadOnly(cells.ToArray());
+            BlessingOffers = blessingOffers == null || blessingOffers.Count == 0
+                ? Array.Empty<DuelBlessing>() : Array.AsReadOnly(blessingOffers.ToArray());
+            Blessing = blessing;
         }
 
         public int Food { get; }
         public int Life { get; }
         public bool Ready { get; }
         public IReadOnlyList<DuelPiece> Cells { get; }
+        public IReadOnlyList<DuelBlessing> BlessingOffers { get; }
+        public DuelBlessing Blessing { get; }
     }
 
     public sealed class DuelFighterSnapshot

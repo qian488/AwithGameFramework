@@ -11,11 +11,11 @@ import { parseArgs } from 'node:util';
 
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
-    serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }
+    serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' }
 } });
 if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
-    (options.competitive && (options.rooms || options.serve)))
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms or --competitive, or use --serve.');
+    [options.rooms, options.competitive, options.strategy, options.serve].filter(Boolean).length > 1)
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive or --strategy, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -68,7 +68,8 @@ try {
         const solo = await openPage('solo', url);
         await click(solo, 'M001 Duel');
         await waitState(solo, state => state.hub === 'Playing' && state.phase === 'Preparing', 'solo board');
-        await summon(solo, 6);
+        if (options.strategy) report.soloSale = await sellAndResummon(solo);
+        await summon(solo, options.strategy ? 4 : 6);
         await merge(solo);
         await capture(solo, '01-solo-merge');
         await finish(solo);
@@ -79,6 +80,7 @@ try {
         await solo.page.close();
 
         if (options.competitive) report.competitive = await verifyCompetitive(url, origin);
+        else if (options.strategy) report.strategy = await verifyStrategy(url, origin);
         else {
             const names = ['browser-first', 'browser-second'];
             const { players, final } = await playPair(url, names, '');
@@ -191,7 +193,9 @@ async function openPage(name, url) {
             catch (error) { report.errors.push(`${name} emitted invalid Unity telemetry: ${error.message}`); }
         } else {
             if (messages.length < 100) messages.push({ type: message.type(), text });
-            if (message.type() === 'error') report.errors.push(`${name}: ${text}`);
+            const interruptedPoll = session.simulatingDisconnect && /status of 503/.test(text) &&
+                message.location().url.endsWith('/trunk-duel/state');
+            if (message.type() === 'error' && !interruptedPoll) report.errors.push(`${name}: ${text}`);
         }
     });
     page.on('response', async response => {
@@ -316,7 +320,7 @@ async function merge(session) {
 }
 
 async function finish(...players) {
-    for (let round = 1; round <= 6; round++) {
+    for (let round = Math.min(...players.map(player => player.state.round)); round <= 6; round++) {
         const ready = await Promise.all(players.map(player => waitState(player,
             state => state.phase === 'Finished' || (state.phase === 'Preparing' && state.round === round && !state.paused), `round ${round}`)));
         if (ready.every(state => state.phase === 'Finished')) return;
@@ -347,11 +351,13 @@ async function pairThroughShowcase(first, second, names, verifyCancellation) {
 async function joinByRoom(first, second, names) {
     for (const [index, session] of [first, second].entries()) {
         await click(session, 'M001 Duel');
-        await click(session, 'M001 Profile');
-        await type(session, 'M001 Profile Name', names[index]);
-        await click(session, 'M001 Load Profile');
-        await waitState(session, state => label(state, 'Progression status').startsWith(names[index]), 'profile loaded');
-        await click(session, 'Close progression');
+        if (names) {
+            await click(session, 'M001 Profile');
+            await type(session, 'M001 Profile Name', names[index]);
+            await click(session, 'M001 Load Profile');
+            await waitState(session, state => label(state, 'Progression status').startsWith(names[index]), 'profile loaded');
+            await click(session, 'Close progression');
+        }
         await click(session, 'Local Multiplayer');
     }
     await click(first, 'Create Room');
@@ -362,6 +368,93 @@ async function joinByRoom(first, second, names) {
 
 function terminal(state) {
     return { phase: state.phase, round: state.round, winner: state.winner, seats: state.seats };
+}
+
+async function verifyStrategy(url, origin) {
+    const first = await openPage('strategy-host', url);
+    const second = await openPage('strategy-guest', url);
+    const players = [first, second];
+    await pairThroughShowcase(first, second, ['prep-host', 'prep-guest'], false);
+    const [initial] = await Promise.all(players.map(player =>
+        waitState(player, state => state.room && state.phase === 'Preparing', 'strategy room')));
+    const sale = await sellAndResummon(first);
+    await capture(first, 'strategy-slot-refilled');
+    await Promise.all([summon(first, 4), summon(second, 2)]);
+    await Promise.all(players.map(player => click(player, 'Ready')));
+    const optionsByPlayer = await Promise.all(players.map(async player => {
+        const preparation = await waitState(player, state => state.round === 2 && state.phase === 'Preparing' &&
+            state.seats[state.seat].offers.length === 2, 'round two offers');
+        const candidates = preparation.seats[preparation.seat].offers;
+        assert.notEqual(candidates[0].id, candidates[1].id);
+        await Promise.all(candidates.map((offer, index) => waitLabel(player, `Blessing Option ${index + 1} Caption`, offer.name)));
+        return candidates;
+    }));
+    await capture(first, 'strategy-round-two-offers');
+    const choices = [optionsByPlayer[0][0], optionsByPlayer[1][1]];
+    await Promise.all(players.map(async (player, index) => {
+        await click(player, `Blessing Option ${index + 1}`);
+        await waitState(player, state => state.seats[state.seat].blessing === choices[index].id &&
+            state.seats[state.seat].offers.length === 0, 'approved blessing');
+        await waitLabel(player, 'Active Blessing', choices[index].name);
+    }));
+    const selected = await Promise.all(players.map(player =>
+        waitState(player, state => state.seats.every(seat => seat.blessing > 0), 'both blessings synchronized')));
+    const selectedIds = selected[0].seats.map(seat => seat.blessing);
+    assert.deepEqual(selected[1].seats.map(seat => seat.blessing), selectedIds);
+    await capture(first, 'strategy-selected-blessing');
+
+    let interruptions = 0;
+    const poll = origin + '/trunk-duel/state';
+    second.simulatingDisconnect = true;
+    await second.page.route(poll, async route => {
+        ++interruptions;
+        await route.fulfill({ status: 503 });
+    });
+    const [paused] = await Promise.all([
+        waitState(first, state => state.paused, 'server paused the strategy room'),
+        waitState(second, state => label(state, 'Action feedback').includes('Connection interrupted'), 'guest noticed disconnection')
+    ]);
+    await second.page.unroute(poll);
+    const resumed = await waitState(second, state => state.room === initial.room && state.round === 2 && !state.paused &&
+        label(state, 'Active Blessing').includes(choices[1].name) && !label(state, 'Action feedback').includes('Connection interrupted'),
+        'guest resumed with the same blessing');
+    second.simulatingDisconnect = false;
+    assert.ok(interruptions > 0);
+    assert.deepEqual(resumed.seats.map(seat => seat.blessing), selectedIds);
+    assert.deepEqual(resumed.seats, paused.seats);
+    await capture(second, 'strategy-reconnected');
+    await finish(...players);
+    const final = terminal(first.state);
+    assert.deepEqual(terminal(second.state), final);
+    assert.deepEqual(final.seats.map(seat => seat.blessing), selectedIds);
+    await capture(first, 'strategy-finished-blessing');
+    await Promise.all(players.map(async player => {
+        await click(player, 'Return to Showcase');
+        await waitState(player, state => state.hub === 'Lobby', 'back after strategy match');
+    }));
+    await joinByRoom(first, second);
+    const reset = await waitState(first, state => state.room && state.room !== initial.room && state.phase === 'Preparing', 'fresh room');
+    assert.equal(reset.round, 1);
+    assert.ok(reset.seats.every(seat => seat.blessing === 0 && seat.offers.length === 0 && seat.cells.every(piece => piece.hero === 0)));
+    await capture(first, 'strategy-new-match');
+    return { room: initial.room, sale, optionsByPlayer, choices, interruptions, resumed, final,
+        reset: { room: reset.room, round: reset.round, seats: reset.seats } };
+}
+
+async function sellAndResummon(player) {
+    await summon(player, 1);
+    const initial = player.state;
+    const before = initial.seats[initial.seat].food;
+    await click(player, 'Your cell 0');
+    await waitLabel(player, 'Sell Hero Caption', '+1 food');
+    await click(player, 'Sell Hero');
+    const sold = await waitState(player, state => pieces(state)[0].hero === 0 && state.seats[state.seat].food === before + 1,
+        'sale frees the slot and refunds food');
+    await summon(player, 1);
+    const resummoned = player.state.seats[player.state.seat].food;
+    assert.equal(resummoned, before - 2);
+    assert.ok(pieces(player.state)[0].hero > 0);
+    return { before, after: sold.seats[sold.seat].food, resummoned };
 }
 
 async function playPair(url, names, prefix, verifyCancellation = true) {

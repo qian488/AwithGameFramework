@@ -17,7 +17,8 @@ namespace Test.Client.TrunkDuel
             "M001 Competitive Stats",
             "M001 Competitive Rank", "M001 Season Match Task Caption", "M001 Season Win Task Caption",
             "M001 Leaderboard Own Rank", "M001 Leaderboard Empty", "M001 Leaderboard Error", "M001 Previous Season",
-            "M001 Season Task Notice", "M001 Competitive Task Summary"
+            "M001 Season Task Notice", "M001 Competitive Task Summary", "Sell Hero Caption", "Selected Hero", "Active Blessing",
+            "Blessing Option 1 Caption", "Blessing Option 2 Caption"
         };
 
         private string lastReport;
@@ -41,7 +42,8 @@ namespace Test.Client.TrunkDuel
             var duel = FindObjectOfType<TrunkDuelView>();
             var online = duel?.OnlineState;
             var match = online?.Match ?? duel?.Match?.Capture();
-            var controls = FindObjectsOfType<Selectable>().Where(control => control.isActiveAndEnabled && control.transform is RectTransform)
+            var controls = FindObjectsOfType<Selectable>().Where(control => control.isActiveAndEnabled && control.transform is RectTransform &&
+                !control.name.StartsWith("Your cell ", StringComparison.Ordinal))
                 .Select(control => Position(control.name, (RectTransform)control.transform, control.IsInteractable())).ToList();
             if (match != null)
             {
@@ -65,6 +67,9 @@ namespace Test.Client.TrunkDuel
                     life = seat.Life,
                     food = seat.Food,
                     ready = seat.Ready,
+                    blessing = seat.Blessing?.Id ?? 0,
+                    blessingName = seat.Blessing?.Name ?? "",
+                    offers = seat.BlessingOffers.Select(offer => new BlessingReport { id = offer.Id, name = offer.Name }).ToArray(),
                     cells = seat.Cells.Select(piece => piece == null ? new PieceReport() : new PieceReport
                     {
                         hero = piece.HeroId, stars = piece.Stars, level = piece.Level
@@ -110,9 +115,18 @@ namespace Test.Client.TrunkDuel
         [Serializable]
         private sealed class SeatReport
         {
-            public int life, food;
+            public int life, food, blessing;
             public bool ready;
+            public string blessingName;
+            public BlessingReport[] offers;
             public PieceReport[] cells;
+        }
+
+        [Serializable]
+        private sealed class BlessingReport
+        {
+            public string name;
+            public int id;
         }
 
         [Serializable]

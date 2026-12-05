@@ -126,6 +126,57 @@ namespace Test.Domain.Tests.TrunkDuel
             Assert.That(emptyOpponent.Tick, Is.Zero);
         }
 
+        [Test]
+        public void SellMakesRoomOnAFullBoardWithoutAdvancingTheSummonSequence()
+        {
+            var rules = CreateRules(columns: 2, rows: 1);
+            var board = new DuelBoard(rules, 31);
+            Assert.That(board.TryPlaceStartingHero(0, 1), Is.True);
+            Assert.That(board.TryPlaceStartingHero(1, 2), Is.True);
+            board.GrantFood(rules.SummonCost - 1);
+            Assert.That(board.CanMerge(0, 1), Is.False);
+            Assert.That(board.TrySummon(), Is.False);
+            Assert.That(board.TrySell(-1), Is.False);
+            Assert.That(board.TrySell(0), Is.True);
+            Assert.That(board.TrySell(0), Is.False);
+            Assert.That(board.Food, Is.EqualTo(rules.SummonCost));
+            Assert.That(board.TrySummon(), Is.True);
+            Assert.That(board.Cells[0].HeroId, Is.EqualTo(Summon(rules, 31, 1).Cells[0].HeroId));
+            Assert.That(board.Cells[1].HeroId, Is.EqualTo(2));
+            Assert.That(board.Food, Is.Zero);
+        }
+
+        [Test]
+        public void BlessingsApplyFlatSeatBonusesToEveryFight()
+        {
+            var hero = new DuelHero(1, "Guard", 50, 8, 1, 4);
+            var rules = new DuelRules(2, 1, 4, 6, 12, 3, 20, 120, new[] { hero }, 2, new[]
+            {
+                new DuelBlessing(1, "Fortify", 8, 0),
+                new DuelBlessing(2, "Assault", 0, 2)
+            });
+            var first = Summon(rules, 2, 2);
+            var second = Summon(rules, 2, 2);
+            Assert.That(first.TryMerge(0, 1), Is.True);
+            Assert.That(second.TryMerge(0, 1), Is.True);
+            Assert.That(first.TryChooseBlessing(999), Is.False);
+            Assert.That(first.TryChooseBlessing(1), Is.True);
+            Assert.That(first.TryChooseBlessing(2), Is.False);
+            Assert.That(second.TryChooseBlessing(2), Is.True);
+
+            var opening = new DuelFight(rules, first, second);
+            var later = new DuelFight(rules, first, second);
+            Assert.That(opening.Fighters[0].MaxHealth - opening.Fighters[1].MaxHealth, Is.EqualTo(8));
+            later.Step();
+            int firstLoss = later.Fighters[0].MaxHealth - later.Fighters[0].Health;
+            int secondLoss = later.Fighters[1].MaxHealth - later.Fighters[1].Health;
+            Assert.That(firstLoss - secondLoss, Is.EqualTo(2));
+            Assert.That(first.TrySell(1), Is.True);
+            Assert.That(first.Food, Is.EqualTo(2));
+            Assert.That(first.Blessing.Id, Is.EqualTo(1));
+            Assert.That(new DuelBoard(rules, 2).Blessing, Is.Null);
+        }
+
         private static DuelRules CreateRules(int columns = 3, int rows = 2, int battleTicks = 120) =>
             new DuelRules(columns, rows, 4, 6, 12, 3, 20, battleTicks, new[]
             {

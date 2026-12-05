@@ -6,7 +6,7 @@ namespace Test.Application.Configuration
     [global::System.SerializableAttribute]
     public sealed class TrunkDuel
     {
-        public const string SchemaHash = "ab11feecd20060fc899ad96e520761f642be37d0f8ba48afd22b11f8bdcff577";
+        public const string SchemaHash = "26027585aabb588597796baa41271cea0facdbba996de8462c68904c01fb2e8e";
         public int Id { get; set; }
         public int Columns { get; set; }
         public int Rows { get; set; }
@@ -22,5 +22,10 @@ namespace Test.Application.Configuration
         public int[] HeroDamage { get; set; }
         public int[] HeroRange { get; set; }
         public int[] HeroSkillBonus { get; set; }
+        public int BlessingRound { get; set; }
+        public int[] BlessingIds { get; set; }
+        public string[] BlessingNames { get; set; }
+        public int[] BlessingHealth { get; set; }
+        public int[] BlessingDamage { get; set; }
     }
 }

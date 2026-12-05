@@ -34,6 +34,7 @@
   </assembly>
   <assembly fullname="Test.Domain">
     <type fullname="Test.Domain.TrunkDuel.DuelPiece" preserve="all" />
+    <type fullname="Test.Domain.TrunkDuel.DuelBlessing" preserve="all" />
   </assembly>
   <assembly fullname="AwithGameFrame.Data">
     <type fullname="AwithGameFrame.Data.Configuration.ConfigTableDocument`1" preserve="all" />

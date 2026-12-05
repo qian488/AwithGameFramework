@@ -103,6 +103,72 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator PreparationControlsSellASelectedHeroAndChooseOneBlessing()
+        {
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            var hub = startup.Result;
+            Click(hub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(hub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            var match = duel.Match;
+            var summon = Find<Button>(duel, "Summon");
+            var sell = Find<Button>(duel, "Sell Hero");
+            Assert.That(sell.IsInteractable(), Is.False);
+            for (int index = 0; index < 6; ++index) Click(summon);
+
+            var merge = FindMerge(match.Player);
+            Click(Find<Button>(duel, $"Your cell {merge.Source}"));
+            Assert.That(Caption(sell), Is.EqualTo("Sell (+1 food)"));
+            Assert.That(match.Player.Cells[merge.Source], Is.Not.Null);
+            DragMerge(duel, merge.Source, merge.Target, merge.Allies);
+            Assert.That(sell.IsInteractable(), Is.False);
+            Assert.That(match.Player.Cells[merge.Target].Stars, Is.EqualTo(2));
+
+            int freeCells = match.Player.Cells.Count(piece => piece == null);
+            match.Player.GrantFood((freeCells + 1) * match.Rules.SummonCost);
+            for (int index = 0; index < freeCells; ++index) Click(summon);
+            Assert.That(match.Player.Cells.All(piece => piece != null), Is.True);
+
+            var mergedHero = Find<Button>(duel, $"Your cell {merge.Target}");
+            Assert.That(ExecuteEvents.Execute(mergedHero.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler), Is.True);
+            Assert.That(Caption(sell), Is.EqualTo("Sell (+2 food)"));
+            int foodBefore = match.Player.Food;
+            Click(sell);
+            Assert.That(match.Player.Cells[merge.Target], Is.Null);
+            Assert.That(match.Player.Food, Is.EqualTo(foodBefore + 2));
+            Assert.That(sell.IsInteractable(), Is.False);
+            Assert.That(Find<Text>(duel, "Selected Hero").text, Is.Empty);
+            Click(summon);
+            Assert.That(match.Player.Cells[merge.Target], Is.Not.Null);
+            Assert.That(match.Player.Food, Is.EqualTo(foodBefore + 2 - match.Rules.SummonCost));
+
+            int occupied = Enumerable.Range(0, match.Player.Cells.Count).First(slot => match.Player.Cells[slot] != null);
+            Click(Find<Button>(duel, $"Your cell {occupied}"));
+            Click(Find<Button>(duel, "Ready"));
+            Assert.That(sell.IsInteractable(), Is.False);
+            int ticks = match.Rules.BattleTicks + DuelSession.TicksPerSecond * 3;
+            for (int tick = 0; tick < ticks && match.Phase != DuelPhase.Preparing; ++tick)
+                duel.Host.Tick(1d / DuelSession.TicksPerSecond);
+            Assert.That(match.Round, Is.EqualTo(match.Rules.BlessingRound));
+            var first = Find<Button>(duel, "Blessing Option 1");
+            var second = Find<Button>(duel, "Blessing Option 2");
+            var offers = match.Capture().Seats[0].BlessingOffers;
+            Assert.That(Caption(first), Does.Contain(offers[0].Name));
+            Assert.That(Caption(second), Does.Contain(offers[1].Name));
+            Click(second);
+            Assert.That(match.Player.Blessing.Id, Is.EqualTo(offers[1].Id));
+            Assert.That(Find<Text>(duel, "Active Blessing").text, Does.Contain(offers[1].Name));
+            Assert.That(first.gameObject.activeSelf || second.gameObject.activeSelf, Is.False);
+
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel));
+            yield return Await(hub.ShutdownAsync());
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        [UnityTest]
         public IEnumerator TrialsShowStarsAndUnlockASecondBoardAfterReopen()
         {
             string trialData = Path.Combine(Path.GetTempPath(), "m001-unity-trials-" + Guid.NewGuid().ToString("N"));

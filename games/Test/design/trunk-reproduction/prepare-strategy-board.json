@@ -1,0 +1,348 @@
+﻿{
+  "version": 1,
+  "id": "test-m001-prepare-strategy",
+  "brief": "games/Test/design/trunk-reproduction/prepare-strategy.md",
+  "decisionSource": "用户确认实施已提出的 M001 备战计划。六张工单记录各自验收条款。独立开展的工单在同一集成版本验收，实施顺序见规格。",
+  "tickets": [
+    {
+      "id": "prepare-spec",
+      "owner": "root",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固定出售、赐福、机器人和跨端验收规格。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "docs-verify"
+        ],
+        "requiredChecks": [
+          "docs-verify"
+        ],
+        "acceptance": [
+          "从大厅能完整复跑出售补召和第二回合赐福。"
+        ],
+        "parameters": {}
+      }
+    },
+    {
+      "id": "sell-rules",
+      "owner": "root",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "增加领域出售规则及回合约束。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-build"
+        ],
+        "requiredChecks": [
+          "game-build"
+        ],
+        "acceptance": [
+          "满格无可合成时能出售补召，按星级返还食物。",
+          "重复出售、空格和非备战阶段无副作用。"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "blessing-rules",
+      "owner": "root",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "生成赐福配置并接入备战与战斗。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-build"
+        ],
+        "requiredChecks": [
+          "game-build"
+        ],
+        "acceptance": [
+          "相同开局和席位产生两个相同且互异的候选。",
+          "只可选一次，跳过不改变属性，选定后加成持续该局。"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "bot-preparation",
+      "owner": "match_server",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "增加满格处理和赐福选择的机器人决策。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-build"
+        ],
+        "requiredChecks": [
+          "game-build"
+        ],
+        "acceptance": [
+          "固定种子复跑一致。",
+          "已有可合成机会时保留合成行为，固定试炼对手沿用关卡配置。"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "prepare-ui",
+      "owner": "match_ui",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "从既有大厅显示出售与赐福入口。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-unity-tests"
+        ],
+        "requiredChecks": [
+          "game-unity-tests"
+        ],
+        "acceptance": [
+          "点击选择再确认出售，拖拽合成保持有效。",
+          "展示候选、效果和已选内容，状态变化时禁用过期操作。"
+        ],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    },
+    {
+      "id": "prepare-cross-platform",
+      "owner": "webgl_smoke",
+      "priority": 2,
+      "dependsOn": [],
+      "scope": {
+        "objective": "验证本机权威结算、重连和 Windows/Chromium 原生流程。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/prepare-strategy.md",
+          "games/Test/design/trunk-reproduction/prepare-strategy-board.json",
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "docs/validation/latest.md",
+          "games/Test/configuration/schema.json",
+          "games/Test/configuration/Data/TrunkDuel.json",
+          "games/Test/src/Test.Domain/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel",
+          "games/Test/src/Test.Application/Runtime/Generated/Configuration",
+          "games/Test/tests/Test.Domain.Tests/TrunkDuel",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel",
+          "games/Test/server/Test.Server.Tests/TrunkDuel",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel",
+          "games/Test/client/Unity/Assets/link.xml",
+          "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "acceptance": [
+          "双端从大厅入局完成出售、补召与赐福，重连读回同一权威状态。",
+          "保存 Unity、Windows 和 Chromium 证据，覆盖旧竞技入口。"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    }
+  ]
+}

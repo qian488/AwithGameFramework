@@ -15,6 +15,7 @@ namespace Test.Application.TrunkDuel
         private readonly bool fixedOpponent;
         private readonly uint seed;
         private readonly bool[] ready = new bool[2];
+        private readonly DuelBlessing[][] blessingOffers = { Array.Empty<DuelBlessing>(), Array.Empty<DuelBlessing>() };
 
         public DuelSession(DuelRules rules, uint seed) : this(rules, seed, false) { }
 
@@ -91,6 +92,8 @@ namespace Test.Application.TrunkDuel
             DuelCommandKind.Summon => TrySummon(seat),
             DuelCommandKind.Merge => TryMerge(seat, command.Source, command.Target),
             DuelCommandKind.Ready => Ready(seat),
+            DuelCommandKind.Sell => TrySell(seat, command.Source),
+            DuelCommandKind.ChooseBlessing => TryChooseBlessing(seat, command.Source),
             _ => false
         };
 
@@ -99,6 +102,14 @@ namespace Test.Application.TrunkDuel
 
         public bool TryMerge(int source, int target) => TryMerge(0, source, target);
         public bool TryMerge(int seat, int source, int target) => CanPrepare(seat) && Board(seat).TryMerge(source, target);
+
+        public bool TrySell(int slot) => TrySell(0, slot);
+        public bool TrySell(int seat, int slot) => CanPrepare(seat) && Board(seat).TrySell(slot);
+
+        public bool TryChooseBlessing(int blessingId) => TryChooseBlessing(0, blessingId);
+
+        public bool TryChooseBlessing(int seat, int blessingId) =>
+            CanPrepare(seat) && ApplyOfferedBlessing(seat, blessingId);
 
         public bool Ready() => Ready(0);
 
@@ -125,13 +136,20 @@ namespace Test.Application.TrunkDuel
         {
             var seats = new[]
             {
-                new DuelSeatSnapshot(Player.Food, PlayerLife, ready[0], Player.Cells),
-                new DuelSeatSnapshot(Opponent.Food, OpponentLife, ready[1], Opponent.Cells)
+                CaptureSeat(0),
+                CaptureSeat(1)
             };
             var fighters = new DuelFighterSnapshot[Fight?.Fighters.Count ?? 0];
             for (int i = 0; i < fighters.Length; i++) fighters[i] = new DuelFighterSnapshot(Fight.Fighters[i]);
             return new DuelSnapshot(Phase, Round, RemainingTicks, RoundWinner, Winner, ForfeitedSeat,
                 Fight?.Tick ?? 0, seats, fighters);
+        }
+
+        private DuelSeatSnapshot CaptureSeat(int seat)
+        {
+            DuelBoard board = Board(seat);
+            var offers = CanPrepare(seat) && board.Blessing == null ? blessingOffers[seat] : null;
+            return new DuelSeatSnapshot(board.Food, Life(seat), ready[seat], board.Cells, offers, board.Blessing);
         }
 
         private bool CanPrepare(int seat) => Phase == DuelPhase.Preparing && (uint)seat < 2 && !ready[seat];
@@ -167,6 +185,8 @@ namespace Test.Application.TrunkDuel
             ++Round;
             Fight = null;
             RoundWinner = -1;
+            blessingOffers[0] = Array.Empty<DuelBlessing>();
+            blessingOffers[1] = Array.Empty<DuelBlessing>();
             Phase = DuelPhase.Preparing;
             RemainingTicks = Rules.PrepareTicks;
             Player.GrantFood(Rules.FoodPerRound);
@@ -174,11 +194,40 @@ namespace Test.Application.TrunkDuel
             ready[1] = !versusHuman;
             if (fixedOpponent) return;
             Opponent.GrantFood(Rules.FoodPerRound);
+            if (Round == Rules.BlessingRound)
+            {
+                blessingOffers[0] = DrawBlessings(0);
+                blessingOffers[1] = DrawBlessings(1);
+            }
             if (!versusHuman) PrepareOpponent();
+        }
+
+        private DuelBlessing[] DrawBlessings(int seat)
+        {
+            var pool = Rules.Blessings;
+            if (pool.Count < 2) return Array.Empty<DuelBlessing>();
+
+            // Keep the offers independent of the board's summon stream.
+            uint value = unchecked(seed + OpponentSeedMask * (uint)(seat + 1));
+            value ^= value >> 16;
+            value = unchecked(value * 0x7feb352du);
+            value ^= value >> 15;
+            int first = (int)(value % (uint)pool.Count);
+            int second = (int)((value / (uint)pool.Count) % (uint)(pool.Count - 1));
+            if (second >= first) ++second;
+            return new[] { pool[first], pool[second] };
+        }
+
+        private bool ApplyOfferedBlessing(int seat, int blessingId)
+        {
+            foreach (DuelBlessing offer in blessingOffers[seat])
+                if (offer.Id == blessingId) return Board(seat).TryChooseBlessing(blessingId);
+            return false;
         }
 
         private void PrepareOpponent()
         {
+            if (blessingOffers[1].Length != 0) ApplyOfferedBlessing(1, blessingOffers[1][0].Id);
             int targetCount = Math.Min(2 + Round, Opponent.Cells.Count);
             for (int attempt = 0; attempt < targetCount; ++attempt)
             {
@@ -200,7 +249,24 @@ namespace Test.Application.TrunkDuel
                     bestSpread = spread;
                 }
             }
-            if (bestSource >= 0) Opponent.TryMerge(bestSource, bestTarget);
+            if (bestSource >= 0)
+                Opponent.TryMerge(bestSource, bestTarget);
+            else
+                RecycleOpponentSlot();
+        }
+
+        private void RecycleOpponentSlot()
+        {
+            int weakest = -1;
+            for (int slot = 0; slot < Opponent.Cells.Count; ++slot)
+            {
+                DuelPiece piece = Opponent.Cells[slot];
+                if (piece == null) return;
+                if (piece.Stars == 1 && (weakest < 0 || piece.Level < Opponent.Cells[weakest].Level))
+                    weakest = slot;
+            }
+            if (weakest < 0 || (long)Opponent.Food + DuelBoard.SellFood(Opponent.Cells[weakest]) < Rules.SummonCost) return;
+            if (Opponent.TrySell(weakest)) Opponent.TrySummon();
         }
 
         private void SettleRound()

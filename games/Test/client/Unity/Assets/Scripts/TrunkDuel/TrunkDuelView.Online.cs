@@ -8,6 +8,7 @@ using Test.Application.TrunkDuel;
 using Test.Client.Combat;
 using Test.Domain.TrunkDuel;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Test.Client.TrunkDuel
@@ -85,6 +86,7 @@ namespace Test.Client.TrunkDuel
         {
             OnlineActive = active;
             OnlineState = null;
+            selectedCell = -1;
             isQueuedRoom = false;
             OnlineSeatedProfileName = null;
             OnlineConnectionInterrupted = false;
@@ -123,7 +125,9 @@ namespace Test.Client.TrunkDuel
         private void SubmitOnline(string kind, int source = -1, int target = -1)
         {
             if (!CanPrepare) return;
-            pending = new PendingCommand(OnlineState.Sequence + 1, kind, source, target);
+            int? sellFocusVersion = kind == "sell" && input.currentSelectedGameObject == board.SellButton.gameObject
+                ? progressionVersion : (int?)null;
+            pending = new PendingCommand(OnlineState.Sequence + 1, kind, source, target, sellFocusVersion);
             if (polling) Render();
             else RunOnline(SendPendingAsync);
         }
@@ -137,6 +141,12 @@ namespace Test.Client.TrunkDuel
             pending = null;
             ApplyOnlineState(result);
             if (!result.CommandAccepted) onlineMessage = "That action is unavailable in the current round.";
+            else if (command.SellFocusVersion == progressionVersion && mounted && !ProgressionOpen && EventSystem.current == input &&
+                result.Match.Phase == DuelPhase.Preparing && !result.Paused && !result.Match.Seats[result.Seat].Ready &&
+                (input.currentSelectedGameObject == null || input.currentSelectedGameObject == board.SellButton.gameObject))
+                input.SetSelectedGameObject(board.SummonButton.gameObject);
+            else if (command.Kind == "blessing" && result.Match.Phase == DuelPhase.Preparing && mounted && !ProgressionOpen)
+                input.SetSelectedGameObject(board.SummonButton.gameObject);
         }
 
         private void PollOnline()
@@ -158,6 +168,7 @@ namespace Test.Client.TrunkDuel
         private void ApplyOnlineState(DuelOnlineState state)
         {
             bool clearedDrag = OnlineState == null || state.Match.Phase != OnlineState.Match.Phase || state.Paused;
+            if (OnlineState == null || state.Match.Round != OnlineState.Match.Round) selectedCell = -1;
             OnlineState = state;
             OnlineConnectionInterrupted = false;
             onlineMessage = null;
@@ -192,6 +203,7 @@ namespace Test.Client.TrunkDuel
                     pending = null;
                     onlineMessage = isQueuedRoom ? "The room ended. Find another match." : "The room ended. Create or join a new room.";
                     isQueuedRoom = false;
+                    selectedCell = -1;
                     ResetDrag();
                     OnlineChanged();
                 }
@@ -294,13 +306,14 @@ namespace Test.Client.TrunkDuel
 
         private sealed class PendingCommand
         {
-            internal PendingCommand(long sequence, string kind, int source, int target)
-            { Sequence = sequence; Kind = kind; Source = source; Target = target; }
+            internal PendingCommand(long sequence, string kind, int source, int target, int? sellFocusVersion)
+            { Sequence = sequence; Kind = kind; Source = source; Target = target; SellFocusVersion = sellFocusVersion; }
 
             internal long Sequence { get; }
             internal string Kind { get; }
             internal int Source { get; }
             internal int Target { get; }
+            internal int? SellFocusVersion { get; }
         }
     }
 }

@@ -34,7 +34,13 @@ namespace Test.Application.TrunkDuel
                 row.HeroDamage?.Length != count || row.HeroRange?.Length != count || row.HeroSkillBonus?.Length != count)
                 throw new ConfigurationValidationException($"TrunkDuel ID {row.Id}: hero columns must share a nonzero length.");
 
+            int blessingCount = row.BlessingIds?.Length ?? 0;
+            if (row.BlessingNames?.Length != blessingCount || row.BlessingHealth?.Length != blessingCount ||
+                row.BlessingDamage?.Length != blessingCount)
+                throw new ConfigurationValidationException($"TrunkDuel ID {row.Id}: blessing columns must share a length.");
+
             var heroes = new DuelHero[count];
+            var blessings = new DuelBlessing[blessingCount];
             try
             {
                 for (int i = 0; i < count; ++i)
@@ -42,8 +48,13 @@ namespace Test.Application.TrunkDuel
                     heroes[i] = new DuelHero(row.HeroIds[i], row.HeroNames[i], row.HeroHealth[i],
                         row.HeroDamage[i], row.HeroRange[i], row.HeroSkillBonus[i]);
                 }
+                for (int i = 0; i < blessings.Length; ++i)
+                {
+                    blessings[i] = new DuelBlessing(row.BlessingIds[i], row.BlessingNames[i],
+                        row.BlessingHealth[i], row.BlessingDamage[i]);
+                }
                 return new DuelRules(row.Columns, row.Rows, row.MatchLife, row.MaxRounds, row.FoodPerRound,
-                    row.SummonCost, row.PrepareTicks, row.BattleTicks, heroes);
+                    row.SummonCost, row.PrepareTicks, row.BattleTicks, heroes, row.BlessingRound, blessings);
             }
             catch (ArgumentException error)
             {

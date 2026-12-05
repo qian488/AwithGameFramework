@@ -30,6 +30,9 @@ namespace Test.Client.TrunkDuel
         private readonly DuelRules rules;
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
+        private readonly Text selectedHero, sellLabel, activeBlessing;
+        private readonly Text[] blessingLabels = new Text[2];
+        private readonly Button[] blessingButtons = new Button[2];
         private readonly Image backdrop, header, controls, midline;
         private readonly Button readyButton;
         private readonly Cell[] player, rival;
@@ -39,7 +42,8 @@ namespace Test.Client.TrunkDuel
 
         internal DuelBoardUi(Transform owner, DuelRules rules, Action summon, Action ready, Action restart,
             Action leave, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
-            Action<int, PointerEventData> enter, Action<PointerEventData> end)
+            Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select, Action sell,
+            Action<int> chooseBlessing)
         {
             this.rules = rules;
             columns = rules.Columns;
@@ -91,22 +95,37 @@ namespace Test.Client.TrunkDuel
                 int y = i / columns;
                 player[i] = CreateCell("Your cell " + i, x, y, PlayerCell);
                 rival[i] = CreateCell("Rival cell " + i, 2 * columns - 1 - x, y, RivalCell);
-                player[i].AddPointerHandlers(i, begin, drag, enter, end);
+                player[i].BindPlayer(i, begin, drag, enter, end, select);
             }
             fighters = new Fighter[cellCount * 2];
             for (int i = 0; i < fighters.Length; i++) fighters[i] = CreateFighter();
 
             supplies = Label(root, "Food counter", "", 25, Gold, new Rect(-528, -264, 286, 34), FontStyle.Bold);
-            hint = Label(root, "Action feedback", "", 18, Quiet, new Rect(-528, -307, 680, 32));
+            selectedHero = Label(root, "Selected Hero", "", 16, Pale, new Rect(-528, -290, 292, 24));
+            hint = Label(root, "Action feedback", "", 18, Quiet, new Rect(-528, -317, 1056, 27));
+            SellButton = MakeButton("Sell Hero", "Sell hero", -400, -273, 160, sell, Gold, out sellLabel);
+            sellLabel.name = "Sell Hero Caption";
             SummonButton = MakeButton("Summon", "Summon", -230, -273, 164, summon, Green, out summonLabel);
             readyButton = MakeButton("Ready", "Ready", -56, -273, 132, ready, Green, out _);
             RestartButton = MakeButton("Restart", "Restart", 86, -273, 130, restart, Pale, out _);
             MakeButton("Return to Showcase", "Back to Showcase", 226, -273, 302, leave, Pale, out _);
+            activeBlessing = Label(root, "Active Blessing", "", 18, Gold, new Rect(-65, 249, 425, 28),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            for (int i = 0; i < blessingButtons.Length; ++i)
+            {
+                int option = i;
+                string name = $"Blessing Option {i + 1}";
+                blessingButtons[i] = MakeButton(name, "", -304 + i * 309, -225, 299, () => chooseBlessing(option), Gold,
+                    out blessingLabels[i]);
+                blessingLabels[i].name = name + " Caption";
+                blessingLabels[i].fontSize = 16;
+            }
             Show(false);
         }
 
         internal Button RestartButton { get; }
         internal Button SummonButton { get; }
+        internal Button SellButton { get; }
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
@@ -157,8 +176,8 @@ namespace Test.Client.TrunkDuel
             return -1;
         }
 
-        internal void Render(DuelSnapshot match, int seat, int source, int target, IReadOnlyList<int> preview,
-            string feedback, bool canPrepare, bool canRestart)
+        internal void Render(DuelSnapshot match, int seat, int source, int target, int selection, IReadOnlyList<int> preview,
+            string feedback, bool canPrepare, bool canRestart, bool showPreparation)
         {
             bool preparing = match.Phase == DuelPhase.Preparing;
             phase.text = match.Phase switch
@@ -179,10 +198,11 @@ namespace Test.Client.TrunkDuel
             rivalLife.text = $"Rival life  {rivalSeat.Life}";
             supplies.text = $"Food  {yourSeat.Food}";
             summonLabel.text = $"Summon  ({rules.SummonCost})";
-            hint.text = feedback.Length != 0 ? feedback : preparing ? "Drag matching heroes together to boost adjacent allies." : "";
+            hint.text = feedback.Length != 0 ? feedback : preparing ? "Drag matching heroes together to merge. Select a hero to sell it." : "";
             SummonButton.interactable = canPrepare;
             readyButton.interactable = canPrepare;
             RestartButton.interactable = canRestart;
+            RenderPreparation(yourSeat, selection, canPrepare, showPreparation);
             bool showFight = match.Fighters.Count > 0 && !preparing;
             for (int i = 0; i < player.Length; i++)
             {
@@ -192,6 +212,8 @@ namespace Test.Client.TrunkDuel
                 if (i == source) highlight = new Color32(69, 113, 94, 255);
                 else if (i == target && DuelBoard.CanMerge(rules, yourSeat.Cells, source, target)) highlight = new Color32(68, 126, 86, 255);
                 else if (affected) highlight = new Color32(129, 104, 48, 255);
+                else if (i == selection) highlight = Gold;
+                player[i].Selection.interactable = canPrepare && yourSeat.Cells[i] != null;
                 SetCell(player[i], showFight ? null : yourSeat.Cells[i], highlight);
                 SetCell(rival[i], showFight ? null : rivalSeat.Cells[i], RivalCell);
             }
@@ -220,6 +242,33 @@ namespace Test.Client.TrunkDuel
                 }
             }
             for (int i = shown; i < fighters.Length; i++) fighters[i].Rect.gameObject.SetActive(false);
+        }
+
+        private void RenderPreparation(DuelSeatSnapshot seat, int selection, bool canPrepare, bool showPreparation)
+        {
+            var piece = selection < 0 ? null : seat.Cells[selection];
+            SellButton.interactable = canPrepare && piece != null;
+            sellLabel.text = piece == null ? "Sell hero" : $"Sell (+{DuelBoard.SellFood(piece)} food)";
+            selectedHero.text = piece == null ? "" : $"Selected {heroes[piece.HeroId].Name}  |  {StarText(piece.Stars)}";
+
+            activeBlessing.text = !showPreparation ? "" : seat.Blessing != null
+                ? $"Blessing active  |  {BlessingText(seat.Blessing)}"
+                : seat.BlessingOffers.Count > 0 ? "Choose a blessing  |  Ready skips" : "";
+            for (int i = 0; i < blessingButtons.Length; ++i)
+            {
+                var offer = showPreparation && i < seat.BlessingOffers.Count ? seat.BlessingOffers[i] : null;
+                blessingButtons[i].gameObject.SetActive(offer != null);
+                blessingButtons[i].interactable = canPrepare && offer != null;
+                blessingLabels[i].text = offer == null ? "" : BlessingText(offer);
+            }
+        }
+
+        private static string BlessingText(DuelBlessing blessing)
+        {
+            string stats = blessing.BonusHealth > 0 && blessing.BonusDamage > 0 ?
+                $"+{blessing.BonusHealth} HP  +{blessing.BonusDamage} damage" : blessing.BonusHealth > 0 ?
+                $"+{blessing.BonusHealth} HP" : $"+{blessing.BonusDamage} damage";
+            return $"{blessing.Name}  |  {stats}";
         }
 
         private static string ResultText(int winner, int seat) => winner < 0 ? "Draw" : winner == seat ? "Victory" : "Defeat";
@@ -336,13 +385,23 @@ namespace Test.Client.TrunkDuel
             internal readonly RectTransform Rect, Token;
             internal readonly Image Back;
             internal readonly Text Hero, Level;
+            internal Button Selection { get; private set; }
 
             internal Cell(RectTransform rect, Image back, RectTransform token, Text hero, Text level)
             { Rect = rect; Back = back; Token = token; Hero = hero; Level = level; }
 
-            internal void AddPointerHandlers(int index, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
-                Action<int, PointerEventData> enter, Action<PointerEventData> end)
+            internal void BindPlayer(int index, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
+                Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select)
             {
+                Selection = Rect.gameObject.AddComponent<Button>();
+                Selection.targetGraphic = Back;
+                Selection.colors = new ColorBlock
+                {
+                    normalColor = Color.white, highlightedColor = new Color32(218, 233, 222, 255),
+                    selectedColor = new Color32(185, 255, 211, 255), pressedColor = new Color32(174, 214, 187, 255),
+                    disabledColor = Color.white, colorMultiplier = 1, fadeDuration = .08f
+                };
+                Selection.onClick.AddListener(() => select(index));
                 var events = Rect.gameObject.AddComponent<EventTrigger>();
                 Add(EventTriggerType.BeginDrag, data => begin(index, data));
                 Add(EventTriggerType.Drag, drag);

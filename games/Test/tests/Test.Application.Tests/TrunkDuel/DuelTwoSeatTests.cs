@@ -132,6 +132,79 @@ namespace Test.Application.Tests.TrunkDuel
             Assert.That(solo.Phase, Is.EqualTo(DuelPhase.RoundResult));
         }
 
+        [Test]
+        public async Task PreparationOffersRepeatIndependentlyOfSummonsAndAChosenBlessingPersists()
+        {
+            var rules = await DuelCatalog.LoadAsync();
+            var first = new DuelSession(rules, 56, versusHuman: true);
+            var replay = new DuelSession(rules, 56, versusHuman: true);
+            Assert.That(first.Start(), Is.True);
+            Assert.That(replay.Start(), Is.True);
+            Assert.That(first.Capture().Seats[0].BlessingOffers, Is.Empty);
+            Assert.That(first.TryChooseBlessing(rules.Blessings[0].Id), Is.False);
+
+            Assert.That(first.TrySummon(), Is.True);
+            int foodAfterSummon = first.Player.Food;
+            Assert.That(first.Apply(0, new DuelCommand(DuelCommandKind.Sell, 0)), Is.True);
+            Assert.That(first.Player.Cells[0], Is.Null);
+            Assert.That(first.Player.Food, Is.EqualTo(foodAfterSummon + 1));
+            Assert.That(first.TrySell(0), Is.False);
+
+            foreach (var session in new[] { first, replay })
+            {
+                Assert.That(session.Ready(1), Is.True);
+                Assert.That(session.Ready(0), Is.True);
+                Assert.That(session.Phase, Is.EqualTo(DuelPhase.RoundResult));
+                while (session.Phase == DuelPhase.RoundResult) session.Step();
+                Assert.That(session.Round, Is.EqualTo(rules.BlessingRound));
+            }
+
+            var before = first.Capture();
+            for (int seat = 0; seat < 2; ++seat)
+            {
+                var offered = before.Seats[seat].BlessingOffers.Select(offer => offer.Id);
+                Assert.That(offered.Distinct().Count(), Is.EqualTo(2));
+                Assert.That(offered, Is.EqualTo(replay.Capture().Seats[seat].BlessingOffers.Select(offer => offer.Id)));
+            }
+            AssertRoundTrip(before);
+            var offers = before.Seats[0].BlessingOffers;
+            int outsideOffer = rules.Blessings.Single(blessing => offers.All(offer => offer.Id != blessing.Id)).Id;
+            Assert.That(first.TryChooseBlessing(outsideOffer), Is.False);
+            Assert.That(first.Apply(0, new DuelCommand(DuelCommandKind.ChooseBlessing, offers[0].Id)), Is.True);
+            Assert.That(first.TryChooseBlessing(offers[1].Id), Is.False);
+            Assert.That(first.Capture().Seats[0].BlessingOffers, Is.Empty);
+            Assert.That(first.Capture().Seats[0].Blessing.Id, Is.EqualTo(offers[0].Id));
+            Assert.That(first.TrySummon(), Is.True);
+            Assert.That(first.Ready(1), Is.True);
+            Assert.That(first.TryChooseBlessing(1, before.Seats[1].BlessingOffers[0].Id), Is.False);
+            Assert.That(first.Ready(0), Is.True);
+
+            var fighter = first.Fight.Fighters.Single();
+            int heroHealth = rules.Heroes.Single(hero => hero.Id == fighter.HeroId).Health;
+            Assert.That(fighter.MaxHealth, Is.EqualTo(heroHealth + offers[0].BonusHealth));
+            while (first.Phase == DuelPhase.RoundResult) first.Step();
+            Assert.That(first.Round, Is.EqualTo(rules.BlessingRound + 1));
+            var next = first.Capture();
+            Assert.That(next.Seats[0].Blessing.Id, Is.EqualTo(offers[0].Id));
+            Assert.That(next.Seats[1].Blessing, Is.Null);
+            Assert.That(next.Seats.All(seat => seat.BlessingOffers.Count == 0), Is.True);
+            AssertRoundTrip(next);
+
+            for (int i = 0; i < rules.PrepareTicks; ++i) replay.Step();
+            Assert.That(replay.Phase, Is.EqualTo(DuelPhase.RoundResult));
+            Assert.That(replay.Capture().Seats.All(seat => seat.Blessing == null && seat.BlessingOffers.Count == 0), Is.True);
+        }
+
+        [Test]
+        public void OlderSeatSnapshotsDecodeWithoutBlessingFields()
+        {
+            var decoded = JsonConvert.DeserializeObject<DuelSeatSnapshot>(
+                @"{""food"":8,""life"":4,""ready"":false,""cells"":[null]}");
+            Assert.That(decoded.Food, Is.EqualTo(8));
+            Assert.That(decoded.BlessingOffers, Is.Empty);
+            Assert.That(decoded.Blessing, Is.Null);
+        }
+
         private static void AssertRoundTrip(DuelSnapshot snapshot)
         {
             string json = JsonConvert.SerializeObject(snapshot);

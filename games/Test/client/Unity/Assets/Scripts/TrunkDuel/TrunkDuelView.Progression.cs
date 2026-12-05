@@ -153,6 +153,7 @@ namespace Test.Client.TrunkDuel
             feedback = "";
             elapsed = 0;
             ResetDrag();
+            selectedCell = -1;
         }
 
         private void UseTrialMatch()
@@ -162,6 +163,7 @@ namespace Test.Client.TrunkDuel
             elapsed = 0;
             feedback = "";
             ResetDrag();
+            selectedCell = -1;
             CloseProgression();
         }
 
@@ -314,6 +316,7 @@ namespace Test.Client.TrunkDuel
             }
             progressionStatus.text = title;
             ResetDrag();
+            selectedCell = -1;
             progressionPanel.SetActive(true);
             progressionPanel.transform.SetAsLastSibling();
             closeProgressionButton.gameObject.SetActive(true);

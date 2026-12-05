@@ -9,8 +9,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 
 const [assemblyArgument, playerArgument, outputArgument, ...extra] = process.argv.slice(2);
 const competitive = extra.length === 1 && extra[0] === '--competitive';
-if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive))
-    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive.');
+const strategy = extra.length === 1 && extra[0] === '--strategy';
+if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy))
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive or --strategy.');
 
 const assembly = resolve(assemblyArgument);
 const player = resolve(playerArgument);
@@ -55,6 +56,7 @@ try {
     await writeFile(configuration, JSON.stringify({ duelPort: serverPort, duelProfileDirectory: join(output, 'profiles') }));
     let server = await startServer(configuration, 'server-initial');
     if (competitive) report.competitive = await verifyCompetitive(server, configuration);
+    else if (strategy) report.strategy = await verifyStrategy(proxyPort);
     else await verifyRooms(server, configuration, proxyPort);
     report.passed = true;
 } catch (error) {
@@ -118,6 +120,46 @@ async function verifyRooms(server, configuration, proxyPort) {
     await signal(restart, 'return');
     report.restart = { oldRoom: interrupted.room, newRoom: newRoom.room, missingRoomResponses,
         players: await completedPlayers(restart) };
+}
+
+async function verifyStrategy(proxyPort) {
+    const players = await startPlayers('strategy', serverPort, proxyPort);
+    const room = (await joined(players)).room;
+    const sale = await stage(players[0], 'sold');
+    assert.equal(sale.after - sale.before, 1);
+    assert.equal(sale.after - sale.resummoned, 3);
+    await signal(players, 'ready');
+
+    const choices = await Promise.all(players.map(player => stage(player, 'chosen')));
+    assert.equal(choices[0].round, 2);
+    assert.equal(choices[1].round, 2);
+    assert.deepEqual(choices[0].blessings, choices[1].blessings);
+    assert.ok(choices[0].blessings.every(id => id > 0));
+    assert.deepEqual(choices[0].offers, [0, 0]);
+    assert.deepEqual(choices[1].offers, [0, 0]);
+    dropPolling = true;
+    const paused = await stage(players[0], 'paused');
+    dropPolling = false;
+    const resumed = await stage(players[1], 'resumed');
+    assert.ok(droppedPolls > 0);
+    assert.equal(resumed.room, room);
+    assert.equal(resumed.round, 2);
+    assert.deepEqual(resumed.blessings, choices[0].blessings);
+    assert.deepEqual(resumed.blessings, paused.blessings);
+    assert.equal(resumed.board, paused.board);
+
+    await signal(players, 'finish');
+    const terminal = await Promise.all(players.map(player => stage(player, 'settled')));
+    assert.equal(terminal[0].snapshot, terminal[1].snapshot);
+    assert.deepEqual(terminal.map(state => state.blessings), [choices[0].blessings, choices[0].blessings]);
+    await signal(players, 'new-room');
+    const reset = await joined(players, 'recreated');
+    assert.notEqual(reset.room, room);
+    assert.deepEqual(reset.blessings, [0, 0]);
+    assert.deepEqual(reset.offers, [0, 0]);
+    assert.equal(reset.round, 1);
+    await signal(players, 'return');
+    return { room, sale, choices, droppedPolls, paused, resumed, terminal, reset, players: await completedPlayers(players) };
 }
 
 async function verifyCompetitive(server, configuration) {

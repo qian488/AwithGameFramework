@@ -49,6 +49,8 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 从 **ShowcaseHub** 选择 **M001 Duel**。准备阶段点击 **Summon** 用食物召唤英雄。把一个英雄拖到同类同星的英雄上，确认亮起的邻格后松开。目标英雄升星，亮起的友军提升本局战斗等级。点击 **Ready** 开战，也可以等准备倒计时结束。每轮败方损失一点对局生命，整局结束后可重开或返回大厅。
 
+点选己方英雄后，点击 **Sell** 确认出售，每星返还 1 食物。第 2 回合备战时可选一项赐福，为本局己方英雄增加生命或伤害。可直接点 **Ready** 跳过。人机练习和本机双人对局都支持两项操作，试炼支持出售。 [规则与工单](design/trunk-reproduction/prepare-strategy.md)
+
 在 **Trials** 中选择 **Lantern Gate**。在指定回合内耗尽敌方的对局生命可获得星级，首关获得一星即可进入 **Ember Rampart**。两关各有固定敌方阵容。结算后自动保留最佳星级，重开客户端可读回。**Back to practice** 返回人机练习。Windows Player 可传入 `-trunk-duel-trial-data <目录>`，为试炼使用独立进度目录。
 
 ### 本机双人与档案
@@ -70,6 +72,13 @@ powershell -File tools/game.ps1 run-server -Name Test
 ### 本机 WebGL
 
 用 Unity 2022.3.16f1 构建 **ShowcaseHub** 与 **TrunkDuel**，然后通过本机预览脚本启动浏览器入口及隔离的 Test.Server。两页打开脚本打印的 `M001_WEBGL_URL`，可使用 **M001 Duel** 练习或用 **Find Match** 联调。 [构建和启动命令](design/trunk-reproduction/verification.md#本机-webgl-与快捷匹配)
+
+在上述构建和本机服务准备好后，可以用相同运行器回归备战策略。Windows 运行器使用房间码，浏览器运行器使用快捷匹配。两端均验证出售补召、赐福、重连及新局清空。报告目录应分别指定。
+
+```powershell
+node games/Test/verify-trunk-duel.mjs $server $player $windowsReport --strategy
+node games/Test/verify-trunk-duel-webgl.mjs --player $webgl --server $server --browser $chrome --output $browserReport --strategy
+```
 
 ## BBads 背包战斗
 
