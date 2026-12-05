@@ -8,8 +8,9 @@ import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 
 const [assemblyArgument, playerArgument, outputArgument, ...extra] = process.argv.slice(2);
-if (!assemblyArgument || !playerArgument || !outputArgument || extra.length)
-    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, and a new report directory.');
+const competitive = extra.length === 1 && extra[0] === '--competitive';
+if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive))
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive.');
 
 const assembly = resolve(assemblyArgument);
 const player = resolve(playerArgument);
@@ -53,7 +54,24 @@ try {
     const configuration = join(output, 'server.json');
     await writeFile(configuration, JSON.stringify({ duelPort: serverPort, duelProfileDirectory: join(output, 'profiles') }));
     let server = await startServer(configuration, 'server-initial');
+    if (competitive) report.competitive = await verifyCompetitive(server, configuration);
+    else await verifyRooms(server, configuration, proxyPort);
+    report.passed = true;
+} catch (error) {
+    report.error = error.stack;
+    process.exitCode = 1;
+    console.error(error.message);
+} finally {
+    await Promise.all(children.map(async job => {
+        if (!job.exit) job.child.kill();
+        await job.completed.catch(() => {});
+    }));
+    proxy.closeAllConnections();
+    await new Promise(done => proxy.close(done));
+    await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
+}
 
+async function verifyRooms(server, configuration, proxyPort) {
     const recovery = await startPlayers('recovery', serverPort, proxyPort);
     const assembled = await joined(recovery);
     await signal(recovery, 'ready');
@@ -100,19 +118,62 @@ try {
     await signal(restart, 'return');
     report.restart = { oldRoom: interrupted.room, newRoom: newRoom.room, missingRoomResponses,
         players: await completedPlayers(restart) };
-    report.passed = true;
-} catch (error) {
-    report.error = error.stack;
-    process.exitCode = 1;
-    console.error(error.message);
-} finally {
-    await Promise.all(children.map(async job => {
-        if (!job.exit) job.child.kill();
-        await job.completed.catch(() => {});
-    }));
-    proxy.closeAllConnections();
-    await new Promise(done => proxy.close(done));
-    await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
+}
+
+async function verifyCompetitive(server, configuration) {
+    const profile = 'windows-alpha';
+    const opponents = ['windows-beta', 'windows-gamma', 'windows-beta'];
+    const opponentRating = [985, 985, 970];
+    const matches = [];
+    for (const [index, opponent] of opponents.entries()) {
+        const number = index + 1;
+        const pair = await startPlayers('competitive', serverPort, serverPort, `competitive-${number}`, [profile, opponent], number);
+        await stage(pair[0], 'queued');
+        await signal([pair[1]], 'queue');
+        const [host, guest] = await completedPlayers(pair);
+        assert.equal(host.result, guest.result);
+        assert.equal(host.winner, host.competitive.seat);
+        assert.notEqual(guest.winner, guest.competitive.seat);
+        assert.equal(host.room, guest.room);
+        assert.equal(host.competitive.matchId, guest.competitive.matchId);
+        assert.equal(host.competitive.season, guest.competitive.season);
+        assert.equal(host.competitive.before, 1000 + 25 * index);
+        assert.equal(host.competitive.after, 1000 + 25 * number);
+        assert.equal(host.competitive.matches, number);
+        assert.equal(guest.competitive.before - guest.competitive.after, 15);
+        assert.equal(guest.competitive.after, opponentRating[index]);
+        matches.push({ host, guest });
+    }
+    assert.equal(new Set(matches.map(match => match.host.competitive.matchId)).size, matches.length);
+    const final = matches.at(-1).host.competitive;
+    assert.equal(final.historyCount, 3);
+    const before = await competitivePost('profile', { profile });
+    for (const task of [0, 1]) {
+        const repeated = await competitivePost('claim-season-task', { profile, task, seasonId: final.season });
+        assert.deepEqual(repeated, before, 'Task claim retry must return the same stored profile.');
+    }
+    const ranking = await competitivePost('leaderboard', { profile });
+    assert.deepEqual(ranking.entries.map(entry => [entry.name, entry.rating, entry.rank]), [
+        [profile, 1075, 1], ['windows-gamma', 985, 2], ['windows-beta', 970, 3]
+    ]);
+
+    server.child.kill();
+    const stopped = await server.completed;
+    await startServer(configuration, 'server-competitive-restarted');
+    const reopened = await startPlayers('competitive-reopen', serverPort, serverPort, 'competitive-reopen', [profile]);
+    const [reader] = await completedPlayers(reopened);
+    assert.equal(reader.competitive.historyCount, 3);
+    assert.deepEqual(await competitivePost('profile', { profile }), before);
+    assert.deepEqual(await competitivePost('leaderboard', { profile }), ranking);
+    return { matches, ranking, reward: { gold: before.gold, shards: before.shards }, restart: { stopped, reader } };
+}
+
+async function competitivePost(route, body) {
+    const response = await fetch(`http://127.0.0.1:${serverPort}/trunk-duel/${route}`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(5000)
+    });
+    assert.ok(response.ok, `${route} returned HTTP ${response.status}.`);
+    return response.json();
 }
 
 async function listen(server) {
@@ -155,17 +216,22 @@ async function startServer(configuration, name) {
     return server;
 }
 
-async function startPlayers(scenario, hostPort, guestPort) {
-    const folder = join(output, scenario);
+async function startPlayers(scenario, hostPort, guestPort, caseName = scenario, profiles = [], matchNumber) {
+    const folder = join(output, caseName);
     await mkdir(folder);
     const clients = [];
-    for (const [role, port] of [['host', hostPort], ['guest', guestPort]]) {
+    const seats = [['host', hostPort, profiles[0]], ['guest', guestPort, profiles[1]]];
+    if (scenario === 'competitive-reopen') seats.pop();
+    for (const [role, port, profile] of seats) {
         const directory = join(folder, role);
         await mkdir(directory);
         const log = join(directory, 'Player.log');
-        const job = launch(player, ['-batchmode', '-nographics', '-logFile', log,
+        const args = ['-batchmode', '-nographics', '-logFile', log,
             '-trunk-duel-pvp-smoke', directory, '-trunk-duel-pvp-role', role,
-            '-trunk-duel-pvp-scenario', scenario, '-trunk-duel-port', String(port)]);
+            '-trunk-duel-pvp-scenario', scenario, '-trunk-duel-port', String(port)];
+        if (profile) args.push('-trunk-duel-pvp-profile', profile);
+        if (matchNumber) args.push('-trunk-duel-pvp-match-number', String(matchNumber));
+        const job = launch(player, args);
         Object.assign(job, { directory, role, log });
         clients.push(job);
     }

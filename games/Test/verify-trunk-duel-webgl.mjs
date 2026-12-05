@@ -11,10 +11,11 @@ import { parseArgs } from 'node:util';
 
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
-    serve: { type: 'boolean' }, rooms: { type: 'boolean' }
+    serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }
 } });
-if (!options.player || !options.server || !options.output || (!options.serve && !options.browser))
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> or --serve.');
+if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
+    (options.competitive && (options.rooms || options.serve)))
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms or --competitive, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -77,29 +78,14 @@ try {
         await waitState(solo, state => state.hub === 'Lobby', 'returned to showcase');
         await solo.page.close();
 
-        const first = await openPage('first', url);
-        const second = await openPage('second', url);
-        const names = ['browser-first', 'browser-second'];
-        if (options.rooms) await joinByRoom(first, second, names);
-        else await pairThroughShowcase(first, second, names);
-        const [firstStart, secondStart] = await Promise.all([first, second].map(session =>
-            waitState(session, state => state.room && state.phase === 'Preparing', 'paired duel board')));
-        assert.equal(firstStart.room, secondStart.room);
-        assert.notEqual(firstStart.seat, secondStart.seat);
-        await Promise.all([summon(first, 6), summon(second, 3)]);
-        await merge(first);
-        await capture(first, '03-multiplayer-preparation');
-        await finish(first, second);
-        const final = terminal(first.state);
-        assert.deepEqual(terminal(second.state), final, 'Both browsers must receive the same authoritative result.');
-        assert.ok(final.winner >= 0, 'The fixture must produce a winner.');
-        assert.equal(label(first.state, 'Duel result'), final.winner === first.state.seat ? 'Victory' : 'Defeat');
-        assert.equal(label(second.state, 'Duel result'), final.winner === second.state.seat ? 'Victory' : 'Defeat');
-        await capture(first, '04-first-result');
-        await capture(second, '05-second-result');
-        const rewards = await Promise.all([first, second].map((session, index) => verifyReward(session, origin, names[index])));
-        assert.equal(rewards[0].receipt.matchId, rewards[1].receipt.matchId);
-        report.online = { entrance: options.rooms ? 'room-code' : 'matchmaking', room: firstStart.room, final, rewards };
+        if (options.competitive) report.competitive = await verifyCompetitive(url, origin);
+        else {
+            const names = ['browser-first', 'browser-second'];
+            const { players, final } = await playPair(url, names, '');
+            const rewards = await Promise.all(players.map((session, index) => verifyReward(session, origin, names[index])));
+            assert.equal(rewards[0].receipt.matchId, rewards[1].receipt.matchId);
+            report.online = { entrance: options.rooms ? 'room-code' : 'matchmaking', room: players[0].state.room, final, rewards };
+        }
         report.passed = report.errors.length === 0;
         report.runtimeVerified = report.passed;
     }
@@ -341,16 +327,18 @@ async function finish(...players) {
     assert.ok(players.every(player => player.state.phase === 'Finished'), 'The fixture must finish within six rounds.');
 }
 
-async function pairThroughShowcase(first, second, names) {
+async function pairThroughShowcase(first, second, names, verifyCancellation) {
     await click(first, 'M001 Quick Match');
     await type(first, 'M001 Profile Name', names[0]);
     await click(first, 'M001 Start Matchmaking');
     const waiting = state => label(state, 'Progression status') === `Waiting for another local player  |  ${names[0]}`;
     await waitState(first, waiting, 'queue entry');
-    await click(first, 'M001 Cancel Matchmaking');
-    await waitState(first, state => !label(state, 'Progression status') && findControl(state, 'M001 Matchmaking'), 'queue cancellation');
-    await click(first, 'M001 Matchmaking');
-    await waitState(first, waiting, 'queue re-entry');
+    if (verifyCancellation) {
+        await click(first, 'M001 Cancel Matchmaking');
+        await waitState(first, state => !label(state, 'Progression status') && findControl(state, 'M001 Matchmaking'), 'queue cancellation');
+        await click(first, 'M001 Matchmaking');
+        await waitState(first, waiting, 'queue re-entry');
+    }
     await click(second, 'M001 Quick Match');
     await type(second, 'M001 Profile Name', names[1]);
     await click(second, 'M001 Start Matchmaking');
@@ -376,13 +364,126 @@ function terminal(state) {
     return { phase: state.phase, round: state.round, winner: state.winner, seats: state.seats };
 }
 
+async function playPair(url, names, prefix, verifyCancellation = true) {
+    const first = await openPage(prefix + 'first', url);
+    const second = await openPage(prefix + 'second', url);
+    const players = [first, second];
+    if (options.rooms) await joinByRoom(first, second, names);
+    else await pairThroughShowcase(first, second, names, verifyCancellation);
+    const [firstStart, secondStart] = await Promise.all(players.map(session =>
+        waitState(session, state => state.room && state.phase === 'Preparing', 'paired duel board')));
+    assert.equal(firstStart.room, secondStart.room);
+    assert.notEqual(firstStart.seat, secondStart.seat);
+    await Promise.all([summon(first, 6), summon(second, 3)]);
+    await merge(first);
+    await capture(first, prefix + '03-multiplayer-preparation');
+    await finish(first, second);
+    const final = terminal(first.state);
+    assert.deepEqual(terminal(second.state), final, 'Both browsers must receive the same authoritative result.');
+    assert.ok(final.winner >= 0, 'The fixture must produce a winner.');
+    assert.equal(label(first.state, 'Duel result'), final.winner === first.state.seat ? 'Victory' : 'Defeat');
+    assert.equal(label(second.state, 'Duel result'), final.winner === second.state.seat ? 'Victory' : 'Defeat');
+    await capture(first, prefix + '04-first-result');
+    await capture(second, prefix + '05-second-result');
+    return { players, final };
+}
+
+async function verifyCompetitive(url, origin) {
+    const profile = 'browser-alpha';
+    const opponents = ['browser-beta', 'browser-gamma', 'browser-beta'];
+    const opponentRatings = [985, 985, 970];
+    const matches = [];
+    let panels;
+    for (const [index, opponent] of opponents.entries()) {
+        const prefix = `competitive-${index + 1}-`;
+        const { players, final } = await playPair(url, [profile, opponent], prefix, index === 0);
+        const [first, second] = players;
+        assert.equal(final.winner, first.state.seat);
+        const winAfter = 1025 + 25 * index;
+        const loseAfter = opponentRatings[index];
+        const resultLabels = await Promise.all([
+            waitLabel(first, 'M001 Competitive Result', `${winAfter - 25} to ${winAfter} (+25)`),
+            waitLabel(second, 'M001 Competitive Result', `${loseAfter + 15} to ${loseAfter} (-15)`)
+        ]);
+        await capture(first, prefix + '06-competitive-rating');
+        const ratings = await Promise.all(players.map(async (session, seatIndex) => {
+            const name = [profile, opponent][seatIndex];
+            const seat = await waitFor(() => session.seat, `${session.name} room seat`);
+            const before = await postJson(session, origin, 'profile', { profile: name });
+            const receipt = await postJson(session, origin, 'settle', seat);
+            const retried = await postJson(session, origin, 'settle', seat);
+            assert.deepEqual(retried, receipt);
+            assert.deepEqual(await postJson(session, origin, 'profile', { profile: name }), before);
+            assert.equal(before.competitive.rating, [winAfter, loseAfter][seatIndex]);
+            const state = before.competitive;
+            const progress = await waitLabel(session, 'M001 Competitive Result Progress',
+                `Season ${state.seasonId}  |  Matches ${state.completedMatches} / 3  |  Wins ${Math.min(state.wins, 1)} / 1`);
+            return { name, receipt, delta: resultLabels[seatIndex], progress, state };
+        }));
+        assert.equal(ratings[0].receipt.matchId, ratings[1].receipt.matchId);
+        matches.push({ room: first.state.room, final, ratings });
+        if (index === opponents.length - 1) panels = await verifyCompetitivePanels(first, origin, profile, ratings[0].state.seasonId);
+        for (const player of players) {
+            await click(player, 'Return to Showcase');
+            await waitState(player, state => state.hub === 'Lobby', 'returned after the competitive match');
+            await player.page.close();
+        }
+    }
+    assert.equal(new Set(matches.map(match => match.ratings[0].receipt.matchId)).size, matches.length);
+    return { matches, panels };
+}
+
+async function verifyCompetitivePanels(session, origin, profile, seasonId) {
+    await click(session, 'M001 Profile');
+    const stats = await waitLabel(session, 'M001 Competitive Stats', 'Rating 1075');
+    assert.ok(stats.includes('3 W / 0 L / 0 D'), stats);
+    await click(session, 'M001 Leaderboard');
+    const rank = await waitLabel(session, 'M001 Leaderboard Own Rank', '#1');
+    const leaders = await Promise.all([
+        waitLabel(session, 'M001 Leaderboard Row 1', 'browser-alpha'),
+        waitLabel(session, 'M001 Leaderboard Row 2', 'browser-gamma'),
+        waitLabel(session, 'M001 Leaderboard Row 3', 'browser-beta')
+    ]);
+    assert.deepEqual(leaders.map((row, index) => row.includes(['1075', '985', '970'][index])), [true, true, true]);
+    await capture(session, 'competitive-leaderboard');
+    await click(session, 'M001 Competitive Back');
+    await click(session, 'M001 Season Tasks');
+    const tasks = [];
+    for (const [task, control, goal] of [[0, 'M001 Season Match Task', '3 / 3'], [1, 'M001 Season Win Task', '1 / 1']]) {
+        await waitLabel(session, control + ' Caption', goal);
+        await click(session, control);
+        const claimed = await waitLabel(session, control + ' Caption', 'Claimed');
+        assert.equal(findControl(session.state, control), undefined);
+        const before = await postJson(session, origin, 'profile', { profile });
+        assert.deepEqual(await postJson(session, origin, 'claim-season-task', { profile, task, seasonId }), before);
+        tasks.push(claimed);
+    }
+    await capture(session, 'competitive-season-tasks');
+    await click(session, 'M001 Competitive Back');
+    const balance = await waitLabel(session, 'Progression status', '14 gold  |  5 shards');
+    await click(session, 'M001 Match History');
+    await waitLabel(session, 'M001 Match History Entry 2', 'Victory');
+    const history = session.state.labels.filter(item => item.name.startsWith('M001 Match History Entry '));
+    assert.equal(history.length, 3);
+    await capture(session, 'competitive-match-history');
+    await click(session, 'Close progression');
+    return { stats, rank, leaders, tasks, balance, history };
+}
+
+async function waitLabel(session, name, content) {
+    const state = await waitState(session, state => label(state, name).includes(content), `${name}: ${content}`);
+    return label(state, name);
+}
+
+async function postJson(session, origin, action, body) {
+    const response = await session.page.request.post(`${origin}/trunk-duel/${action}`, { data: body });
+    assert.ok(response.ok(), `${action} returned ${response.status()}.`);
+    return response.json();
+}
+
 async function verifyReward(session, origin, profile) {
     const seat = await waitFor(() => session.seat, `${session.name} room seat from the game state response`);
-    const post = async (action, body) => {
-        const response = await session.page.request.post(`${origin}/trunk-duel/${action}`, { data: body });
-        assert.ok(response.ok(), `${action} returned ${response.status()}.`);
-        return response.json();
-    };
+    const post = (action, body) => postJson(session, origin, action, body);
     if (!options.rooms) {
         await waitState(session, state => label(state, 'Action feedback') === 'Match result saved. View it in Profile.', 'automatic settlement');
         await click(session, 'M001 Profile');

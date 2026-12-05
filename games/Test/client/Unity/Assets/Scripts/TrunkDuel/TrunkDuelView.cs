@@ -220,6 +220,7 @@ namespace Test.Client.TrunkDuel
             var state = OnlineState;
             board.Render(state?.Match ?? Match.Capture(), state?.Seat ?? 0, dragSource, dragTarget, PreviewedCells,
                 FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive);
+            board.SetCompetitiveResult(CompetitiveResultText(state), CompetitiveResultProgress(state));
             RenderOnlineControls();
             if (!OnlineActive) OnOfflineMatchChanged();
         }

@@ -23,6 +23,12 @@
     <type fullname="Test.Application.TrunkDuel.DuelQueueState" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelMatchHistory" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelMatchHistoryEntry" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveState" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveSnapshot" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveMatchResult" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveSeason" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveLeaderboard" preserve="all" />
+    <type fullname="Test.Application.TrunkDuel.DuelCompetitiveStanding" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelTrialSession/TrialSave" preserve="all" />
     <type fullname="&lt;&gt;f__AnonymousType*" preserve="all" />
   </assembly>

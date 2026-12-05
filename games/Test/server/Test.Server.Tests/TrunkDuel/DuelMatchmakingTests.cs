@@ -2,6 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Net.Http;
+using System.Net.Http.Json;
 using System.Net.Sockets;
 using System.Threading;
 using System.Threading.Tasks;
@@ -71,12 +73,23 @@ namespace Test.Server.Tests
                 Assert.That(claimed.Select(receipt => receipt.MatchId), Is.All.EqualTo(hostHistory.MatchId));
                 var balance = await first.ProfileAsync(hostName, token);
                 Assert.That((balance.Gold, balance.Shards, balance.Goals.CompletedMatches), Is.EqualTo((3, 1, 1)));
+                Assert.That((balance.Competitive.Rating, balance.Competitive.CompletedMatches, balance.Competitive.Wins),
+                    Is.EqualTo((1025, 1, 1)));
+                Assert.That(claimed.Select(receipt => receipt.Competitive.RatingAfter), Is.All.EqualTo(1025));
+                var saved = await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                Assert.That((saved.Competitive.RatingBefore, saved.Competitive.RatingAfter), Is.EqualTo((1000, 1025)));
+                var loser = await second.ProfileAsync(guestName, token);
+                Assert.That((loser.Competitive.Rating, loser.Competitive.CompletedMatches, loser.Competitive.Wins),
+                    Is.EqualTo((985, 1, 0)));
 
                 await server.StopAsync();
                 await using var restarted = await ServerProcess.StartAsync(token, port, duel: true, duelProfiles: directory);
                 Assert.That((await first.HistoryAsync(hostName, token)).Matches.Single().MatchId, Is.EqualTo(hostHistory.MatchId));
                 Assert.That((await second.HistoryAsync(guestName, token)).Matches.Single().MatchId, Is.EqualTo(guestHistory.MatchId));
                 Assert.That((await second.ProfileAsync(guestName, token)).Gold, Is.EqualTo(1));
+                var leaderboard = await second.LeaderboardAsync(guestName, token);
+                Assert.That(leaderboard.Entries.Select(entry => entry.Name), Is.EqualTo(new[] { hostName, guestName }));
+                Assert.That(leaderboard.QueryRank, Is.EqualTo(2));
             }
             finally { Directory.Delete(directory, recursive: true); }
         }
@@ -116,10 +129,27 @@ namespace Test.Server.Tests
                 Guid matchId = hostHistory.Matches.Single().MatchId;
                 string pending = Path.Combine(directory, "pending-matches", matchId.ToString("N"), "slot-0.save");
                 Assert.That(File.Exists(pending), Is.True);
-                Assert.That((await first.StateAsync(host.RoomCode, host.SeatToken, token)).AutoSettlement,
-                    Is.EqualTo(DuelAutoSettlement.Pending));
                 var manual = Assert.ThrowsAsync<DuelOnlineException>(() => first.SettleAsync(host.RoomCode, host.SeatToken, token));
                 Assert.That(manual.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                var saving = await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                Assert.That(saving.AutoSettlement, Is.EqualTo(DuelAutoSettlement.Pending));
+                Assert.That(saving.CompetitiveSaveRetrying, Is.True);
+                Assert.That(saving.Competitive, Is.Null);
+
+                var original = (await first.QueueMatchAsync(hostName, ticket, token)).Match;
+                Assert.That((original.RoomCode, original.SeatToken, original.AutoSettlement),
+                    Is.EqualTo((host.RoomCode, host.SeatToken, DuelAutoSettlement.Pending)));
+
+                Guid nextTicket = Guid.NewGuid();
+                using var http = new HttpClient { BaseAddress = new Uri($"http://127.0.0.1:{port}/trunk-duel/") };
+                using var rejected = await http.PostAsJsonAsync("queue", new { profile = hostName, ticket = nextTicket }, token);
+                Assert.That(rejected.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+                Assert.That(await rejected.Content.ReadAsStringAsync(token),
+                    Does.Contain("previous competitive match is still being saved"));
+
+                await first.LeaveAsync(host.RoomCode, host.SeatToken, token);
+                var afterLeave = Assert.ThrowsAsync<DuelOnlineException>(() => first.QueueMatchAsync(hostName, nextTicket, token));
+                Assert.That(afterLeave.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
 
                 await server.StopAsync();
                 File.Delete(brokenProfile);
@@ -130,9 +160,14 @@ namespace Test.Server.Tests
                 Assert.That(restoredGuest.MatchId, Is.EqualTo(matchId));
                 Assert.That(restoredGuest.CompletedAt, Is.EqualTo(restoredHost.CompletedAt));
                 Assert.That(restoredGuest.Outcome, Is.EqualTo(DuelProfileOutcome.Loss));
-                Assert.That((await first.ProfileAsync(hostName, token)).Gold, Is.EqualTo(3));
-                Assert.That((await second.ProfileAsync(guestName, token)).Gold, Is.EqualTo(1));
+                var winnerProfile = await first.ProfileAsync(hostName, token);
+                var loserProfile = await second.ProfileAsync(guestName, token);
+                Assert.That((winnerProfile.Gold, winnerProfile.Competitive.Rating, winnerProfile.Competitive.CompletedMatches),
+                    Is.EqualTo((3, 1025, 1)));
+                Assert.That((loserProfile.Gold, loserProfile.Competitive.Rating, loserProfile.Competitive.CompletedMatches),
+                    Is.EqualTo((1, 985, 1)));
                 Assert.That(File.Exists(pending), Is.False);
+                Assert.That((await first.QueueMatchAsync(hostName, nextTicket, token)).Match, Is.Null);
             }
             finally { Directory.Delete(directory, recursive: true); }
         }
@@ -193,6 +228,7 @@ namespace Test.Server.Tests
                     () => client.SettleAsync(first.RoomCode, first.SeatToken, token));
                 Assert.That(refusedAward.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
                 Assert.That((await client.HistoryAsync("first", token)).Matches, Is.Empty);
+                Assert.That((await client.LeaderboardAsync("first", token)).Entries, Is.Empty);
             }
             finally
             {
@@ -202,7 +238,7 @@ namespace Test.Server.Tests
         }
 
         private static async Task PlayQueuedDuelAsync(DuelOnlineClient first, DuelOnlineState host,
-            DuelOnlineClient second, DuelOnlineState guest, CancellationToken token)
+            DuelOnlineClient second, DuelOnlineState guest, CancellationToken token, DuelOnlineModule module = null)
         {
             var summon = await first.CommandAsync(host.RoomCode, host.SeatToken, 1, "summon", token: token);
             Assert.That(summon.CommandAccepted, Is.True);
@@ -220,6 +256,15 @@ namespace Test.Server.Tests
                     Assert.That(result.Match.Phase, Is.EqualTo(DuelPhase.Finished));
                     Assert.That(result.Match.ForfeitedSeat, Is.EqualTo(-1));
                     return;
+                }
+
+                if (module != null)
+                {
+                    module.Tick(null, .8);
+                    await first.StateAsync(host.RoomCode, host.SeatToken, token);
+                    await second.StateAsync(guest.RoomCode, guest.SeatToken, token);
+                    module.Tick(null, .7);
+                    continue;
                 }
 
                 while (result.Match.Phase != DuelPhase.Preparing || result.Match.Round <= round)

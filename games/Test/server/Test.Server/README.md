@@ -30,6 +30,10 @@ M001 使用内存房间和每席凭证。双方入座后由 Test.Server 推进�
 
 首次结算后可领取一封 2 金币的邮件。周活动从周一 00:00 UTC 开放至周日 00:00 UTC，按服务端记录的完赛时间计算已领取结算的对局。同一开放期完成两局可领 3 金币。下一周独立计数，历史奖励保留。 [玩家入口](../../README.md#m001-对局与试炼) · [复跑与结果](../../design/trunk-reproduction/verification.md)
 
+正常完成的快捷匹配同时结算竞技分、赛季胜负场次和任务进度。`POST /trunk-duel/profile` 返回当前竞技状态及上一赛季快照。`POST /trunk-duel/leaderboard` 接收 `{ "profile": "pilot" }`，返回当前赛季、前 20 名及该昵称的个人名次。榜单只收录本赛季至少正常完赛一次的档案。赛季以 2026-01-05 00:00 UTC 为起点，每 28 天切换。
+
+`POST /trunk-duel/claim-season-task` 接收昵称 `profile`、任务 `task` 和当前赛季 `seasonId`。任务 `0` 为完赛三场，奖励 5 金币。任务 `1` 为获胜一场，奖励 2 碎片。重复领取返回已保存的档案，旧赛季请求返回 409。 [竞技运营规则](../../design/trunk-reproduction/competitive-ops.md)
+
 ## HTTPS 联调
 
 Test.Server 的探针、PvP 和成绩服务分别在各自端口监听 IPv4 回环地址。为联调主机提供带私钥的 PKCS#12 证书，并在启动进程的环境中设置证书密码和联调令牌。证书路径相对于配置文件目录解析。启用令牌验证时需要 TLS。HTTP 请求和 WebSocket 握手均使用 `Authorization: Bearer <token>`，状态、健康和就绪端点允许匿名访问。`MaxConcurrentWebSockets` 控制每个监听端口同时升级的 WebSocket 连接数量，默认为 128。

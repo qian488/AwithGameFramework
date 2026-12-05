@@ -16,7 +16,8 @@ namespace Test.Application.TrunkDuel
     public sealed class DuelProfileStore
     {
         private const int Slot = 0;
-        private const int SchemaVersion = 2;
+        private const int SchemaVersion = 3;
+        private const string ProfilePrefix = "profile-";
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex ProfileName = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,23}\z", RegexOptions.CultureInvariant);
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> Gates = new ConcurrentDictionary<string, SemaphoreSlim>(
@@ -47,6 +48,46 @@ namespace Test.Application.TrunkDuel
                 .OrderByDescending(pair => pair.Value.CompletedAt).ThenBy(pair => pair.Key).Take(20).Select(pair =>
                     new DuelMatchHistoryEntry(pair.Key, pair.Value.Opponent, pair.Value.Outcome, pair.Value.Gold,
                         pair.Value.Shards, pair.Value.CompletedAt)).ToArray())), token);
+
+        public async Task<DuelCompetitiveLeaderboard> CompetitiveLeaderboardAsync(string name, CancellationToken token = default)
+        {
+            if (!IsValidName(name)) throw new ArgumentException("Invalid profile name.", nameof(name));
+            var now = clock();
+            var states = new List<DuelCompetitiveState>();
+            if (Directory.Exists(rootDirectory))
+            {
+                foreach (string path in Directory.EnumerateDirectories(rootDirectory, ProfilePrefix + "*"))
+                {
+                    token.ThrowIfCancellationRequested();
+                    string folder = Path.GetFileName(path);
+                    if (!folder.StartsWith(ProfilePrefix, StringComparison.Ordinal)) continue;
+                    string candidate = folder.Substring(ProfilePrefix.Length);
+                    if (!IsValidName(candidate) || candidate != candidate.ToLowerInvariant()) continue;
+
+                    var state = await WithProfileAsync(candidate, (_, save, _) =>
+                        Task.FromResult(save.Competitive.State), token, now).ConfigureAwait(false);
+                    if (state.CompletedMatches > 0) states.Add(state);
+                }
+            }
+            return DuelCompetitiveRules.Leaderboard(states, name, now);
+        }
+
+        public Task<DuelProfile> ClaimCompetitiveTaskAsync(string name, DuelCompetitiveTask task, int seasonId,
+            CancellationToken token = default) =>
+            WithProfileAsync(name, async (key, save, store) =>
+            {
+                if (save.Competitive.State.SeasonId != seasonId)
+                    throw new InvalidOperationException("The M001 season changed. Refresh the profile before claiming.");
+                var claim = DuelCompetitiveRules.Claim(save.Competitive.State, task);
+                if (claim.Gold != 0 || claim.Shards != 0)
+                {
+                    save.Gold = checked(save.Gold + claim.Gold);
+                    save.Shards = checked(save.Shards + claim.Shards);
+                    save.Competitive.State = claim.State;
+                    await SaveAsync(store, save, token).ConfigureAwait(false);
+                }
+                return Snapshot(key, save);
+            }, token);
 
         public Task<DuelProfile> ClaimWelcomeMailAsync(string name, CancellationToken token = default) =>
             WithProfileAsync(name, async (key, save, store) =>
@@ -114,7 +155,8 @@ namespace Test.Application.TrunkDuel
         }
 
         public Task<DuelProfileReceipt> SettleAsync(string name, Guid matchId, DuelProfileOutcome outcome,
-            CancellationToken token = default, DateTimeOffset? completedAt = null, string opponent = null)
+            CancellationToken token = default, DateTimeOffset? completedAt = null, string opponent = null,
+            bool competitive = false)
         {
             if (matchId == Guid.Empty) throw new ArgumentException("A stable match ID is required.", nameof(matchId));
             DuelProfileReceipt receipt = outcome switch
@@ -130,39 +172,61 @@ namespace Test.Application.TrunkDuel
                 if (save.Receipts.TryGetValue(matchId, out var previous))
                 {
                     if (previous.Outcome != outcome) throw new InvalidOperationException("The match already has a different recorded outcome.");
-                    return new DuelProfileReceipt(matchId, previous.Outcome, previous.Gold, previous.Shards);
+                    return new DuelProfileReceipt(matchId, previous.Outcome, previous.Gold, previous.Shards, previous.Competitive);
                 }
 
+                var timestamp = completedAt ?? clock();
+                DuelCompetitiveMatchResult score = null;
+                if (competitive)
+                    (save.Competitive.State, score) = DuelCompetitiveRules.Settle(save.Competitive.State, outcome, timestamp);
                 save.Gold = checked(save.Gold + receipt.Gold);
                 save.Shards = checked(save.Shards + receipt.Shards);
                 save.Receipts.Add(matchId, new SavedReceipt
                 {
-                    Outcome = outcome, Gold = receipt.Gold, Shards = receipt.Shards, CompletedAt = completedAt ?? clock(),
-                    Opponent = opponent
+                    Outcome = outcome, Gold = receipt.Gold, Shards = receipt.Shards, CompletedAt = timestamp,
+                    Opponent = opponent, Competitive = score
                 });
                 await SaveAsync(store, save, token).ConfigureAwait(false);
-                return receipt;
+                return new DuelProfileReceipt(matchId, outcome, receipt.Gold, receipt.Shards, score);
             }, token);
         }
 
         private async Task<TResult> WithProfileAsync<TResult>(string name,
-            Func<string, ProfileSave, VersionedSaveService<ProfileSave>, Task<TResult>> action, CancellationToken token)
+            Func<string, ProfileSave, VersionedSaveService<ProfileSave>, Task<TResult>> action, CancellationToken token,
+            DateTimeOffset? observedAt = null)
         {
             if (!IsValidName(name)) throw new ArgumentException("Use 1–24 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.", nameof(name));
             string key = name.ToLowerInvariant();
-            string location = Path.Combine(rootDirectory, "profile-" + key);
+            string location = Path.Combine(rootDirectory, ProfilePrefix + key);
             var gate = Gates.GetOrAdd(location, _ => new SemaphoreSlim(1, 1));
             await gate.WaitAsync(token).ConfigureAwait(false);
             try
             {
+                var now = observedAt ?? clock();
                 var store = new VersionedSaveService<ProfileSave>(location, Serializer, SchemaVersion,
-                    new[] { new SaveMigration(1, 2, MigrateAsync) }, maxSlots: 1);
+                    new[] { new SaveMigration(1, 2, MigrateAsync),
+                        new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)) },
+                    maxSlots: 1);
                 var loaded = await store.LoadAsync(Slot, token).ConfigureAwait(false);
                 var save = loaded.Status == SaveLoadStatus.NotFound
-                    ? new ProfileSave { Candidates = candidateIds }
+                    ? new ProfileSave { Candidates = candidateIds, Competitive = CreateCompetitiveSave(key, now) }
                     : loaded.Data;
+                bool competitiveChanged = false;
+                if (save.Competitive == null)
+                {
+                    save.Competitive = CreateCompetitiveSave(key, now);
+                    competitiveChanged = loaded.Status != SaveLoadStatus.NotFound;
+                }
                 Validate(save);
+                var currentCompetitive = save.Competitive.State;
+                var normalized = DuelCompetitiveRules.Normalize(currentCompetitive, now);
+                if (!ReferenceEquals(normalized, currentCompetitive))
+                {
+                    save.Competitive.State = normalized;
+                    competitiveChanged = true;
+                }
                 token.ThrowIfCancellationRequested();
+                if (competitiveChanged) await SaveAsync(store, save, token).ConfigureAwait(false);
                 return await action(key, save, store).ConfigureAwait(false);
             }
             finally { gate.Release(); }
@@ -174,6 +238,15 @@ namespace Test.Application.TrunkDuel
             token.ThrowIfCancellationRequested();
             if (legacy == null) throw new InvalidDataException("Missing version 1 M001 profile.");
             var current = new ProfileSave { Gold = legacy.Gold, Candidates = legacy.Candidates, Levels = legacy.Levels };
+            return await Serializer.SerializeAsync(current).ConfigureAwait(false);
+        }
+
+        private async Task<byte[]> MigrateCompetitiveAsync(byte[] data, string key, DateTimeOffset now, CancellationToken token)
+        {
+            var current = await Serializer.DeserializeAsync<ProfileSave>(data).ConfigureAwait(false);
+            token.ThrowIfCancellationRequested();
+            if (current == null) throw new InvalidDataException("Missing version 2 M001 profile.");
+            current.Competitive = CreateCompetitiveSave(key, now);
             Validate(current);
             return await Serializer.SerializeAsync(current).ConfigureAwait(false);
         }
@@ -181,9 +254,16 @@ namespace Test.Application.TrunkDuel
         private bool ValidCandidates(int[] candidates) => candidates != null && candidates.Length == candidateIds.Length &&
             knownHeroes.SetEquals(candidates);
 
+        private static CompetitiveSave CreateCompetitiveSave(string name, DateTimeOffset now) =>
+            new CompetitiveSave
+            {
+                State = DuelCompetitiveRules.Create(name, now)
+            };
+
         private void Validate(ProfileSave save)
         {
             if (save == null || save.Gold < 0 || save.Shards < 0 || !ValidCandidates(save.Candidates) || save.Levels == null ||
+                save.Competitive?.State == null || !IsValidName(save.Competitive.State.Name) ||
                 save.Levels.Any(level => !knownHeroes.Contains(level.Key) || level.Value != DuelProfile.MaxHeroLevel) ||
                 save.ClaimedActivities == null || save.Receipts == null || save.Receipts.Any(pair => pair.Key == Guid.Empty || pair.Value == null ||
                     !Enum.IsDefined(typeof(DuelProfileOutcome), pair.Value.Outcome) ||
@@ -200,7 +280,8 @@ namespace Test.Application.TrunkDuel
                 ActivityMatches(save, start), save.ClaimedActivities.Contains(start),
                 save.ClaimedActivities.Count == 0 ? (DateTimeOffset?)null : save.ClaimedActivities.Max());
             return new DuelProfile(key, save.Gold, save.Shards, save.Candidates,
-                candidateIds.Select(id => new DuelProfileHero(id, save.Levels.TryGetValue(id, out int level) ? level : 1)).ToArray(), goals);
+                candidateIds.Select(id => new DuelProfileHero(id, save.Levels.TryGetValue(id, out int level) ? level : 1)).ToArray(), goals,
+                save.Competitive.State);
         }
 
         private static DateTimeOffset ActivityStart(DateTimeOffset now)
@@ -229,6 +310,7 @@ namespace Test.Application.TrunkDuel
                 = new Dictionary<Guid, SavedReceipt>();
             public bool WelcomeMailClaimed { get; set; }
             public HashSet<DateTimeOffset> ClaimedActivities { get; set; } = new HashSet<DateTimeOffset>();
+            public CompetitiveSave Competitive { get; set; }
         }
 
         private sealed class SavedReceipt
@@ -238,6 +320,12 @@ namespace Test.Application.TrunkDuel
             [JsonProperty(Required = Required.Always)] public int Shards { get; set; }
             public DateTimeOffset? CompletedAt { get; set; }
             public string Opponent { get; set; }
+            public DuelCompetitiveMatchResult Competitive { get; set; }
+        }
+
+        private sealed class CompetitiveSave
+        {
+            public DuelCompetitiveState State { get; set; }
         }
 
         private sealed class LegacyProfile

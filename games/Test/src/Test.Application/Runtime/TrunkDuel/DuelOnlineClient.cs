@@ -19,6 +19,8 @@ namespace Test.Application.TrunkDuel
         public bool CommandAccepted { get; set; }
         public bool Paused { get; set; }
         public DuelSnapshot Match { get; set; }
+        public DuelCompetitiveMatchResult Competitive { get; set; }
+        public bool CompetitiveSaveRetrying { get; set; }
     }
 
     public sealed class DuelOnlineException : IOException
@@ -67,6 +69,13 @@ namespace Test.Application.TrunkDuel
 
         public Task<DuelProfile> ProfileAsync(string profile, CancellationToken token = default) =>
             DecodeAsync<DuelProfile>("profile", new { profile }, token);
+
+        public Task<DuelCompetitiveLeaderboard> LeaderboardAsync(string profile, CancellationToken token = default) =>
+            DecodeAsync<DuelCompetitiveLeaderboard>("leaderboard", new { profile }, token);
+
+        public Task<DuelProfile> ClaimSeasonTaskAsync(string profile, DuelCompetitiveTask task, int seasonId,
+            CancellationToken token = default) =>
+            DecodeAsync<DuelProfile>("claim-season-task", new { profile, task, seasonId }, token);
 
         public Task<DuelProfile> SaveCandidatesAsync(string profile, int[] candidates, CancellationToken token = default) =>
             DecodeAsync<DuelProfile>("roster", new { profile, candidates }, token);

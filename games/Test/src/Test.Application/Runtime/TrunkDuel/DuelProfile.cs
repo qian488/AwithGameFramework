@@ -26,7 +26,8 @@ namespace Test.Application.TrunkDuel
         public const int UpgradeShardCost = 1;
 
         public DuelProfile(string name, int gold, int shards, IReadOnlyList<int> candidates,
-            IReadOnlyList<DuelProfileHero> heroes, DuelProfileGoals goals = null)
+            IReadOnlyList<DuelProfileHero> heroes, DuelProfileGoals goals = null,
+            DuelCompetitiveState competitive = null)
         {
             Name = name;
             Gold = gold;
@@ -34,6 +35,7 @@ namespace Test.Application.TrunkDuel
             Candidates = Array.AsReadOnly(candidates.ToArray());
             Heroes = Array.AsReadOnly(heroes.ToArray());
             Goals = goals;
+            Competitive = competitive;
         }
 
         public string Name { get; }
@@ -42,6 +44,7 @@ namespace Test.Application.TrunkDuel
         public IReadOnlyList<int> Candidates { get; }
         public IReadOnlyList<DuelProfileHero> Heroes { get; }
         public DuelProfileGoals Goals { get; }
+        public DuelCompetitiveState Competitive { get; }
 
         public IReadOnlyList<DuelHero> CreateRoster(DuelRules rules)
         {
@@ -68,17 +71,20 @@ namespace Test.Application.TrunkDuel
 
     public sealed class DuelProfileReceipt
     {
-        public DuelProfileReceipt(Guid matchId, DuelProfileOutcome outcome, int gold, int shards)
+        public DuelProfileReceipt(Guid matchId, DuelProfileOutcome outcome, int gold, int shards,
+            DuelCompetitiveMatchResult competitive = null)
         {
             MatchId = matchId;
             Outcome = outcome;
             Gold = gold;
             Shards = shards;
+            Competitive = competitive;
         }
 
         public Guid MatchId { get; }
         public DuelProfileOutcome Outcome { get; }
         public int Gold { get; }
         public int Shards { get; }
+        public DuelCompetitiveMatchResult Competitive { get; }
     }
 }

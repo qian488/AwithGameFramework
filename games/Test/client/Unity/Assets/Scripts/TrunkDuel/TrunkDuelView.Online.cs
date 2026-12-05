@@ -232,6 +232,8 @@ namespace Test.Client.TrunkDuel
             if (state.Match.Phase == DuelPhase.WaitingForOpponent)
                 return isQueuedRoom ? "Waiting for the matched player to connect…" : $"Room {state.RoomCode}  /  Share this code with the other client.";
             if (state.Match.Phase == DuelPhase.Preparing && state.Match.Seats[state.Seat].Ready) return "Ready. Waiting for the other player.";
+            if (state.CompetitiveSaveRetrying && state.AutoSettlement != DuelAutoSettlement.Saved)
+                return "The local server is retrying the result save.";
             if (state.AutoSettlement == DuelAutoSettlement.Pending) return "Saving the match result…";
             if (state.AutoSettlement == DuelAutoSettlement.Saved) return "Match result saved. View it in Profile.";
             if (isQueuedRoom && state.Match.Phase == DuelPhase.Finished && state.Match.ForfeitedSeat >= 0)

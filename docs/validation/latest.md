@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test M001 本机竞技运营（2026-12-05）
+
+- Unity **2022.3.16f1** 同步后通过 Test 原工程编译。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 分别实测三个本机档案完成三场快捷匹配，核对两端终局竞技分和任务进度、排行榜与两项奖励领取。Windows 重启服务后读回档案，WebGL 复跑人机鼠标操作与房间码领奖。
+- Domain **65/65**、Application **146/146**、Server **25/25**。固定 UTC 时钟验证 28 天赛季切换及历史快照，部分写入重启测试验证只补发失败方。标准检查通过框架 **587/587**、模板 **13/13**、Headless 和 AgentKit 契约。 [复跑命令与跨端证据](../../games/Test/design/trunk-reproduction/competitive-ops-verification.md)
+
 ## Test M001 本机 WebGL 与快捷匹配（2026-12-02）
 
 - Unity **2022.3.16f1** WebGL Release 在 Chrome **158.0.8127.38** 运行。鼠标实测召唤、拖拽合成和人机终局。随后两页经过本机同源预览服务取消并重进匹配队列、自动入房、四回合完赛、查询战绩并重试结算。双方终局一致，各档案只入账一次。构建和浏览器报告位于 `artifacts/game-unity/Test/20261202-174229-5557dee6`。

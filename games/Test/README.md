@@ -61,6 +61,10 @@ powershell -File tools/game.ps1 run-server -Name Test
 2. 两端打开 **Local Multiplayer**。一端点击 **Create Room**，另一端输入房间码并点击 **Join Room**。准备后分别点击 **Ready** 开战，或等准备倒计时结束。掉线时对局暂缓，在保留期内保持客户端打开可自动恢复。重启服务端后重新建房。
 3. 有档案的玩家在终局用 **Claim result** 领取本局奖励。重复领取返回同一收据。**Profile** 可轮换候选英雄顺序，并消耗 3 金币和 1 碎片将一名英雄升一级。档案中也可领取首局邮件和周活动奖励。 [服务配置和奖励规则](server/Test.Server/README.md#m001-本机双人)
 
+### 竞技分与赛季任务
+
+**Find Match** 正常完赛后自动结算竞技分。终局显示本局分数变化及任务进度。打开 **Profile** 可查看赛季分数、胜负和个人排名。**Leaderboard** 显示前 20 名及个人名次，**Season tasks** 可领取完赛三场的 5 金币及赢一场的 2 碎片。两项奖励每个赛季各可领取一次。 [规则](design/trunk-reproduction/competitive-ops.md) · [跨端复跑](design/trunk-reproduction/competitive-ops-verification.md)
+
 基础棋盘和英雄参数、试炼阵容与评星门槛分别维护在两份配置中。每关通过 `ThemeKey` 读取自制的配色资源，缺少资源时会在试炼窗口提示具体键名。修改配置后执行 `game.ps1 config -Name Test` 和 `game.ps1 sync -Name Test`。 [棋盘与英雄配置](configuration/Data/TrunkDuel.json) · [试炼配置](configuration/Data/TrunkDuelTrial.json) · [配色资源](client/Unity/Assets/Resources/TrunkDuel/TrialThemes) · [复跑与结果](design/trunk-reproduction/verification.md)
 
 ### 本机 WebGL

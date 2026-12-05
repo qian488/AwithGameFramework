@@ -28,6 +28,8 @@
         "games/Test/design/pvp-process-recovery/verification.md",
         "games/Test/design/trunk-reproduction/brief.md",
         "games/Test/design/trunk-reproduction/webgl-matchmaking.md",
+        "games/Test/design/trunk-reproduction/competitive-ops.md",
+        "games/Test/design/trunk-reproduction/competitive-ops-verification.md",
         "games/Test/verify-trunk-duel-webgl.mjs"
                     ],
     "readme":  "games/Test/README.md",

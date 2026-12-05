@@ -29,7 +29,7 @@ namespace Test.Client.TrunkDuel
         private readonly RectTransform root, field;
         private readonly DuelRules rules;
         private int supplementalButtons;
-        private readonly Text title, phase, timer, result, playerLife, rivalLife, supplies, hint, summonLabel;
+        private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
         private readonly Image backdrop, header, controls, midline;
         private readonly Button readyButton;
         private readonly Cell[] player, rival;
@@ -71,7 +71,11 @@ namespace Test.Client.TrunkDuel
             timer = Label(root, "Round timer", "", 38, Gold, new Rect(394, 263, 126, 50), FontStyle.Bold, TextAnchor.MiddleRight);
             playerLife = Label(root, "Your life", "", 25, Green, new Rect(-535, 197, 440, 48), FontStyle.Bold);
             rivalLife = Label(root, "Rival life", "", 25, Clay, new Rect(96, 197, 440, 48), FontStyle.Bold, TextAnchor.MiddleRight);
-            result = Label(root, "Duel result", "", 36, Gold, new Rect(-216, 182, 432, 60), FontStyle.Bold, TextAnchor.MiddleCenter);
+            result = Label(root, "Duel result", "", 36, Gold, new Rect(-216, 195, 432, 47), FontStyle.Bold, TextAnchor.MiddleCenter);
+            competitiveResult = Label(root, "M001 Competitive Result", "", 19, Pale, new Rect(-260, 170, 520, 25),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            competitiveProgress = Label(root, "M001 Competitive Result Progress", "", 16, Quiet, new Rect(-260, 149, 520, 21),
+                FontStyle.Normal, TextAnchor.MiddleCenter);
 
             float fieldWidth = Mathf.Min(1040, (2 * columns) * 108);
             stride = Mathf.Min(fieldWidth / (2 * columns), 360f / rows);
@@ -106,6 +110,11 @@ namespace Test.Client.TrunkDuel
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
+        internal void SetCompetitiveResult(string caption, string progress)
+        {
+            competitiveResult.text = caption;
+            competitiveProgress.text = progress;
+        }
 
         internal void SetTheme(Color background, Color panel, Color accent)
         {

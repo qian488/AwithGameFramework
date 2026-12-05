@@ -13,7 +13,11 @@ namespace Test.Client.TrunkDuel
     {
         private static readonly HashSet<string> Labels = new HashSet<string>
         {
-            "Action feedback", "Duel result", "Progression status"
+            "Action feedback", "Duel result", "Progression status", "M001 Competitive Result", "M001 Competitive Result Progress",
+            "M001 Competitive Stats",
+            "M001 Competitive Rank", "M001 Season Match Task Caption", "M001 Season Win Task Caption",
+            "M001 Leaderboard Own Rank", "M001 Leaderboard Empty", "M001 Leaderboard Error", "M001 Previous Season",
+            "M001 Season Task Notice", "M001 Competitive Task Summary"
         };
 
         private string lastReport;
@@ -69,7 +73,8 @@ namespace Test.Client.TrunkDuel
                 previewed = duel?.PreviewedCells.ToArray(),
                 controls = controls.OrderBy(control => control.name, StringComparer.Ordinal).ToArray(),
                 labels = FindObjectsOfType<Text>().Where(label => label.isActiveAndEnabled &&
-                    (Labels.Contains(label.name) || label.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal)))
+                    (Labels.Contains(label.name) || label.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal) ||
+                     label.name.StartsWith("M001 Leaderboard Row ", StringComparison.Ordinal)))
                     .OrderBy(label => label.name, StringComparer.Ordinal)
                     .Select(label => new VisibleLabel { name = label.name, value = label.text }).ToArray()
             });

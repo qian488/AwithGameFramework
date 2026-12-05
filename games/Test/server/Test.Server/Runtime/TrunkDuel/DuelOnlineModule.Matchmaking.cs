@@ -14,6 +14,7 @@ namespace Test.Server.TrunkDuel
     {
         private const int QueueIdleTicks = Rate * 5;
         private const int QueueLimit = RoomLimit * 2;
+        private const string PendingSettlementMessage = "Your previous competitive match is still being saved. Try again shortly.";
         private readonly Dictionary<Guid, QueueEntry> queue = new Dictionary<Guid, QueueEntry>();
         private long nextQueuePosition;
 
@@ -26,6 +27,7 @@ namespace Test.Server.TrunkDuel
             {
                 if (!readiness.Snapshot().Ready) return Results.StatusCode(503);
                 if (queue.TryGetValue(request.Ticket, out var entry)) return PollQueue(entry, name);
+                if (HasPendingCompetitiveMatch(name)) return Results.Conflict(new { error = PendingSettlementMessage });
             }
 
             // Only a new ticket loads a roster. Polling keeps the roster from the moment the user joined the queue.
@@ -35,6 +37,7 @@ namespace Test.Server.TrunkDuel
                 {
                     if (!readiness.Snapshot().Ready) return Results.StatusCode(503);
                     if (queue.TryGetValue(request.Ticket, out var entry)) return PollQueue(entry, name);
+                    if (HasPendingCompetitiveMatch(name)) return Results.Conflict(new { error = PendingSettlementMessage });
                     if (queue.Values.Any(candidate => BlocksNewTicket(candidate, name)))
                         return Results.Conflict(new { error = "This profile already has an active matchmaking ticket." });
                     if (queue.Values.Count(candidate => !candidate.Closed && candidate.Room == null) >= QueueLimit)
@@ -62,6 +65,10 @@ namespace Test.Server.TrunkDuel
 
         private static bool BlocksNewTicket(QueueEntry entry, string name) =>
             !entry.Closed && entry.Profile.Name == name && entry.Room?.Match.Phase != DuelPhase.Finished;
+
+        private bool HasPendingCompetitiveMatch(string name) => rooms.Values.Any(room =>
+            AutoSettlement(room, CompletedAttempt(room)) == DuelAutoSettlement.Pending &&
+            room.Seats.Any(seat => seat.Profile == name));
 
         private void TryPairQueuedProfiles()
         {
@@ -183,6 +190,17 @@ namespace Test.Server.TrunkDuel
         private Task<IResult> HistoryAsync(ProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.HistoryAsync(request.Profile, token));
 
+        private Task<IResult> LeaderboardAsync(ProfileRequest request, CancellationToken token) =>
+            ProfileOperationAsync(() => profiles.CompetitiveLeaderboardAsync(request.Profile, token));
+
+        private Task<IResult> ClaimSeasonTaskAsync(SeasonTaskRequest request, CancellationToken token)
+        {
+            if (!request.Task.HasValue || !request.SeasonId.HasValue)
+                return Task.FromResult<IResult>(Results.BadRequest());
+            return ProfileOperationAsync(() => profiles.ClaimCompetitiveTaskAsync(request.Profile, request.Task.Value,
+                request.SeasonId.Value, token));
+        }
+
         private static DuelProfileOutcome Outcome(int winner, int seat) => winner switch
         {
             -1 => DuelProfileOutcome.Draw,
@@ -209,5 +227,6 @@ namespace Test.Server.TrunkDuel
 
         private sealed record QueueRequest(string Profile, Guid Ticket);
         private sealed record CancelQueueRequest(Guid Ticket);
+        private sealed record SeasonTaskRequest(string Profile, DuelCompetitiveTask? Task, int? SeasonId);
     }
 }

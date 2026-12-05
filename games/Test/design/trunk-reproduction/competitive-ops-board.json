@@ -1,0 +1,211 @@
+{
+  "version": 1,
+  "id": "test-trunk-competitive-ops-r2",
+  "brief": "games/Test/design/trunk-reproduction/competitive-ops.md",
+  "decisionSource": "用户确认在现有 M001 WebGL 和快捷匹配后实现竞技分、排行榜、赛季任务、奖励和跨端验收。按 competitive-ops.md 的四阶段、12 张工单执行，使用本机 Test.Server 和本机档案。",
+  "tickets": [
+    {
+      "id": "competitive-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化竞技分、赛季、排序和任务奖励契约。",
+        "readModules": ["game-test", "data"],
+        "readPaths": ["games/Test/design/trunk-reproduction/competitive-ops.md", "games/Test/design/trunk-reproduction/brief.md"],
+        "writePaths": ["games/Test/design/trunk-reproduction/competitive-ops.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["docs-verify", "agent-contracts"],
+        "requiredChecks": ["docs-verify", "agent-contracts"],
+        "acceptance": ["S1. 竞技分、赛季边界、排行榜排序和任务领取规则与实现范围一致。", "S2. 写明迁移、重复请求、重启和跨端验收边界。"]
+      }
+    },
+    {
+      "id": "competitive-domain",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": ["competitive-spec"],
+      "scope": {
+        "objective": "实现独立于引擎的竞技分、赛季任务和排行榜排序规则。",
+        "readModules": ["game-test", "core"],
+        "readPaths": ["games/Test/design/trunk-reproduction/competitive-ops.md", "games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["D1. 固定结果产生确定的分数变化和任务进度。", "D2. 赛季边界、排序、空榜和榜外名次可由纯 C# 测试复算。"]
+      }
+    },
+    {
+      "id": "competitive-profile",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": ["competitive-domain"],
+      "scope": {
+        "objective": "扩展档案版本、迁移和竞技数据持久化。",
+        "readModules": ["game-test", "data"],
+        "readPaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["P1. 旧 M001 档案迁移后竞技数据使用默认值。", "P2. 重复结算、重复领取和重启读取保持同一库存、分数和赛季快照。"]
+      }
+    },
+    {
+      "id": "competitive-server",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": ["competitive-profile"],
+      "scope": {
+        "objective": "提供竞技结算、排行榜、赛季和任务 HTTP 接口。",
+        "readModules": ["game-test", "networking"],
+        "readPaths": ["games/Test/server/Test.Server/Runtime/TrunkDuel", "games/Test/server/Test.Server.Tests/TrunkDuel", "games/Test/design/trunk-reproduction/competitive-ops.md"],
+        "writePaths": ["games/Test/server/Test.Server/Runtime/TrunkDuel", "games/Test/server/Test.Server.Tests/TrunkDuel", "games/Test/server/Test.Server/README.md", "games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["N1. 正常快捷匹配完赛只计分一次并更新双方任务。", "N2. 排行榜返回前 20 条、个人名次和稳定并列排序。", "N3. 赛季切换和服务重启保留历史快照。"]
+      }
+    },
+    {
+      "id": "competitive-settlement-recovery",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["competitive-server"],
+      "scope": {
+        "objective": "把竞技分和任务奖励纳入待结算记录恢复。",
+        "readModules": ["game-test", "data"],
+        "readPaths": ["games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Settlement.cs", "games/Test/server/Test.Server.Tests/TrunkDuel"],
+        "writePaths": ["games/Test/server/Test.Server/Runtime/TrunkDuel", "games/Test/server/Test.Server.Tests/TrunkDuel"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["R1. 一方档案写入失败后重启补发竞技分和任务进度，不重复已成功写入的一方。", "R2. 结算未保存时客户端得到可诊断状态。"]
+      }
+    },
+    {
+      "id": "season-tasks",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["competitive-server"],
+      "scope": {
+        "objective": "实现两项赛季任务、奖励领取和赛季重置。",
+        "readModules": ["game-test", "data"],
+        "readPaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/server/Test.Server/Runtime/TrunkDuel"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/server/Test.Server/Runtime/TrunkDuel", "games/Test/server/Test.Server.Tests/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["T1. 完成 3 场和赢得 1 场分别可领取固定奖励。", "T2. 重复领取、赛季边界和历史任务快照保持幂等。"]
+      }
+    },
+    {
+      "id": "competitive-profile-ui",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["competitive-server", "season-tasks"],
+      "scope": {
+        "objective": "在 Profile 中显示竞技分、胜负、排名和赛季任务。",
+        "readModules": ["game-test", "unity"],
+        "readPaths": ["games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/README.md"],
+        "writePaths": ["games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/client/Unity/Assets/Tests/PlayMode", "games/Test/client/Unity/Assets/link.xml"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["U1. Profile 显示当前赛季分数、胜负、排名和两个任务状态。", "U2. 两项任务可从真实界面领取并刷新余额。"]
+      }
+    },
+    {
+      "id": "competitive-leaderboard-ui",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["competitive-server"],
+      "scope": {
+        "objective": "在 M001 入口显示排行榜和个人榜外名次。",
+        "readModules": ["game-test", "unity"],
+        "readPaths": ["games/Test/client/Unity/Assets/Scripts/Showcase", "games/Test/client/Unity/Assets/Scripts/TrunkDuel"],
+        "writePaths": ["games/Test/client/Unity/Assets/Scripts/Showcase", "games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/client/Unity/Assets/Tests/PlayMode"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["L1. 三个本机档案的分数和稳定并列顺序在排行榜中可见。", "L2. 空榜、加载失败和榜外个人名次有明确界面状态。"]
+      }
+    },
+    {
+      "id": "competitive-result-ui",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["competitive-server"],
+      "scope": {
+        "objective": "在结算界面显示竞技分变化和任务进度变化。",
+        "readModules": ["game-test", "unity"],
+        "readPaths": ["games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/src/Test.Application/Runtime/TrunkDuel"],
+        "writePaths": ["games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/client/Unity/Assets/Tests/PlayMode"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["RUI1. 胜负结算显示本局竞技分变化和保存状态。", "RUI2. 失败、弃权和保存中状态不会显示已到账的竞技奖励。"]
+      }
+    },
+    {
+      "id": "competitive-windows-smoke",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": ["competitive-profile-ui", "competitive-leaderboard-ui", "competitive-result-ui"],
+      "scope": {
+        "objective": "用 Windows Player 验证竞技运营闭环。",
+        "readModules": ["game-test", "unity"],
+        "readPaths": ["games/Test/verify-trunk-duel.mjs", "games/Test/design/trunk-reproduction/competitive-ops.md"],
+        "writePaths": ["games/Test/verify-trunk-duel.mjs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelPlayerSmoke.cs", "games/Test/design/trunk-reproduction/competitive-ops-verification.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["W1. Windows Player 完成快捷匹配、竞技结算、排行榜和任务领取。", "W2. 服务重启后仍能查询分数、战绩和任务状态。"]
+      }
+    },
+    {
+      "id": "competitive-webgl-smoke",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": ["competitive-profile-ui", "competitive-leaderboard-ui", "competitive-result-ui"],
+      "scope": {
+        "objective": "用 Chromium WebGL 验证竞技运营闭环。",
+        "readModules": ["game-test", "unity"],
+        "readPaths": ["games/Test/verify-trunk-duel-webgl.mjs", "games/Test/design/trunk-reproduction/competitive-ops.md"],
+        "writePaths": ["games/Test/verify-trunk-duel-webgl.mjs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelBrowserEvidence.cs", "games/Test/design/trunk-reproduction/competitive-ops-verification.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {"gameName": "Test"},
+        "acceptance": ["B1. Chromium 完成快捷匹配、竞技结算和排行榜查询。", "B2. 重复请求不重复变分或领取任务奖励。"]
+      }
+    },
+    {
+      "id": "competitive-integration",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": ["competitive-windows-smoke", "competitive-webgl-smoke"],
+      "scope": {
+        "objective": "整合 8 周竞技运营闭环的证据、文档和最终回归。",
+        "readModules": ["game-test"],
+        "readPaths": ["games/Test/design/trunk-reproduction/competitive-ops.md", "games/Test/design/trunk-reproduction/competitive-ops-verification.md", "docs/validation/latest.md"],
+        "writePaths": ["games/Test/README.md", "games/Test/module.json", "games/Test/server/Test.Server/README.md", "games/Test/design/trunk-reproduction/competitive-ops-verification.md", "docs/validation/latest.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev", "game-unity-tests", "docs-verify", "portable-verify"],
+        "requiredChecks": ["game-dev", "game-unity-tests", "docs-verify", "portable-verify"],
+        "parameters": {"gameName": "Test", "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"},
+        "acceptance": ["I1. 记录 Domain/Application/Server、Unity、Windows、WebGL 和仓库标准检查结果。", "I2. 交付 AgentKit 任务报告，明确人工体验项、已知边界和后续工单。"]
+      }
+    }
+  ]
+}

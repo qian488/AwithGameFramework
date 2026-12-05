@@ -1,5 +1,7 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
@@ -21,6 +23,7 @@ namespace Test.Server.TrunkDuel
         private async Task ReplayPendingSettlementsAsync(CancellationToken token)
         {
             if (!Directory.Exists(SettlementDirectory)) return;
+            var pending = new List<PendingSettlement>();
             foreach (string path in Directory.EnumerateDirectories(SettlementDirectory))
             {
                 string key = Path.GetFileName(path);
@@ -35,24 +38,32 @@ namespace Test.Server.TrunkDuel
                     string.Equals(intent.First, intent.Second, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException($"Invalid pending M001 settlement {id}.");
 
-                await ApplySettlementAsync(store, intent, token);
+                pending.Add(intent);
             }
+
+            foreach (var intent in pending.OrderBy(intent => intent.CompletedAt).ThenBy(intent => intent.MatchId))
+                await ApplySettlementAsync(SettlementStore(intent.MatchId), intent, token);
         }
 
-        private static DuelAutoSettlement AutoSettlement(Room room)
+        private static SettlementAttempt CompletedAttempt(Room room) =>
+            room.Settlement is { IsCompletedSuccessfully: true } settlement ? settlement.Result : null;
+
+        private static DuelAutoSettlement AutoSettlement(Room room, SettlementAttempt attempt)
         {
             if (room.QueueEntries == null || room.Match.Phase != DuelPhase.Finished || room.Match.ForfeitedSeat != -1)
                 return DuelAutoSettlement.None;
-            return room.Settlement is { IsCompletedSuccessfully: true } && room.Settlement.Result.Saved
+            return attempt?.Saved == true
                 ? DuelAutoSettlement.Saved : DuelAutoSettlement.Pending;
         }
 
         private void ScheduleSettlement(Room room)
         {
-            if (AutoSettlement(room) != DuelAutoSettlement.Pending || room.Settlement is { IsCompleted: false } ||
+            var attempt = CompletedAttempt(room);
+            if (AutoSettlement(room, attempt) != DuelAutoSettlement.Pending || room.Settlement is { IsCompleted: false } ||
                 clock < room.SettlementRetryAt) return;
 
-            bool hasIntent = room.Settlement is { IsCompletedSuccessfully: true } && room.Settlement.Result.IntentPersisted;
+            bool hasIntent = attempt?.IntentPersisted == true;
+            room.SettlementRetrying |= attempt?.Saved == false;
             var intent = CreateIntent(room);
             room.SettlementRetryAt = clock + Rate;
             room.Settlement = Task.Run(() => SaveRoomReceiptsAsync(intent, hasIntent));
@@ -65,26 +76,29 @@ namespace Test.Server.TrunkDuel
                 var store = SettlementStore(intent.MatchId);
                 if (!hasIntent) await store.SaveAsync(0, intent, "M001 pending match settlement");
                 hasIntent = true;
-                await ApplySettlementAsync(store, intent, CancellationToken.None);
-                return new SettlementAttempt(Saved: true, IntentPersisted: true);
+                var receipts = await ApplySettlementAsync(store, intent, CancellationToken.None);
+                return new SettlementAttempt(IntentPersisted: true, receipts);
             }
             catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidOperationException or OverflowException)
             {
                 Console.Error.WriteLine($"M001 automatic settlement for {intent.MatchId} will retry: {error.Message}");
-                return new SettlementAttempt(Saved: false, IntentPersisted: hasIntent);
+                return new SettlementAttempt(IntentPersisted: hasIntent);
             }
         }
 
-        private async Task ApplySettlementAsync(VersionedSaveService<PendingSettlement> store, PendingSettlement intent,
+        private async Task<DuelProfileReceipt[]> ApplySettlementAsync(VersionedSaveService<PendingSettlement> store, PendingSettlement intent,
             CancellationToken token)
         {
-            await Task.WhenAll(
-                profiles.SettleAsync(intent.First, intent.MatchId, Outcome(intent.Winner, 0), token, intent.CompletedAt, intent.Second),
-                profiles.SettleAsync(intent.Second, intent.MatchId, Outcome(intent.Winner, 1), token, intent.CompletedAt, intent.First));
+            var receipts = await Task.WhenAll(
+                profiles.SettleAsync(intent.First, intent.MatchId, Outcome(intent.Winner, 0), token, intent.CompletedAt, intent.Second,
+                    competitive: intent.Competitive),
+                profiles.SettleAsync(intent.Second, intent.MatchId, Outcome(intent.Winner, 1), token, intent.CompletedAt, intent.First,
+                    competitive: intent.Competitive));
             await store.DeleteAsync(0, token);
             try { Directory.Delete(store.RootDirectory); }
             catch (IOException) { }
             catch (UnauthorizedAccessException) { }
+            return receipts;
         }
 
         private async Task EnsureSettlementIntentAsync(Room room, CancellationToken token)
@@ -104,9 +118,14 @@ namespace Test.Server.TrunkDuel
         }
 
         private static PendingSettlement CreateIntent(Room room) => new(room.MatchId, room.Seats[0].Profile,
-            room.Seats[1].Profile, room.Match.Winner, room.CompletedAt.Value);
+            room.Seats[1].Profile, room.Match.Winner, room.CompletedAt.Value, Competitive: true);
 
-        private sealed record PendingSettlement(Guid MatchId, string First, string Second, int Winner, DateTimeOffset CompletedAt);
-        private sealed record SettlementAttempt(bool Saved, bool IntentPersisted);
+        private sealed record PendingSettlement(Guid MatchId, string First, string Second, int Winner, DateTimeOffset CompletedAt,
+            bool Competitive = false);
+
+        private sealed record SettlementAttempt(bool IntentPersisted, DuelProfileReceipt[] Receipts = null)
+        {
+            internal bool Saved => Receipts != null;
+        }
     }
 }

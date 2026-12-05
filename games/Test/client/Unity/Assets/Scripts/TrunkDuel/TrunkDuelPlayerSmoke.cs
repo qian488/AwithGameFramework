@@ -32,6 +32,12 @@ namespace Test.Client.TrunkDuel
                 string scenario = RainPassCamp.Argument("-trunk-duel-pvp-scenario");
                 bool host = report.role == "host";
                 var hub = await ShowcasePlayerSmoke.ReadyAsync();
+                if (scenario == "competitive" || scenario == "competitive-reopen")
+                {
+                    await RunCompetitiveAsync(output, report, hub, host, scenario == "competitive-reopen");
+                    report.passed = true;
+                    return;
+                }
                 Click(hub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
                 await ShowcasePlayerSmoke.Playing(hub);
                 var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
@@ -116,6 +122,126 @@ namespace Test.Client.TrunkDuel
                 Emit(output, "result", report);
                 UnityEngine.Application.Quit(report.passed ? 0 : 1);
             }
+        }
+
+        private static async Task RunCompetitiveAsync(string output, SmokeReport report, ShowcaseHub hub, bool host, bool reopen)
+        {
+            report.profile = RainPassCamp.Argument("-trunk-duel-pvp-profile");
+            string matchNumber = RainPassCamp.Argument("-trunk-duel-pvp-match-number");
+            if (reopen)
+                Click(hub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            else
+                Click(hub.GetComponentsInChildren<Button>().Single(button => button.name == "M001 Quick Match"));
+            await ShowcasePlayerSmoke.Playing(hub);
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            if (reopen)
+            {
+                await Press(duel, "M001 Profile");
+                SetProfileName(duel, report.profile);
+                await Press(duel, "M001 Load Profile");
+                await VerifyCompetitivePanelsAsync(duel, report, alreadyClaimed: true);
+                return;
+            }
+
+            SetProfileName(duel, report.profile);
+            if (!host) await WaitFile(output, "queue");
+            await Press(duel, "M001 Start Matchmaking");
+            if (host)
+            {
+                await WaitForProfileStatus(duel, $"Waiting for another local player  |  {report.profile}");
+                Emit(output, "queued", report);
+            }
+            await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Competitive pair");
+            await BuildOpening(duel, host ? 6 : 3);
+            if (host) await MakeMerge(duel);
+            await FinishMatch(duel);
+            await WaitState(duel, state => state.Competitive != null && state.AutoSettlement == DuelAutoSettlement.Saved,
+                "Saved competitive result");
+            var state = duel.OnlineState;
+            report.winner = state.Match.Winner;
+            report.room = state.RoomCode;
+            report.result = Snapshot(state).snapshot;
+            report.competitive = new CompetitiveEvidence
+            {
+                season = state.Competitive.SeasonId,
+                before = state.Competitive.RatingBefore,
+                after = state.Competitive.RatingAfter,
+                matches = state.Competitive.CompletedMatches,
+                wins = state.Competitive.Wins,
+                seat = state.Seat
+            };
+            string delta = (report.competitive.after - report.competitive.before).ToString("+0;-0;0");
+            string resultLabel = $"{report.competitive.before} to {report.competitive.after} ({delta})";
+            report.competitive.ratingLabel = await WaitForTextAsync(duel, "M001 Competitive Result", text => text.Contains(resultLabel));
+            string progress = $"Season {report.competitive.season}  |  Matches {report.competitive.matches} / 3  |  Wins {Math.Min(report.competitive.wins, 1)} / 1";
+            report.competitive.progressLabel = await WaitForTextAsync(duel, "M001 Competitive Result Progress", text => text == progress);
+            int port = int.Parse(RainPassCamp.Argument("-trunk-duel-port"));
+            using var server = new DuelOnlineClient(port);
+            var first = await server.SettleAsync(state.RoomCode, state.SeatToken);
+            var repeated = await server.SettleAsync(state.RoomCode, state.SeatToken);
+            ShowcasePlayerSmoke.Need(first.MatchId == repeated.MatchId && first.Gold == repeated.Gold && first.Shards == repeated.Shards,
+                "Competitive settlement retry preserves the receipt");
+            report.competitive.matchId = first.MatchId.ToString();
+            var afterRetry = await server.ProfileAsync(report.profile);
+            ShowcasePlayerSmoke.Need(afterRetry.Competitive.Rating == report.competitive.after &&
+                afterRetry.Competitive.CompletedMatches == report.competitive.matches, "Competitive settlement retry preserves rating and matches");
+            if (host && matchNumber == "3")
+            {
+                await Press(duel, "M001 Profile");
+                await VerifyCompetitivePanelsAsync(duel, report, alreadyClaimed: false);
+            }
+            await Press(duel, "Return to Showcase");
+            await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+        }
+
+        private static void SetProfileName(TrunkDuelView duel, string name) => Find<InputField>(duel, "M001 Profile Name").text = name;
+
+        private static async Task VerifyCompetitivePanelsAsync(TrunkDuelView duel, SmokeReport report, bool alreadyClaimed)
+        {
+            report.competitive ??= new CompetitiveEvidence();
+            var evidence = report.competitive;
+            evidence.profile = await WaitForTextAsync(duel, "M001 Competitive Stats", text => text.Contains("Rating 1075") && text.Contains("3 W / 0 L / 0 D"));
+            await Press(duel, "M001 Leaderboard");
+            evidence.rank = await WaitForTextAsync(duel, "M001 Leaderboard Own Rank", text => text.Contains("#1"));
+            evidence.leaders = await Task.WhenAll(new[]
+            {
+                WaitForTextAsync(duel, "M001 Leaderboard Row 1", text => text.Contains("windows-alpha") && text.Contains("1075")),
+                WaitForTextAsync(duel, "M001 Leaderboard Row 2", text => text.Contains("windows-gamma") && text.Contains("985")),
+                WaitForTextAsync(duel, "M001 Leaderboard Row 3", text => text.Contains("windows-beta") && text.Contains("970"))
+            });
+            await Press(duel, "M001 Competitive Back");
+            await Press(duel, "M001 Season Tasks");
+            if (!alreadyClaimed)
+            {
+                await WaitForTextAsync(duel, "M001 Season Match Task Caption", text => text.Contains("3 / 3"));
+                await Press(duel, "M001 Season Match Task");
+                await WaitForTextAsync(duel, "M001 Season Match Task Caption", text => text.Contains("Claimed"));
+                await WaitForTextAsync(duel, "M001 Season Win Task Caption", text => text.Contains("1 / 1"));
+                await Press(duel, "M001 Season Win Task");
+            }
+            evidence.matchTask = await WaitForTextAsync(duel, "M001 Season Match Task Caption", text => text.Contains("Claimed"));
+            evidence.winTask = await WaitForTextAsync(duel, "M001 Season Win Task Caption", text => text.Contains("Claimed"));
+            ShowcasePlayerSmoke.Need(!Find<Button>(duel, "M001 Season Match Task").IsInteractable() &&
+                !Find<Button>(duel, "M001 Season Win Task").IsInteractable(), "Claimed task buttons prevent duplicate UI clicks");
+            await Press(duel, "M001 Competitive Back");
+            evidence.balance = await WaitForProfileStatus(duel, $"{report.profile}  |  14 gold  |  5 shards");
+            await Press(duel, "M001 Match History");
+            await WaitForTextAsync(duel, "M001 Match History Entry 2", text => text.Contains("Victory"));
+            evidence.historyCount = duel.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Text>())
+                .Count(item => item.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal));
+            ShowcasePlayerSmoke.Need(evidence.historyCount == 3, "Exactly three competitive matches appear in profile history");
+            await Press(duel, "Close progression");
+        }
+
+        private static async Task<string> WaitForTextAsync(TrunkDuelView duel, string name, Func<string, bool> predicate)
+        {
+            string visible = null;
+            await ShowcasePlayerSmoke.WaitAsync(() =>
+            {
+                visible = Active<Text>(duel, name)?.text;
+                return visible != null && predicate(visible);
+            }, name);
+            return visible;
         }
 
         private static async Task LoadNewProfile(TrunkDuelView duel, SmokeReport report)
@@ -304,8 +430,17 @@ namespace Test.Client.TrunkDuel
         {
             public string version, role, room, newRoom, result, error;
             public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus;
+            public CompetitiveEvidence competitive;
             public int winner;
             public bool passed;
+        }
+
+        [Serializable]
+        private sealed class CompetitiveEvidence
+        {
+            public int season, before, after, matches, wins, seat, historyCount;
+            public string ratingLabel, progressLabel, matchId, profile, rank, balance, matchTask, winTask;
+            public string[] leaders;
         }
     }
 }

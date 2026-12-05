@@ -47,7 +47,7 @@ namespace Test.Client.TrunkDuel
             progressionPanel = overlay.gameObject;
             var panel = AddRect(overlay, "M001 Progression");
             panel.anchorMin = panel.anchorMax = new Vector2(.5f, .5f);
-            panel.sizeDelta = new Vector2(620, 498);
+            panel.sizeDelta = new Vector2(620, 526);
             panel.gameObject.AddComponent<Image>().color = new Color32(24, 46, 38, 255);
             var layout = panel.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(24, 24, 18, 18);
@@ -214,13 +214,17 @@ namespace Test.Client.TrunkDuel
         {
             OpenProgression(profile == null ? "Local player profile" : $"{profile.Name}  |  {profile.Gold} gold  |  {profile.Shards} shards");
             showingProfile = true;
-            profileName = AddInput(progressionRows, profile?.Name ?? "");
-            AddButton(progressionRows, "M001 Load Profile", "Load profile", () =>
+            var profileForm = AddProfileButtonRow("M001 Profile Form");
+            profileName = AddInput(profileForm, profile?.Name ?? "");
+            profileName.GetComponent<LayoutElement>().flexibleWidth = 2;
+            AddButton(profileForm, "M001 Load Profile", "Load profile", () =>
             {
                 string name = profileName.text.Trim();
                 _ = ChangeProfileAsync(() => OnlineClient.ProfileAsync(name, OnlineLifetimeToken));
             });
             if (profile == null) return;
+
+            AddCompetitiveProfileSummary(profile);
 
             var goals = profile.Goals;
             var heroes = profile.Candidates.Select(id => soloMatch.Rules.Heroes.First(hero => hero.Id == id)).ToArray();
@@ -229,7 +233,13 @@ namespace Test.Client.TrunkDuel
             AddButton(progressionRows, "M001 Rotate Roster", "Move first candidate to last", () =>
                 _ = ChangeProfileAsync(() => OnlineClient.SaveCandidatesAsync(profile.Name,
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
-            AddButton(progressionRows, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
+            var profileActions = AddProfileButtonRow("M001 Profile Actions");
+            AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
+            if (profile.Competitive != null)
+            {
+                AddButton(profileActions, "M001 Season Tasks", "Season tasks", RenderCompetitiveTasks);
+                AddButton(profileActions, "M001 Leaderboard", "Leaderboard", () => _ = OpenCompetitiveLeaderboardAsync());
+            }
             int upgrade = profile.Candidates.FirstOrDefault(id => profile.Heroes.Any(hero => hero.HeroId == id && hero.Level < DuelProfile.MaxHeroLevel));
             if (upgrade != 0)
             {
@@ -349,7 +359,7 @@ namespace Test.Client.TrunkDuel
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
             button.onClick.AddListener(() => action());
-            var label = AddText(rect, "Caption", caption, 40).rectTransform;
+            var label = AddText(rect, name + " Caption", caption, 40).rectTransform;
             label.anchorMin = Vector2.zero;
             label.anchorMax = Vector2.one;
             label.offsetMin = label.offsetMax = Vector2.zero;
