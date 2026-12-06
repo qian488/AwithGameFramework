@@ -18,7 +18,8 @@ namespace Test.Client.TrunkDuel
             "M001 Competitive Rank", "M001 Season Match Task Caption", "M001 Season Win Task Caption",
             "M001 Leaderboard Own Rank", "M001 Leaderboard Empty", "M001 Leaderboard Error", "M001 Previous Season",
             "M001 Season Task Notice", "M001 Competitive Task Summary", "Sell Hero Caption", "Selected Hero", "Active Blessing",
-            "Blessing Option 1 Caption", "Blessing Option 2 Caption"
+            "Blessing Option 1 Caption", "Blessing Option 2 Caption", "M001 Owned Heroes",
+            "M001 Formation Plan 2 Caption", "M001 Formation Slot 1 Caption"
         };
 
         private string lastReport;
@@ -56,6 +57,7 @@ namespace Test.Client.TrunkDuel
             string report = JsonUtility.ToJson(new BrowserReport
             {
                 hub = hub?.Phase.ToString() ?? "",
+                tutorial = duel?.TutorialStep?.ToString() ?? "",
                 phase = match?.Phase.ToString() ?? "",
                 round = match?.Round ?? 0,
                 winner = match?.Winner ?? -1,
@@ -79,7 +81,8 @@ namespace Test.Client.TrunkDuel
                 controls = controls.OrderBy(control => control.name, StringComparer.Ordinal).ToArray(),
                 labels = FindObjectsOfType<Text>().Where(label => label.isActiveAndEnabled &&
                     (Labels.Contains(label.name) || label.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal) ||
-                     label.name.StartsWith("M001 Leaderboard Row ", StringComparison.Ordinal)))
+                     label.name.StartsWith("M001 Leaderboard Row ", StringComparison.Ordinal) ||
+                     label.name.StartsWith("M001 Replay ", StringComparison.Ordinal)))
                     .OrderBy(label => label.name, StringComparer.Ordinal)
                     .Select(label => new VisibleLabel { name = label.name, value = label.text }).ToArray()
             });
@@ -103,7 +106,7 @@ namespace Test.Client.TrunkDuel
         [Serializable]
         private sealed class BrowserReport
         {
-            public string hub, phase, room;
+            public string hub, phase, room, tutorial;
             public int round, winner, seat;
             public bool paused;
             public SeatReport[] seats;

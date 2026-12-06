@@ -66,5 +66,8 @@ namespace Test.Application.TrunkDuel
 
         public Task<DuelMatchHistory> HistoryAsync(string profile, CancellationToken token = default) =>
             DecodeAsync<DuelMatchHistory>("history", new { profile }, token);
+
+        public Task<DuelReplayPage> ReplayAsync(string profile, Guid matchId, int index, CancellationToken token = default) =>
+            DecodeAsync<DuelReplayPage>("replay", new { profile, matchId, index }, token);
     }
 }

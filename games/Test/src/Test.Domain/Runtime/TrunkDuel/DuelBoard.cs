@@ -48,11 +48,13 @@ namespace Test.Domain.TrunkDuel
                     throw new ArgumentException("The roster must contain each configured hero once.", nameof(roster));
                 ordered[i] = hero;
             }
-            this.roster = ordered;
+            this.roster = Array.AsReadOnly(ordered);
         }
 
         internal DuelRules Rules { get; }
-        internal DuelHero Hero(int id) => rosterById == null ? Rules.Hero(id) : rosterById[id];
+        internal DuelHero Hero(int id) =>
+            rosterById != null && rosterById.TryGetValue(id, out var hero) ? hero : Rules.Hero(id);
+        public IReadOnlyList<DuelHero> Roster => roster;
         public int Food { get; private set; }
         public IReadOnlyList<DuelPiece> Cells { get; }
         public DuelBlessing Blessing { get; private set; }

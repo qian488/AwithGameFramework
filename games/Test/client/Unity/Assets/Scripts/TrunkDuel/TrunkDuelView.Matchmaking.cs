@@ -227,7 +227,12 @@ namespace Test.Client.TrunkDuel
                 string date = entry.CompletedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm 'UTC'", CultureInfo.InvariantCulture);
                 string caption = $"{result}{opponent}  |  +{entry.Gold} gold  +{entry.Shards} shards";
                 if (date != null) caption += "\n" + date;
-                AddText(progressionRows, "M001 Match History Entry " + index, caption, 44);
+                var row = AddProfileButtonRow("M001 History Row " + index);
+                row.GetComponent<LayoutElement>().preferredHeight = 44;
+                AddText(row, "M001 Match History Entry " + index, caption, 44).GetComponent<LayoutElement>().flexibleWidth = 4;
+                AddButton(row, "M001 Watch Replay " + index, "Replay",
+                    () => BeginReplay(name, entry, () => RenderMatchHistory(name, matches, offset)))
+                    .GetComponent<LayoutElement>().flexibleWidth = 1;
             }
 
             if (offset > 0) AddButton(progressionRows, "M001 Newer Matches", "Newer matches",

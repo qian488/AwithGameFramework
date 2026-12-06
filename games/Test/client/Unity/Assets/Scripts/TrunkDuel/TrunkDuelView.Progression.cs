@@ -1,6 +1,11 @@
 using System;
 using System.IO;
 using System.Linq;
+#if UNITY_WEBGL && !UNITY_EDITOR
+using System.Collections.Generic;
+using System.Runtime.InteropServices;
+using AwithGameFrame.Foundation.DataPersistence;
+#endif
 using System.Threading;
 using System.Threading.Tasks;
 using Test.Application.TrunkDuel;
@@ -13,6 +18,7 @@ namespace Test.Client.TrunkDuel
     public sealed partial class TrunkDuelView
     {
         private DuelTrialSession trialSession;
+        private byte[] trialConfigurationBytes;
         private DuelSession soloMatch;
         private bool trialActive;
         private bool progressionBusy;
@@ -98,8 +104,8 @@ namespace Test.Client.TrunkDuel
             handled = true;
             if (!progressionBusy && Match.Phase == DuelPhase.Finished && trialSession.Result == null)
                 _ = SettleTrialAsync();
-            else if (!progressionBusy && trialSession.TryStart(trialSession.ActiveTrial.Id))
-                UseTrialMatch();
+            else if (!progressionBusy)
+                TryStartProfileTrial(trialSession.ActiveTrial.Id);
         }
 
         private async Task OpenTrialsAsync()
@@ -109,15 +115,42 @@ namespace Test.Client.TrunkDuel
             {
                 if (trialSession == null)
                 {
-                    var catalog = await DuelTrialCatalog.LoadAsync(soloMatch.Rules, OnlineLifetimeToken);
+                    var catalog = await DuelTrialCatalog.LoadAsync(soloMatch.Rules, trialConfigurationBytes, OnlineLifetimeToken);
+#if UNITY_WEBGL && !UNITY_EDITOR
+                    trialSession = await DuelTrialSession.LoadAsync(catalog, new BrowserTrialProgressStore(), OnlineLifetimeToken);
+#else
                     string custom = TrialDataDirectory ?? RainPassCamp.Argument("-trunk-duel-trial-data");
                     string directory = string.IsNullOrEmpty(custom) ?
                         Path.Combine(UnityEngine.Application.persistentDataPath, "M001Trials") : custom;
                     trialSession = await DuelTrialSession.LoadAsync(catalog, directory, OnlineLifetimeToken);
+#endif
                 }
                 if (mounted && !OnlineActive) RenderTrials();
             });
         }
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+        private sealed class BrowserTrialProgressStore : IDuelTrialProgressStore
+        {
+            private static readonly JsonSerializer Serializer = new JsonSerializer();
+
+            [DllImport("__Internal")]
+            private static extern string M001TrialProgress(int trialId, int stars);
+
+            public Task<Dictionary<int, int>> ReadAsync(CancellationToken token) => GetProgress(0, 0, token);
+
+            public Task<Dictionary<int, int>> RecordAsync(int trialId, int stars, CancellationToken token) =>
+                GetProgress(trialId, stars, token);
+
+            private static Task<Dictionary<int, int>> GetProgress(int trialId, int stars, CancellationToken token)
+            {
+                token.ThrowIfCancellationRequested();
+                string json = M001TrialProgress(trialId, stars);
+                if (json == null) throw new IOException("Could not read or save browser trial progress.");
+                return Serializer.DeserializeFromStringAsync<Dictionary<int, int>>(json);
+            }
+        }
+#endif
 
         private void RenderTrials()
         {
@@ -129,12 +162,7 @@ namespace Test.Client.TrunkDuel
                 AddButton(progressionRows, "M001 Trial " + trial.Id, caption, () =>
                 {
                     if (progressionBusy || OnlineActive) return;
-                    if (!TryLoadTrialTheme(trial.ThemeKey, out var colors)) return;
-                    if (!trialSession.TryStart(trial.Id)) return;
-                    if (!trialActive) soloMatch = Match;
-                    trialActive = true;
-                    board.SetTheme(colors.Background, colors.Panel, colors.Accent);
-                    UseTrialMatch();
+                    TryStartProfileTrial(trial.Id);
                 }).interactable = unlocked;
             }
             AddButton(progressionRows, "M001 Solo", "Back to practice", () =>
@@ -199,11 +227,12 @@ namespace Test.Client.TrunkDuel
         private Task SettleTrialAsync() => RunProgressionAsync(async () =>
         {
             var result = await trialSession.SettleAsync(OnlineLifetimeToken);
-            if (mounted && trialActive)
-            {
-                feedback = $"Trial complete: {result.Stars} / 3 stars. Best: {result.BestStars} / 3.";
-                Render();
-            }
+            if (!mounted || !trialActive) return;
+            bool synced = await SyncTrialCollectionAsync(result);
+            if (!mounted || !trialActive) return;
+            feedback = $"Trial complete: {result.Stars} / 3 stars. Best: {result.BestStars} / 3.";
+            if (!synced) feedback += " Open Hero collection to retry profile sync.";
+            Render();
         });
 
         private void OpenProfile()
@@ -224,6 +253,7 @@ namespace Test.Client.TrunkDuel
                 string name = profileName.text.Trim();
                 _ = ChangeProfileAsync(() => OnlineClient.ProfileAsync(name, OnlineLifetimeToken));
             });
+            AddCoopEntry(profileForm);
             if (profile == null) return;
 
             AddCompetitiveProfileSummary(profile);
@@ -237,6 +267,7 @@ namespace Test.Client.TrunkDuel
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
             var profileActions = AddProfileButtonRow("M001 Profile Actions");
             AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
+            AddCollectionEntry(profileActions);
             if (profile.Competitive != null)
             {
                 AddButton(profileActions, "M001 Season Tasks", "Season tasks", RenderCompetitiveTasks);
@@ -325,6 +356,7 @@ namespace Test.Client.TrunkDuel
 
         private void CloseProgression()
         {
+            CloseCoopPanel();
             ++progressionVersion;
             showingProfile = false;
             progressionPanel.SetActive(false);

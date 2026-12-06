@@ -55,22 +55,27 @@ namespace Test.Domain.TrunkDuel
         private readonly int[] destinations;
         private readonly long[] damage;
         private readonly int width;
+        private readonly bool cooperative;
 
-        public DuelFight(DuelRules rules, DuelBoard player, DuelBoard opponent)
+        public DuelFight(DuelRules rules, DuelBoard player, DuelBoard opponent) : this(rules, player, opponent, null) { }
+
+        public DuelFight(DuelRules rules, DuelBoard player, DuelBoard opponent, DuelBoard ally)
         {
             this.rules = rules ?? throw new ArgumentNullException(nameof(rules));
             if (player == null) throw new ArgumentNullException(nameof(player));
             if (opponent == null) throw new ArgumentNullException(nameof(opponent));
-            if (player.Rules != rules || opponent.Rules != rules)
-                throw new ArgumentException("The two boards must use the fight rules.");
+            if (player.Rules != rules || opponent.Rules != rules || (ally != null && ally.Rules != rules))
+                throw new ArgumentException("All boards must use the fight rules.");
 
-            width = rules.Columns * 2;
+            cooperative = ally != null;
+            width = checked(rules.Columns * (cooperative ? 3 : 2));
             var lineup = new List<DuelFighter>();
             AddFighters(lineup, player, 0);
-            AddFighters(lineup, opponent, 1);
+            if (cooperative) AddFighters(lineup, ally, 1);
+            AddFighters(lineup, opponent, cooperative ? 2 : 1);
             fighters = lineup.ToArray();
             Fighters = Array.AsReadOnly(fighters);
-            occupied = new bool[width * rules.Rows];
+            occupied = new bool[checked(width * rules.Rows)];
             moveClaims = new int[occupied.Length];
             destinations = new int[fighters.Length];
             damage = new long[fighters.Length];
@@ -110,7 +115,7 @@ namespace Test.Domain.TrunkDuel
                     if (next < 0) continue;
                     destinations[index] = next;
                     int claim = moveClaims[next];
-                    int preferredSeat = Tick % 2;
+                    int preferredSeat = Tick % (cooperative ? 3 : 2);
                     if (claim == 0 || (fighter.Seat == preferredSeat && fighters[claim - 1].Seat != preferredSeat))
                         moveClaims[next] = index + 1;
                 }
@@ -150,7 +155,8 @@ namespace Test.Domain.TrunkDuel
                 DuelPiece piece = board.Cells[index];
                 if (piece == null) continue;
                 int column = index % rules.Columns;
-                int x = seat == 0 ? column : width - 1 - column;
+                int x = IsEnemy(seat) ? width - 1 - column :
+                    cooperative && seat == 0 ? rules.Columns + column : column;
                 int id = seat * board.Cells.Count + index + 1;
                 lineup.Add(new DuelFighter(id, seat, x, index / rules.Columns, piece, board.Hero(piece.HeroId), board.Blessing));
             }
@@ -163,7 +169,7 @@ namespace Test.Domain.TrunkDuel
             for (int index = 0; index < fighters.Length; index++)
             {
                 DuelFighter candidate = fighters[index];
-                if (candidate.Seat == fighter.Seat || candidate.Health == 0) continue;
+                if (IsEnemy(candidate.Seat) == IsEnemy(fighter.Seat) || candidate.Health == 0) continue;
                 int candidateDistance = Math.Abs(candidate.X - fighter.X) + Math.Abs(candidate.Y - fighter.Y);
                 if (candidateDistance >= distance) continue;
                 target = index;
@@ -190,6 +196,7 @@ namespace Test.Domain.TrunkDuel
         }
 
         private int ToIndex(int x, int y) => y * width + x;
+        private bool IsEnemy(int seat) => seat == (cooperative ? 2 : 1);
 
         private void ResolveOutcome()
         {
@@ -200,7 +207,7 @@ namespace Test.Domain.TrunkDuel
             foreach (DuelFighter fighter in fighters)
             {
                 if (fighter.Health <= 0) continue;
-                if (fighter.Seat == 0)
+                if (!IsEnemy(fighter.Seat))
                 {
                     firstStars += fighter.Stars;
                     firstHealth += fighter.Health;
@@ -214,6 +221,11 @@ namespace Test.Domain.TrunkDuel
 
             IsFinished = firstHealth == 0 || secondHealth == 0 || Tick >= rules.BattleTicks;
             if (!IsFinished) return;
+            if (cooperative)
+            {
+                Winner = firstHealth > 0 && secondHealth == 0 ? 0 : 2;
+                return;
+            }
 
             int result = firstStars.CompareTo(secondStars);
             if (result == 0) result = firstHealth.CompareTo(secondHealth);

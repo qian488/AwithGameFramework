@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Unity.Hosting;
+using Test.Application.HeroCollection;
 using Test.Application.TrunkDuel;
 using Test.Client.Showcase;
 using Test.Domain.TrunkDuel;
@@ -20,6 +21,8 @@ namespace Test.Client.TrunkDuel
     {
         public const string ScenePath = "Assets/Scenes/TrunkDuel.unity";
         private const string ConfigurationKey = "AwithConfiguration/Test/TrunkDuel";
+        private const string TrialConfigurationKey = "AwithConfiguration/Test/TrunkDuelTrial";
+        private const string HeroCollectionKey = "AwithConfiguration/Test/HeroCollection";
         private const uint Seed = 20261201;
         private const double SecondsPerTick = 1d / DuelSession.TicksPerSecond;
         private DuelBoardUi board;
@@ -73,7 +76,11 @@ namespace Test.Client.TrunkDuel
         {
             await using var scope = new ResourceScope(context.Services.Get<ResourceStore>());
             var configuration = await scope.LoadAsync<TextAsset>(ConfigurationKey, token);
-            var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, token);
+            var trialConfiguration = await scope.LoadAsync<TextAsset>(TrialConfigurationKey, token);
+            var collection = await scope.LoadAsync<TextAsset>(HeroCollectionKey, token);
+            trialConfigurationBytes = trialConfiguration.Value.bytes;
+            heroCollectionCatalog = HeroCollectionCatalog.Load(collection.Value.text);
+            var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, heroCollectionCatalog, token);
             token.ThrowIfCancellationRequested();
             Match = new DuelSession(rules, Seed);
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
@@ -87,6 +94,7 @@ namespace Test.Client.TrunkDuel
             inputHost.SetActive(true);
             CreateOnlineControls(context.LifetimeToken);
             InstallSupplementalControls();
+            InstallTutorialControls();
         }
 
         protected override void Update()
@@ -94,6 +102,7 @@ namespace Test.Client.TrunkDuel
             base.Update();
             PollMatchmaking();
             PollOnline();
+            PollCoop();
             if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {
@@ -112,6 +121,7 @@ namespace Test.Client.TrunkDuel
 
         private void Advance(double deltaSeconds)
         {
+            if (AdvanceTutorial(deltaSeconds)) return;
             if (!mounted || OnlineActive || ProgressionOpen || Match.Phase == DuelPhase.Finished) return;
             elapsed += deltaSeconds;
             if (elapsed < SecondsPerTick) return;
@@ -135,6 +145,7 @@ namespace Test.Client.TrunkDuel
         private void Summon()
         {
             if (!CanPrepare) return;
+            if (ApplyTutorial(new DuelCommand(DuelCommandKind.Summon))) return;
             ResetDrag();
             feedback = "";
             if (OnlineActive)
@@ -150,6 +161,7 @@ namespace Test.Client.TrunkDuel
         private void Ready()
         {
             if (!CanPrepare) return;
+            if (ApplyTutorial(new DuelCommand(DuelCommandKind.Ready))) return;
             if (OnlineActive)
             {
                 ResetDrag();
@@ -165,10 +177,11 @@ namespace Test.Client.TrunkDuel
         private void Restart()
         {
             if (!mounted || OnlineActive) return;
+            if (RestartTutorial()) return;
             bool handled = false;
             TryRestartSupplemental(ref handled);
             if (handled) return;
-            Match = new DuelSession(Match.Rules, Seed);
+            Match = new DuelSession(Match.Rules, Seed, profile?.CreateFormationRoster(Match.Rules));
             elapsed = 0;
             ResetDrag();
             selectedCell = -1;
@@ -179,6 +192,7 @@ namespace Test.Client.TrunkDuel
 
         private void BeginDrag(int source, PointerEventData data)
         {
+            if (tutorial != null && !tutorial.CanApply(DuelCommandKind.Merge)) return;
             if (!CanPrepare || pointer.HasValue || PlayerCells[source] == null) return;
             selectedCell = -1;
             pointer = data.pointerId;
@@ -208,7 +222,7 @@ namespace Test.Client.TrunkDuel
                 if (!DuelBoard.CanMerge(Match.Rules, PlayerCells, source, target))
                     feedback = "Merge heroes of the same type and star level.";
                 else if (OnlineActive) SubmitOnline("merge", source, target);
-                else Match.TryMerge(source, target);
+                else if (!ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, target))) Match.TryMerge(source, target);
             }
             Render();
         }
@@ -223,6 +237,14 @@ namespace Test.Client.TrunkDuel
         private void SelectHero(int cell)
         {
             if (!CanPrepare || ProgressionOpen || pointer.HasValue || PlayerCells[cell] == null) return;
+            if (tutorial != null && tutorial.CanApply(DuelCommandKind.Merge) && selectedCell >= 0 &&
+                DuelBoard.CanMerge(Match.Rules, PlayerCells, selectedCell, cell))
+            {
+                int source = selectedCell;
+                selectedCell = -1;
+                ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, cell));
+                return;
+            }
             selectedCell = selectedCell == cell ? -1 : cell;
             feedback = "";
             Render();
@@ -232,6 +254,7 @@ namespace Test.Client.TrunkDuel
         {
             if (!CanPrepare || ProgressionOpen || selectedCell < 0 || PlayerCells[selectedCell] == null) return;
             int slot = selectedCell;
+            if (ApplyTutorial(new DuelCommand(DuelCommandKind.Sell, slot))) return;
             feedback = "";
             if (OnlineActive)
             {
@@ -251,6 +274,7 @@ namespace Test.Client.TrunkDuel
             if (option < 0 || option >= seat.BlessingOffers.Count) return;
 
             int id = seat.BlessingOffers[option].Id;
+            if (ApplyTutorial(new DuelCommand(DuelCommandKind.ChooseBlessing, id))) return;
             feedback = "";
             if (OnlineActive)
             {
@@ -276,9 +300,11 @@ namespace Test.Client.TrunkDuel
                     input.SetSelectedGameObject(board.SummonButton.gameObject);
             }
             board.Render(match, seatIndex, dragSource, dragTarget, selectedCell, PreviewedCells,
-                FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive, showPreparation: !OnlineActive || state != null);
+                TutorialFeedback() ?? FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive,
+                showPreparation: !OnlineActive || state != null);
             board.SetCompetitiveResult(CompetitiveResultText(state), CompetitiveResultProgress(state));
             RenderOnlineControls();
+            RenderTutorialControls();
             if (!OnlineActive) OnOfflineMatchChanged();
         }
 
@@ -332,6 +358,8 @@ namespace Test.Client.TrunkDuel
                 owner.ResetDrag();
                 if (owner.input != null) owner.input.enabled = false;
                 owner.board?.Show(false);
+                await owner.StopTutorialAsync();
+                await owner.ReleaseCoopSeatAsync(owner.coopState);
                 owner.StopSupplementalControls();
                 await owner.StopOnlineAsync();
                 owner.Match = null;

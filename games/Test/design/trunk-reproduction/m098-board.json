@@ -1,0 +1,135 @@
+{
+  "version": 1,
+  "id": "test-m098-onboarding-r2",
+  "brief": "games/Test/design/trunk-reproduction/next-milestones.md",
+  "decisionSource": "评估 M001 备战交付后的下一阶段。以 next-milestones.md 的 M098 新手首局提案为依据，计划采用固定局、回合检查点和可重玩入口。",
+  "tickets": [
+    {
+      "id": "m098-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "细化两回合的新手节奏、固定局输入和验收方法。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/design/trunk-reproduction/brief.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs"],
+        "writePaths": ["games/Test/design/trunk-reproduction/m098-onboarding.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["docs-verify", "agent-contracts"],
+        "requiredChecks": ["docs-verify", "agent-contracts"],
+        "parameters": {},
+        "acceptance": [
+          "S1. 给出两回合初始棋盘、英雄候选、食物和赐福选项。每条教学提示对应可观察操作。",
+          "S2. 确定非法输入、重试、退出、检查点恢复和完成后进入 M001 的预期。"
+        ]
+      }
+    },
+    {
+      "id": "m098-session",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": ["m098-spec"],
+      "scope": {
+        "objective": "复用 M001 规则完成可独立复算的两回合教程。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs", "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelBoard.cs", "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelTwoSeatTests.cs"],
+        "writePaths": ["games/Test/src/Test.Domain/Runtime/TrunkDuel", "games/Test/src/Test.Application/Runtime/TrunkDuel", "games/Test/tests/Test.Application.Tests/TrunkDuel", "games/Test/configuration/schema.json", "games/Test/configuration/Data", "games/Test/src/Test.Application/Runtime/Generated/Configuration"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "T1. 固定配置和种子下，两回合由同一套 M001 命令执行召唤、合成、就绪、出售、补召与赐福。",
+          "T2. 只有被接受的教学动作推进步骤。错误动作或重复命令保持当前步骤，重试同一回合还原预设状态。"
+        ]
+      }
+    },
+    {
+      "id": "m098-checkpoint",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["m098-session"],
+      "scope": {
+        "objective": "保存教程检查点、版本和完成标记。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelTrialSession.cs", "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelTrialTests.cs"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel/DuelTutorialProgress.cs", "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelTutorialProgressTests.cs"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "P1. 第一回合结束后的本机存档能跨进程读回第二回合。恢复从预设状态开始。",
+          "P2. 首次档案、重复完成和重玩能得到一致状态，普通 M001 档案可继续读回。"
+        ]
+      }
+    },
+    {
+      "id": "m098-unity",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["m098-session", "m098-checkpoint"],
+      "scope": {
+        "objective": "在大厅接入可重玩的教程、操作提示和退出返回。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/client/Unity/Assets/Scripts/Showcase/ShowcaseHub.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs"],
+        "writePaths": ["games/Test/client/Unity/Assets/Scripts/Showcase", "games/Test/client/Unity/Assets/Scripts/TrunkDuel", "games/Test/client/Unity/Assets/Scenes", "games/Test/client/Unity/Assets/Resources/TrunkDuel", "games/Test/client/Unity/Assets/Plugins", "games/Test/client/Unity/Assets/Plugins.meta", "games/Test/client/Unity/Assets/link.xml"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "U1. 从正式大厅用真实指针完成教学。选中、合成高亮、赐福和下一项操作均可辨认。",
+          "U2. 退出和完成时回到可继续操作的大厅或练习入口，重新进入按存档选择继续或重玩。"
+        ]
+      }
+    },
+    {
+      "id": "m098-regression",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": ["m098-unity"],
+      "scope": {
+        "objective": "将教程步骤和现有大厅路径纳入规则与引擎回归。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelSessionTests.cs", "games/Test/client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs"],
+        "writePaths": ["games/Test/tests/Test.Application.Tests/TrunkDuel", "games/Test/client/Unity/Assets/Tests/PlayMode"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-dev", "game-unity-tests"],
+        "requiredChecks": ["game-dev", "game-unity-tests"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "R1. 自动用例覆盖非法拖放、重复点击、退出和当前教程回合重试。",
+          "R2. 普通练习、试炼和大厅匹配的已有进入路径可复跑。"
+        ]
+      }
+    },
+    {
+      "id": "m098-cross-platform",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": ["m098-regression"],
+      "scope": {
+        "objective": "验证 Windows Player 和 Chromium 的完整新手体验并记录复跑入口。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/design/trunk-reproduction/prepare-strategy.md", "games/Test/design/trunk-reproduction/verification.md", "games/Test/verify-m098.mjs", "games/Test/verify-trunk-duel-webgl.mjs"],
+        "writePaths": ["games/Test/design/trunk-reproduction/m098-onboarding.md", "games/Test/README.md", "games/Test/module.json", "docs/validation/latest.md", "games/Test/verify-m098.mjs", "games/Test/verify-trunk-duel-webgl.mjs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/M098PlayerSmoke.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/M098PlayerSmoke.cs.meta", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelBrowserEvidence.cs"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["docs-verify", "game-unity-tests", "portable-verify"],
+        "requiredChecks": ["docs-verify", "game-unity-tests", "portable-verify"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "X1. Windows 与 Chromium 从空档完成两回合。Windows 重启与 Chromium 同源刷新均从第二回合继续。",
+          "X2. 报告包含跨端输入、引擎版本、重新进入大厅与 M001 练习的证据，以及首次体验者反馈或待验项。"
+        ]
+      }
+    }
+  ]
+}

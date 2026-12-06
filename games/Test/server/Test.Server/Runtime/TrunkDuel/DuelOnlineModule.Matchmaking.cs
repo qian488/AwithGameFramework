@@ -89,24 +89,26 @@ namespace Test.Server.TrunkDuel
             }
         }
 
-        private Room CreateRoom(DuelProfile profile)
+        private Room CreateRoom(DuelProfile profile, bool useFormation = false)
         {
             string code;
             do { code = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)); }
             while (rooms.ContainsKey(code));
 
-            var match = new DuelSession(rules, 20261201, versusHuman: true);
-            if (profile != null) match.TrySetRoster(0, profile.CreateRoster(rules));
+            var match = new DuelSession(rules, MatchSeed, versusHuman: true);
+            if (profile != null)
+                match.TrySetRoster(0, useFormation ? profile.CreateFormationRoster(rules) : profile.CreateRoster(rules));
             var room = new Room(code, match, new Seat(0, clock, profile?.Name));
             rooms.Add(code, room);
             return room;
         }
 
-        private static void AcknowledgeSeat(Room room, Seat seat)
+        private void AcknowledgeSeat(Room room, Seat seat)
         {
             if (room.QueueEntries == null || room.Match.Phase != DuelPhase.WaitingForOpponent) return;
             seat.AssignmentAcknowledged = true;
-            if (room.Seats.All(member => member.AssignmentAcknowledged)) room.Match.Start();
+            if (room.Seats.All(member => member.AssignmentAcknowledged) && room.Match.Start())
+                StartReplay(room, new[] { room.Match.Player.Roster.ToArray(), room.Match.Opponent.Roster.ToArray() });
         }
 
         private IResult CancelMatch(CancelQueueRequest request)

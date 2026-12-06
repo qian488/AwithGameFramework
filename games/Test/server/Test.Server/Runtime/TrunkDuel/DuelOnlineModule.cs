@@ -8,8 +8,10 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Test.Application.Coop;
 using Test.Application.TrunkDuel;
 using Test.Domain.TrunkDuel;
+using Test.Server.Coop;
 
 namespace Test.Server.TrunkDuel
 {
@@ -30,6 +32,7 @@ namespace Test.Server.TrunkDuel
         private WebApplication web;
         private DuelRules rules;
         private DuelProfileStore profiles;
+        private CoopGuardEndpoints coop;
         private long clock;
         private double elapsed;
 
@@ -49,6 +52,7 @@ namespace Test.Server.TrunkDuel
         {
             rules = await DuelCatalog.LoadAsync(token);
             profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
+            coop = new CoopGuardEndpoints(await CoopGuardCatalog.LoadAsync(rules, token), profileDirectory, utcNow, readiness);
             await ReplayPendingSettlementsAsync(token);
             web = hosting.Build(port, localDuel: true);
             web.Use(async (request, next) =>
@@ -67,14 +71,17 @@ namespace Test.Server.TrunkDuel
             web.MapPost("/trunk-duel/profile", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ProfileAsync);
             web.MapPost("/trunk-duel/roster", (Func<RosterRequest, CancellationToken, Task<IResult>>)RosterAsync);
             web.MapPost("/trunk-duel/upgrade", (Func<UpgradeRequest, CancellationToken, Task<IResult>>)UpgradeAsync);
+            MapHeroCollection();
             web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
             web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
             web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);
             web.MapPost("/trunk-duel/queue", (Func<QueueRequest, CancellationToken, Task<IResult>>)QueueMatchAsync);
             web.MapPost("/trunk-duel/cancel-queue", (Func<CancelQueueRequest, IResult>)CancelMatch);
             web.MapPost("/trunk-duel/history", (Func<ProfileRequest, CancellationToken, Task<IResult>>)HistoryAsync);
+            web.MapPost("/trunk-duel/replay", (Func<ReplayRequest, CancellationToken, Task<IResult>>)ReadReplayAsync);
             web.MapPost("/trunk-duel/leaderboard", (Func<ProfileRequest, CancellationToken, Task<IResult>>)LeaderboardAsync);
             web.MapPost("/trunk-duel/claim-season-task", (Func<SeasonTaskRequest, CancellationToken, Task<IResult>>)ClaimSeasonTaskAsync);
+            coop.Map(web);
             await web.StartAsync(token);
         }
 
@@ -90,6 +97,7 @@ namespace Test.Server.TrunkDuel
                 lock (gate)
                     finishedMatches = rooms.Values.Where(room => AutoSettlement(room, CompletedAttempt(room)) == DuelAutoSettlement.Pending).ToArray();
                 await Task.WhenAll(finishedMatches.Select(room => EnsureSettlementIntentAsync(room, deadline.Token)));
+                await coop.FlushAsync(deadline.Token);
             }
             finally { await web.DisposeAsync(); }
         }
@@ -105,6 +113,7 @@ namespace Test.Server.TrunkDuel
                     elapsed -= step;
                     ++clock;
                     foreach (Room room in rooms.Values.ToArray()) Advance(room);
+                    coop.Tick();
                     TrimQueue();
                 }
             }
@@ -131,7 +140,7 @@ namespace Test.Server.TrunkDuel
             bool guestExpired = clock - room.Seats[1].LastSeen > ReconnectTicks;
             if (hostExpired && guestExpired) RemoveRoom(room);
             else if (hostExpired || guestExpired) room.Match.Forfeit(hostExpired ? 0 : 1);
-            else if (!IsPaused(room)) room.Match.Step();
+            else if (!IsPaused(room)) StepWithReplay(room);
             StampCompleted(room);
         }
 
@@ -144,7 +153,7 @@ namespace Test.Server.TrunkDuel
             {
                 if (!readiness.Snapshot().Ready) return Results.StatusCode(503);
                 if (rooms.Count >= RoomLimit) return Results.StatusCode(429);
-                var room = CreateRoom(profile);
+                var room = CreateRoom(profile, useFormation: true);
                 return Reply(room, room.Seats[0]);
             }
         }
@@ -161,7 +170,7 @@ namespace Test.Server.TrunkDuel
                 if (clock - room.Seats[0].LastSeen > IdleTicks) return Results.Conflict();
                 if (profile != null && profile.Name == room.Seats[0].Profile) return Results.Conflict();
                 var seat = new Seat(1, clock, profile?.Name);
-                if (profile != null) room.Match.TrySetRoster(1, profile.CreateRoster(rules));
+                if (profile != null) room.Match.TrySetRoster(1, profile.CreateFormationRoster(rules));
                 room.Seats[1] = seat;
                 room.LastActivity = clock;
                 room.Match.Start();
@@ -201,7 +210,9 @@ namespace Test.Server.TrunkDuel
                     return request == seat.LastCommand ? Reply(room, seat, seat.Accepted) : Results.Conflict();
                 if (request.Sequence - 1 != seat.Sequence) return Results.Conflict();
 
-                seat.Accepted = !IsPaused(room) && room.Match.Apply(seat.Index, new DuelCommand(kind, request.Source, request.Target));
+                var command = new DuelCommand(kind, request.Source, request.Target);
+                seat.Accepted = !IsPaused(room) && room.Match.Apply(seat.Index, command);
+                if (seat.Accepted) RecordReplay(room, seat.Index, command);
                 StampCompleted(room);
                 seat.Sequence = request.Sequence;
                 seat.LastCommand = request;
@@ -347,6 +358,7 @@ namespace Test.Server.TrunkDuel
 
             internal string Code { get; }
             internal Guid MatchId { get; } = Guid.NewGuid();
+            internal ReplayCapture Replay { get; set; }
             internal DateTimeOffset? CompletedAt { get; set; }
             internal DuelSession Match { get; }
             internal Seat[] Seats { get; }

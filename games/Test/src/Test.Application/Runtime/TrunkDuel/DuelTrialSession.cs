@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
@@ -34,27 +35,26 @@ namespace Test.Application.TrunkDuel
         private static readonly ConcurrentDictionary<string, SemaphoreSlim> SaveGates = new ConcurrentDictionary<string, SemaphoreSlim>(
             Path.DirectorySeparatorChar == '\\' ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
 
-        private readonly VersionedSaveService<TrialSave> saves;
-        private readonly SemaphoreSlim saveGate;
+        private readonly IDuelTrialProgressStore progress;
         private Dictionary<int, int> starsByTrial;
         private bool settling;
 
-        private DuelTrialSession(DuelTrialCatalog catalog, VersionedSaveService<TrialSave> saves,
-            SemaphoreSlim saveGate, Dictionary<int, int> starsByTrial)
+        private DuelTrialSession(DuelTrialCatalog catalog, IDuelTrialProgressStore progress, Dictionary<int, int> starsByTrial)
         {
             Catalog = catalog;
-            this.saves = saves;
-            this.saveGate = saveGate;
+            this.progress = progress;
             this.starsByTrial = starsByTrial;
         }
 
-        public static async Task<DuelTrialSession> LoadAsync(DuelTrialCatalog catalog, string saveDirectory,
+        public static Task<DuelTrialSession> LoadAsync(DuelTrialCatalog catalog, string saveDirectory,
+            CancellationToken token = default) => LoadAsync(catalog, new FileProgressStore(saveDirectory), token);
+
+        public static async Task<DuelTrialSession> LoadAsync(DuelTrialCatalog catalog, IDuelTrialProgressStore progress,
             CancellationToken token = default)
         {
             if (catalog == null) throw new ArgumentNullException(nameof(catalog));
-            var saves = new VersionedSaveService<TrialSave>(saveDirectory, new JsonSerializer(), 1, maxSlots: 1);
-            var gate = SaveGates.GetOrAdd(saves.GetFilePath(Slot), _ => new SemaphoreSlim(1, 1));
-            return new DuelTrialSession(catalog, saves, gate, await ReadStarsAsync(saves, token));
+            if (progress == null) throw new ArgumentNullException(nameof(progress));
+            return new DuelTrialSession(catalog, progress, ValidateStars(await progress.ReadAsync(token)));
         }
 
         public DuelTrialCatalog Catalog { get; }
@@ -66,14 +66,15 @@ namespace Test.Application.TrunkDuel
 
         public bool IsUnlocked(int id) => Catalog.TryGet(id, out var trial) && IsUnlocked(trial);
 
-        public bool TryStart(int id)
+        public bool TryStart(int id, IReadOnlyList<DuelHero> playerRoster = null)
         {
             if (settling || (Match?.Phase == DuelPhase.Finished && Result == null) ||
                 !Catalog.TryGet(id, out var trial) || !IsUnlocked(trial)) return false;
             DuelRules basis = Catalog.Rules;
             var rules = new DuelRules(basis.Columns, basis.Rows, basis.MatchLife, trial.OneStarRound,
-                basis.FoodPerRound, basis.SummonCost, basis.PrepareTicks, basis.BattleTicks, basis.Heroes);
-            Match = new DuelSession(rules, trial.Seed, false, trial);
+                basis.FoodPerRound, basis.SummonCost, basis.PrepareTicks, basis.BattleTicks, basis.Heroes,
+                additionalHeroes: basis.HeroDefinitions.Skip(basis.Heroes.Count).ToArray());
+            Match = new DuelSession(rules, trial.Seed, false, trial, playerRoster);
             ActiveTrial = trial;
             Result = null;
             return true;
@@ -92,28 +93,14 @@ namespace Test.Application.TrunkDuel
                 int id = ActiveTrial.Id;
                 int round = Match.Round;
                 int stars = Match.Winner == 0 ? ActiveTrial.StarsFor(round) : 0;
-                await saveGate.WaitAsync(token);
-                try
-                {
-                    var latest = await ReadStarsAsync(saves, token);
-                    int previous = latest.TryGetValue(id, out int bestStars) ? bestStars : 0;
-                    if (stars > previous)
-                    {
-                        latest[id] = stars;
-                        await saves.SaveAsync(Slot, new TrialSave { Stars = latest }, "M001 trial progress", token);
-                    }
-                    starsByTrial = latest;
-                    return Result = new DuelTrialResult(id, round, stars, Math.Max(stars, previous));
-                }
-                finally { saveGate.Release(); }
+                starsByTrial = ValidateStars(await progress.RecordAsync(id, stars, token));
+                return Result = new DuelTrialResult(id, round, stars, BestStars(id));
             }
             finally { settling = false; }
         }
 
-        private static async Task<Dictionary<int, int>> ReadStarsAsync(VersionedSaveService<TrialSave> saves, CancellationToken token)
+        private static Dictionary<int, int> ValidateStars(Dictionary<int, int> stars)
         {
-            var loaded = await saves.LoadAsync(Slot, token);
-            var stars = loaded.Status == SaveLoadStatus.NotFound ? new Dictionary<int, int>() : loaded.Data.Stars;
             if (stars == null) throw new InvalidDataException("Invalid M001 trial progress.");
             foreach (var entry in stars)
                 if (entry.Key <= 0 || entry.Value < 1 || entry.Value > 3)
@@ -121,9 +108,49 @@ namespace Test.Application.TrunkDuel
             return stars;
         }
 
+        private sealed class FileProgressStore : IDuelTrialProgressStore
+        {
+            private readonly VersionedSaveService<TrialSave> saves;
+            private readonly SemaphoreSlim gate;
+
+            public FileProgressStore(string directory)
+            {
+                saves = new VersionedSaveService<TrialSave>(directory, new JsonSerializer(), 1, maxSlots: 1);
+                gate = SaveGates.GetOrAdd(saves.GetFilePath(Slot), _ => new SemaphoreSlim(1, 1));
+            }
+
+            public async Task<Dictionary<int, int>> ReadAsync(CancellationToken token)
+            {
+                var loaded = await saves.LoadAsync(Slot, token);
+                return loaded.Status == SaveLoadStatus.NotFound ? new Dictionary<int, int>() : loaded.Data.Stars;
+            }
+
+            public async Task<Dictionary<int, int>> RecordAsync(int trialId, int stars, CancellationToken token)
+            {
+                await gate.WaitAsync(token);
+                try
+                {
+                    var latest = ValidateStars(await ReadAsync(token));
+                    if (stars > (latest.TryGetValue(trialId, out int previous) ? previous : 0))
+                    {
+                        latest[trialId] = stars;
+                        await saves.SaveAsync(Slot, new TrialSave { Stars = latest }, "M001 trial progress", token);
+                    }
+                    return latest;
+                }
+                finally { gate.Release(); }
+            }
+        }
+
         private sealed class TrialSave
         {
             [JsonProperty(Required = Required.Always)] public Dictionary<int, int> Stars { get; set; }
         }
+    }
+
+    public interface IDuelTrialProgressStore
+    {
+        Task<Dictionary<int, int>> ReadAsync(CancellationToken token);
+        Task<Dictionary<int, int>> RecordAsync(int trialId, int stars, CancellationToken token);
     }
 }

@@ -57,7 +57,8 @@ namespace Test.Domain.TrunkDuel
 
         public DuelRules(int columns, int rows, int matchLife, int maxRounds, int foodPerRound,
             int summonCost, int prepareTicks, int battleTicks, IReadOnlyList<DuelHero> heroes,
-            int blessingRound = 0, IReadOnlyList<DuelBlessing> blessings = null)
+            int blessingRound = 0, IReadOnlyList<DuelBlessing> blessings = null,
+            IReadOnlyList<DuelHero> additionalHeroes = null)
         {
             if (columns <= 0) throw new ArgumentOutOfRangeException(nameof(columns));
             if (rows <= 0 || (long)columns * rows > int.MaxValue / 2) throw new ArgumentOutOfRangeException(nameof(rows));
@@ -89,6 +90,17 @@ namespace Test.Domain.TrunkDuel
             PrepareTicks = prepareTicks;
             BattleTicks = battleTicks;
             Heroes = Array.AsReadOnly(pool);
+            var definitions = new List<DuelHero>(pool);
+            if (additionalHeroes != null)
+            {
+                foreach (var hero in additionalHeroes)
+                {
+                    if (hero == null || !heroesById.TryAdd(hero.Id, hero))
+                        throw new ArgumentException("Hero entries must have unique IDs.", nameof(additionalHeroes));
+                    definitions.Add(hero);
+                }
+            }
+            HeroDefinitions = definitions.AsReadOnly();
             blessings ??= Array.Empty<DuelBlessing>();
             if (blessingRound < 0 || blessingRound > maxRounds) throw new ArgumentOutOfRangeException(nameof(blessingRound));
             if (blessingRound == 0 ? blessings.Count != 0 : blessings.Count < 2)
@@ -114,6 +126,7 @@ namespace Test.Domain.TrunkDuel
         public int PrepareTicks { get; }
         public int BattleTicks { get; }
         public IReadOnlyList<DuelHero> Heroes { get; }
+        public IReadOnlyList<DuelHero> HeroDefinitions { get; }
         public int BlessingRound { get; }
         public IReadOnlyList<DuelBlessing> Blessings { get; }
 

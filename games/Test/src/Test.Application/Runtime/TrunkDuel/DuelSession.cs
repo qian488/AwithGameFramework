@@ -21,12 +21,16 @@ namespace Test.Application.TrunkDuel
 
         public DuelSession(DuelRules rules, uint seed, bool versusHuman) : this(rules, seed, versusHuman, null) { }
 
-        internal DuelSession(DuelRules rules, uint seed, bool versusHuman, DuelTrial trial)
+        public DuelSession(DuelRules rules, uint seed, IReadOnlyList<DuelHero> playerRoster)
+            : this(rules, seed, false, null, playerRoster) { }
+
+        internal DuelSession(DuelRules rules, uint seed, bool versusHuman, DuelTrial trial,
+            IReadOnlyList<DuelHero> playerRoster = null)
         {
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             this.versusHuman = versusHuman;
             this.seed = seed;
-            Player = new DuelBoard(rules, seed);
+            Player = new DuelBoard(rules, seed, playerRoster);
             Opponent = new DuelBoard(rules, seed ^ OpponentSeedMask);
             PlayerLife = OpponentLife = rules.MatchLife;
             fixedOpponent = trial != null;

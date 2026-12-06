@@ -11,11 +11,12 @@ import { parseArgs } from 'node:util';
 
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
-    serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' }
+    serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' },
+    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }
 } });
 if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
-    [options.rooms, options.competitive, options.strategy, options.serve].filter(Boolean).length > 1)
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive or --strategy, or use --serve.');
+    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.serve].filter(Boolean).length > 1)
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial or --coop, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -65,29 +66,9 @@ try {
         ] });
         report.browserVersion = browser.version();
         const url = origin + '/?awith-trunk-duel-smoke=1';
-        const solo = await openPage('solo', url);
-        await click(solo, 'M001 Duel');
-        await waitState(solo, state => state.hub === 'Playing' && state.phase === 'Preparing', 'solo board');
-        if (options.strategy) report.soloSale = await sellAndResummon(solo);
-        await summon(solo, options.strategy ? 4 : 6);
-        await merge(solo);
-        await capture(solo, '01-solo-merge');
-        await finish(solo);
-        await capture(solo, '02-solo-result');
-        report.solo = terminal(solo.state);
-        await click(solo, 'Return to Showcase');
-        await waitState(solo, state => state.hub === 'Lobby', 'returned to showcase');
-        await solo.page.close();
-
-        if (options.competitive) report.competitive = await verifyCompetitive(url, origin);
-        else if (options.strategy) report.strategy = await verifyStrategy(url, origin);
-        else {
-            const names = ['browser-first', 'browser-second'];
-            const { players, final } = await playPair(url, names, '');
-            const rewards = await Promise.all(players.map((session, index) => verifyReward(session, origin, names[index])));
-            assert.equal(rewards[0].receipt.matchId, rewards[1].receipt.matchId);
-            report.online = { entrance: options.rooms ? 'room-code' : 'matchmaking', room: players[0].state.room, final, rewards };
-        }
+        if (options.tutorial) report.tutorial = await verifyTutorial(url);
+        else if (options.coop) report.coop = await verifyCoop(url, origin);
+        else await verifyDuel(url, origin);
         report.passed = report.errors.length === 0;
         report.runtimeVerified = report.passed;
     }
@@ -111,6 +92,32 @@ try {
 }
 console.log((report.passed ? 'M001_WEBGL_PASSED ' : 'M001_WEBGL_FAILED ') + join(output, 'report.json'));
 if (!report.passed) process.exitCode = 1;
+
+async function verifyDuel(url, origin) {
+        const solo = await openPage('solo', url);
+        await click(solo, 'M001 Duel');
+        await waitState(solo, state => state.hub === 'Playing' && state.phase === 'Preparing', 'solo board');
+        if (options.strategy) report.soloSale = await sellAndResummon(solo);
+        await summon(solo, options.strategy ? 4 : 6);
+        await merge(solo);
+        await capture(solo, '01-solo-merge');
+        await finish(solo);
+        await capture(solo, '02-solo-result');
+        report.solo = terminal(solo.state);
+        await click(solo, 'Return to Showcase');
+        await waitState(solo, state => state.hub === 'Lobby', 'returned to showcase');
+        await solo.page.close();
+
+        if (options.competitive) report.competitive = await verifyCompetitive(url, origin);
+        else if (options.strategy) report.strategy = await verifyStrategy(url, origin);
+        else {
+            const names = ['browser-first', 'browser-second'];
+            const { players, final } = await playPair(url, names, '');
+            const rewards = await Promise.all(players.map((session, index) => verifyReward(session, origin, names[index])));
+            assert.equal(rewards[0].receipt.matchId, rewards[1].receipt.matchId);
+            report.online = { entrance: options.rooms ? 'room-code' : 'matchmaking', room: players[0].state.room, final, rewards };
+        }
+}
 
 async function listen(server) {
     const bound = once(server, 'listening');
@@ -140,7 +147,7 @@ function startBackend(configuration) {
 async function serve(request, response, backendPort) {
     try {
         const url = new URL(request.url, 'http://127.0.0.1');
-        if (/^\/trunk-duel\/[a-z-]+$/.test(url.pathname)) {
+        if (/^\/trunk-duel\/(?:(?:coop|collection)\/)?[a-z-]+$/.test(url.pathname)) {
             const upstream = forward({ hostname: '127.0.0.1', port: backendPort, path: url.pathname,
                 method: request.method, headers: { ...request.headers, host: `127.0.0.1:${backendPort}` }, agent: false }, incoming => {
                 response.writeHead(incoming.statusCode, incoming.headers);
@@ -194,13 +201,13 @@ async function openPage(name, url) {
         } else {
             if (messages.length < 100) messages.push({ type: message.type(), text });
             const interruptedPoll = session.simulatingDisconnect && /status of 503/.test(text) &&
-                message.location().url.endsWith('/trunk-duel/state');
+                /\/trunk-duel\/(?:coop\/)?state$/.test(message.location().url);
             if (message.type() === 'error' && !interruptedPoll) report.errors.push(`${name}: ${text}`);
         }
     });
     page.on('response', async response => {
         const path = new URL(response.url()).pathname;
-        if (network.length < 100 && path.startsWith('/trunk-duel/') && path !== '/trunk-duel/state')
+        if (network.length < 100 && path.startsWith('/trunk-duel/') && !path.endsWith('/state'))
             network.push({ path, status: response.status() });
         if (path === '/trunk-duel/state' && response.ok() && !session.seat) {
             try {
@@ -300,7 +307,7 @@ async function summon(session, total) {
     }
 }
 
-async function merge(session) {
+async function merge(session, previewLabel) {
     const board = pieces(session.state);
     const source = board.findIndex((piece, index) => piece.hero > 0 && board.slice(index + 1)
         .some(candidate => candidate.hero === piece.hero && candidate.stars === piece.stars));
@@ -313,10 +320,54 @@ async function merge(session) {
     await session.page.mouse.down();
     await delay(100);
     await session.page.mouse.move(end.x, end.y, { steps: 12 });
-    await delay(250);
+    if (previewLabel) {
+        await waitState(session, state => state.previewed?.length > 0, 'merge preview highlighted');
+        await capture(session, previewLabel);
+    } else await delay(250);
     await session.page.mouse.up();
     await waitState(session, state => pieces(state)[source].hero === 0 &&
         pieces(state)[target].stars === board[target].stars + 1, 'successful pointer drag and merge');
+}
+
+async function verifyTutorial(url) {
+    const session = await openPage('m098', url);
+    await click(session, 'M098 First Match');
+    await waitState(session, state => state.tutorial === 'FirstSummon', 'fresh tutorial');
+    await summon(session, 2);
+    await waitState(session, state => state.tutorial === 'FirstMerge', 'merge lesson');
+    await merge(session, 'm098-merge-preview');
+    await waitState(session, state => state.tutorial === 'FirstReady', 'first ready lesson');
+    await capture(session, 'm098-first-merge');
+    await click(session, 'Ready');
+    await waitState(session, state => state.tutorial === 'SecondSell' &&
+        label(state, 'Action feedback').includes('Select a hero'), 'saved round two', 40000);
+
+    session.state = null;
+    await session.page.reload();
+    await session.page.locator('#unity-loading-bar').waitFor({ state: 'hidden', timeout: 125000 });
+    await waitState(session, state => state.hub === 'Lobby' && findControl(state, 'M098 First Match'), 'origin reloaded', 125000);
+    await click(session, 'M098 First Match');
+    const resumed = await waitState(session, state => state.tutorial === 'SecondSell' && state.round === 2, 'checkpoint restored');
+    await click(session, 'Your cell 0');
+    await click(session, 'Sell Hero');
+    await waitState(session, state => state.tutorial === 'SecondSummon', 'sale lesson accepted');
+    await summon(session, 1);
+    await click(session, 'Blessing Option 1');
+    await waitState(session, state => state.tutorial === 'SecondReady', 'blessing accepted');
+    await capture(session, 'm098-second-blessing');
+    await click(session, 'Ready');
+    await waitState(session, state => state.tutorial === 'Completed' && findControl(state, 'M098 Practice'), 'saved completion', 40000);
+    await click(session, 'M098 Practice');
+    await waitState(session, state => !state.tutorial && state.phase === 'Preparing' &&
+        state.round === 1 && pieces(state).every(piece => piece.hero === 0), 'M001 practice opened');
+    const practiceRound = session.state.round;
+    await click(session, 'Return to Showcase');
+    await waitState(session, state => state.hub === 'Lobby', 'returned from M001 practice');
+    await click(session, 'M098 First Match');
+    await waitState(session, state => state.tutorial === 'Completed', 'completed tutorial restored');
+    await click(session, 'Restart');
+    await waitState(session, state => state.tutorial === 'FirstSummon' && state.round === 1, 'tutorial replay opened');
+    return { completed: true, resumedRound: resumed.round, practiceRound, replayRound: session.state.round };
 }
 
 async function finish(...players) {
@@ -441,6 +492,103 @@ async function verifyStrategy(url, origin) {
         reset: { room: reset.room, round: reset.round, seats: reset.seats } };
 }
 
+async function verifyCoop(url, origin) {
+    const [host, guest] = await Promise.all([openPage('coop-host', url), openPage('coop-guest', url)]);
+    const players = [host, guest];
+    const profiles = ['coop-browser-host', 'coop-browser-guest'];
+    for (const player of players) {
+        player.page.on('response', async response => {
+            if (!response.ok() || !/\/trunk-duel\/coop\/(?:create|join|state|command)$/.test(new URL(response.url()).pathname)) return;
+            try { player.coop = await response.json(); }
+            catch (error) { if (!player.page.isClosed()) report.errors.push(error.message); }
+        });
+    }
+    async function openCoop(player, index) {
+        await click(player, 'M001 Profile');
+        await click(player, 'M001 Co-op Guard');
+        await type(player, 'Co-op Profile', profiles[index]);
+    }
+    await Promise.all(players.map(player => click(player, 'M001 Duel')));
+    await Promise.all(players.map(openCoop));
+    await click(host, 'Co-op Create Room');
+    const created = await waitFor(() => host.coop?.roomCode, 'new co-op code');
+    await type(guest, 'Co-op Room Code', created);
+    await click(guest, 'Co-op Join Room');
+    await Promise.all(players.map(player => waitFor(() => player.coop?.match.phase === 1, 'co-op preparation')));
+
+    async function summonCrew() {
+        await Promise.all(players.map(async (player, index) => {
+            for (let hero = 0; hero < 4; hero++) {
+                const before = player.coop.match.seats[index].food;
+                await click(player, 'Co-op Summon');
+                await waitFor(() => player.coop?.match.seats[index].food === before - 3, 'accepted co-op summon');
+            }
+        }));
+    }
+
+    await summonCrew();
+    const beforeSale = host.coop.match.seats[0].food;
+    await click(host, 'Co-op Board 0 Cell 0');
+    await click(host, 'Co-op Sell');
+    await waitFor(() => host.coop?.match.seats[0].food === beforeSale + 1 && !host.coop.match.seats[0].cells[0],
+        'accepted co-op sale');
+    await click(host, 'Co-op Summon');
+    await waitFor(() => host.coop?.match.seats[0].food === beforeSale - 2 && host.coop.match.seats[0].cells[0],
+        'refilled co-op slot');
+    await capture(host, 'coop-first-ready');
+
+    await click(host, 'Co-op Ready');
+    await waitFor(() => host.coop?.match.seats[0].ready, 'host ready');
+    const poll = origin + '/trunk-duel/coop/state';
+    let missedPolls = 0;
+    guest.simulatingDisconnect = true;
+    await guest.page.route(poll, async route => {
+        ++missedPolls;
+        await route.fulfill({ status: 503 });
+    });
+    const froze = await waitFor(() => host.coop?.paused && host.coop.match, 'co-op paused');
+    await waitState(host, state => label(state, 'Progression status').includes('reconnect'), 'pause visible');
+    await guest.page.unroute(poll);
+    const resumed = await waitFor(() => !guest.coop?.paused && host.coop?.paused === false && guest.coop?.match, 'co-op resumed');
+    guest.simulatingDisconnect = false;
+    assert.deepEqual(resumed.seats, froze.seats);
+    assert.equal(resumed.wave, froze.wave);
+    assert.ok(missedPolls > 0);
+    await click(guest, 'Co-op Ready');
+    await Promise.all(players.map(player => waitFor(() => player.coop?.match.wave === 2 && player.coop.match.phase === 1,
+        'second co-op wave', 30000)));
+    await summonCrew();
+    await Promise.all(players.map(player => click(player, 'Co-op Ready')));
+    const final = await Promise.all(players.map(player => waitFor(() => player.coop?.clearSaved && player.coop.match,
+        'saved co-op victory', 35000)));
+    assert.deepEqual(final[0], final[1]);
+    assert.equal(final[0].outcome, 1);
+    const [firstClear, secondClear] = await Promise.all([
+        postJson(host, origin, 'coop/progress', { profile: profiles[0] }),
+        postJson(guest, origin, 'coop/progress', { profile: profiles[1] })
+    ]);
+    assert.ok(firstClear.cleared && secondClear.cleared);
+    assert.equal(firstClear.firstEncounter, secondClear.firstEncounter);
+    await capture(host, 'coop-shared-victory');
+
+    await Promise.all(players.map(player => click(player, 'Close progression')));
+    await Promise.all(players.map(openCoop));
+    await click(host, 'Co-op Stage');
+    await click(host, 'Co-op Create Room');
+    const rematch = await waitFor(() => host.coop?.roomCode !== created && host.coop?.roomCode, 'second co-op room');
+    await type(guest, 'Co-op Room Code', rematch);
+    await click(guest, 'Co-op Join Room');
+    const rematchStart = await waitFor(() => host.coop?.roomCode === rematch && host.coop.match.phase === 1 &&
+        host.coop.match, 'second co-op stage begins');
+    assert.equal(rematchStart.stage, 'ember-crossing');
+    assert.equal(rematchStart.wave, 1);
+    await click(guest, 'Close progression');
+    await waitFor(() => host.coop?.match.outcome === 3, 'abandoned co-op room');
+    await waitState(host, state => label(state, 'Progression status') === 'Room abandoned', 'abandonment visible');
+    return { missedPolls, resumedWave: resumed.wave, foodAfterSale: beforeSale + 1, final: final[0],
+        firstClear, secondClear, rematch: { room: rematch, stage: rematchStart.stage, outcome: host.coop.match.outcome } };
+}
+
 async function sellAndResummon(player) {
     await summon(player, 1);
     const initial = player.state;
@@ -457,7 +605,7 @@ async function sellAndResummon(player) {
     return { before, after: sold.seats[sold.seat].food, resummoned };
 }
 
-async function playPair(url, names, prefix, verifyCancellation = true) {
+async function playPair(url, names, prefix, verifyCancellation = true, recordBlessing = false) {
     const first = await openPage(prefix + 'first', url);
     const second = await openPage(prefix + 'second', url);
     const players = [first, second];
@@ -470,6 +618,14 @@ async function playPair(url, names, prefix, verifyCancellation = true) {
     await Promise.all([summon(first, 6), summon(second, 3)]);
     await merge(first);
     await capture(first, prefix + '03-multiplayer-preparation');
+    if (recordBlessing) {
+        await Promise.all(players.map(player => click(player, 'Ready')));
+        const preparation = await waitState(first, state => state.round === 2 && state.phase === 'Preparing' &&
+            state.seats[state.seat].offers.length === 2, 'competitive blessing offers', 40000);
+        const blessing = preparation.seats[preparation.seat].offers[0];
+        await click(first, 'Blessing Option 1');
+        await waitState(first, state => state.seats[state.seat].blessing === blessing.id, 'competitive blessing accepted');
+    }
     await finish(first, second);
     const final = terminal(first.state);
     assert.deepEqual(terminal(second.state), final, 'Both browsers must receive the same authoritative result.');
@@ -489,7 +645,8 @@ async function verifyCompetitive(url, origin) {
     let panels;
     for (const [index, opponent] of opponents.entries()) {
         const prefix = `competitive-${index + 1}-`;
-        const { players, final } = await playPair(url, [profile, opponent], prefix, index === 0);
+        const lastMatch = index === opponents.length - 1;
+        const { players, final } = await playPair(url, [profile, opponent], prefix, index === 0, lastMatch);
         const [first, second] = players;
         assert.equal(final.winner, first.state.seat);
         const winAfter = 1025 + 25 * index;
@@ -515,7 +672,9 @@ async function verifyCompetitive(url, origin) {
         }));
         assert.equal(ratings[0].receipt.matchId, ratings[1].receipt.matchId);
         matches.push({ room: first.state.room, final, ratings });
-        if (index === opponents.length - 1) panels = await verifyCompetitivePanels(first, origin, profile, ratings[0].state.seasonId);
+        if (lastMatch) panels = await verifyCompetitivePanels(first, origin, profile, {
+            seasonId: ratings[0].state.seasonId, final, ratingBefore: winAfter - 25, ratingAfter: winAfter
+        });
         for (const player of players) {
             await click(player, 'Return to Showcase');
             await waitState(player, state => state.hub === 'Lobby', 'returned after the competitive match');
@@ -523,10 +682,76 @@ async function verifyCompetitive(url, origin) {
         }
     }
     assert.equal(new Set(matches.map(match => match.ratings[0].receipt.matchId)).size, matches.length);
-    return { matches, panels };
+    const collection = await verifyHeroCollection(url, origin, profile);
+    return { matches, panels, collection };
 }
 
-async function verifyCompetitivePanels(session, origin, profile, seasonId) {
+async function verifyHeroCollection(url, origin, profile) {
+    const browser = await openPage('hero-collection', url);
+    await click(browser, 'M001 Duel');
+    await click(browser, 'M001 Profile');
+    await type(browser, 'M001 Profile Name', profile);
+    await click(browser, 'M001 Load Profile');
+    await waitLabel(browser, 'Progression status', '5 shards');
+    await click(browser, 'M001 Hero Collection');
+    await click(browser, 'M001 Formation Slot 1');
+    await waitLabel(browser, 'M001 Formation Slot 1 Caption', 'Ranger');
+    await click(browser, 'M001 Save Formation');
+    await waitState(browser, state => state.controls.some(control => control.name === 'M001 Save Formation' && !control.enabled),
+        'saved starter formation order');
+    await click(browser, 'M001 Unlock Hero 6');
+    await waitLabel(browser, 'M001 Owned Heroes', 'Bolt');
+    await waitLabel(browser, 'Progression status', '3 shards');
+    await click(browser, 'M001 Formation Plan 2');
+    await click(browser, 'M001 Formation Slot 1');
+    await waitLabel(browser, 'M001 Formation Slot 1 Caption', 'Bolt');
+    await click(browser, 'M001 Save Formation');
+    await click(browser, 'M001 Activate Formation');
+    await waitLabel(browser, 'M001 Formation Plan 2 Caption', 'Active');
+    await capture(browser, 'hero-collection-active-formation');
+    await click(browser, 'Close progression');
+    await click(browser, 'Restart');
+    await summon(browser, 1);
+    const summonId = pieces(browser.state)[0].hero;
+    assert.equal(summonId, 6);
+    const stored = await postJson(browser, origin, 'profile', { profile });
+    assert.deepEqual(stored.collection.plans[0], [2, 1, 3]);
+    assert.deepEqual(stored.collection.plans[1], [6, 2, 3]);
+    assert.equal(stored.collection.activePlanIndex, 1);
+    assert.equal(stored.shards, 3);
+    await capture(browser, 'hero-collection-summoned-bolt');
+    await click(browser, 'M001 Trials');
+    await click(browser, 'M001 Trial 1');
+    await waitState(browser, state => state.seats[1]?.life === 2 && state.phase === 'Preparing', 'Lantern Gate opened');
+    for (let round = 1; round <= 4 && browser.state.phase !== 'Finished'; round++) {
+        const prepared = await waitState(browser, state => state.round === round && state.phase === 'Preparing',
+            `Lantern Gate preparation ${round}`);
+        await summon(browser, Math.min(Math.floor(prepared.seats[0].food / 3), pieces(prepared).filter(piece => !piece.hero).length));
+        if (round === 1) assert.ok(pieces(browser.state).some(piece => piece.hero === 6));
+        await click(browser, 'Ready');
+        await waitState(browser, state => state.round > round || state.phase === 'Finished', `Lantern Gate round ${round}`);
+    }
+    assert.equal(browser.state.winner, 0);
+    await waitLabel(browser, 'Action feedback', 'Trial complete');
+    await click(browser, 'M001 Profile');
+    await click(browser, 'M001 Hero Collection');
+    await click(browser, 'M001 Unlock Hero 4');
+    await waitLabel(browser, 'M001 Owned Heroes', 'Bastion');
+    await capture(browser, 'hero-collection-trial-unlocked-bastion');
+    browser.state = null;
+    await browser.page.reload();
+    await waitState(browser, state => state.hub === 'Lobby', 'same-origin trial reload');
+    await click(browser, 'M001 Duel');
+    await click(browser, 'M001 Trials');
+    await waitState(browser, state => findControl(state, 'M001 Trial 2'), 'trial prerequisite persisted after reload');
+    await browser.page.close();
+    return {
+        summonId, trialUnlock: 'Bastion', trialReopened: true, shards: stored.shards,
+        activePlan: stored.collection.activePlanIndex, plans: stored.collection.plans
+    };
+}
+
+async function verifyCompetitivePanels(session, origin, profile, { seasonId, final, ratingBefore, ratingAfter }) {
     await click(session, 'M001 Profile');
     const stats = await waitLabel(session, 'M001 Competitive Stats', 'Rating 1075');
     assert.ok(stats.includes('3 W / 0 L / 0 D'), stats);
@@ -559,8 +784,41 @@ async function verifyCompetitivePanels(session, origin, profile, seasonId) {
     const history = session.state.labels.filter(item => item.name.startsWith('M001 Match History Entry '));
     assert.equal(history.length, 3);
     await capture(session, 'competitive-match-history');
+    const replay = await verifyReplay(session, final.round, final.seats[session.state.seat].blessingName, ratingBefore, ratingAfter);
+    return { stats, rank, leaders, tasks, balance, history, replay };
+}
+
+async function verifyReplay(session, finalRound, blessing, ratingBefore, ratingAfter) {
+    await click(session, 'M001 Watch Replay 0');
+    const opening = await waitLabel(session, 'Progression status', 'Round 1  |  Step 1/');
+    await click(session, 'M001 Replay Next');
+    const action = await waitLabel(session, 'M001 Replay Action', 'Summon');
+    const pauseButton = await position(session, 'M001 Replay Toggle');
+    await click(session, 'M001 Replay Toggle');
+    const advanced = await waitState(session, state => label(state, 'M001 Replay Toggle Caption') === 'Pause' &&
+        !label(state, 'Progression status').includes('Step 2/'), 'replay advances automatically');
+    await session.page.mouse.click(pauseButton.x, pauseButton.y, { delay: 65 });
+    const paused = await waitLabel(session, 'M001 Replay Toggle Caption', 'Play');
+    const pausedFrame = label(session.state, 'Progression status');
+    await delay(850);
+    assert.equal(label(session.state, 'Progression status'), pausedFrame, 'Paused replay keeps its frame.');
+    await click(session, 'M001 Replay Round 2');
+    await waitLabel(session, 'Progression status', 'Round 2');
+    await click(session, 'M001 Replay Next');
+    assert.ok(blessing, 'The live competitive match selected a blessing.');
+    const blessingAction = await waitLabel(session, 'M001 Replay Action', 'Choose blessing');
+    const blessingSeat = await waitLabel(session, 'M001 Replay Seat 0', blessing);
+    await capture(session, 'competitive-replay-blessing');
+    await click(session, `M001 Replay Round ${finalRound}`);
+    await waitLabel(session, 'Progression status', `Round ${finalRound}`);
+    await click(session, 'M001 Replay Toggle');
+    const result = await waitLabel(session, 'M001 Replay Result', `Win  |  Rating ${ratingBefore} to ${ratingAfter}`);
+    await capture(session, 'competitive-replay-result');
+    await click(session, 'M001 Replay Back');
+    await waitLabel(session, 'Progression status', 'Match history');
     await click(session, 'Close progression');
-    return { stats, rank, leaders, tasks, balance, history };
+    return { opening, action, advancedFrame: label(advanced, 'Progression status'), paused, pausedFrame,
+        blessingAction, blessingSeat, result };
 }
 
 async function waitLabel(session, name, content) {

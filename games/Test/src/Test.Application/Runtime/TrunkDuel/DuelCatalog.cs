@@ -5,6 +5,7 @@ using System.Threading.Tasks;
 using AwithGameFrame.Data.Configuration;
 using AwithGameFrame.Foundation.DataPersistence;
 using Test.Application.Configuration;
+using Test.Application.HeroCollection;
 using Test.Domain.TrunkDuel;
 
 namespace Test.Application.TrunkDuel
@@ -22,7 +23,11 @@ namespace Test.Application.TrunkDuel
             return await LoadAsync(bytes.ToArray(), token).ConfigureAwait(false);
         }
 
-        public static async Task<DuelRules> LoadAsync(ReadOnlyMemory<byte> data, CancellationToken token = default)
+        public static Task<DuelRules> LoadAsync(ReadOnlyMemory<byte> data, CancellationToken token = default) =>
+            LoadAsync(data, null, token);
+
+        public static async Task<DuelRules> LoadAsync(ReadOnlyMemory<byte> data, HeroCollectionCatalog heroCollection,
+            CancellationToken token)
         {
             var table = await ConfigTable<Configuration.TrunkDuel>.LoadAsync(data.ToArray(), new JsonSerializer(),
                 Configuration.TrunkDuel.SchemaHash, row => row.Id, token).ConfigureAwait(false);
@@ -54,7 +59,8 @@ namespace Test.Application.TrunkDuel
                         row.BlessingHealth[i], row.BlessingDamage[i]);
                 }
                 return new DuelRules(row.Columns, row.Rows, row.MatchLife, row.MaxRounds, row.FoodPerRound,
-                    row.SummonCost, row.PrepareTicks, row.BattleTicks, heroes, row.BlessingRound, blessings);
+                    row.SummonCost, row.PrepareTicks, row.BattleTicks, heroes, row.BlessingRound, blessings,
+                    HeroCollectionCatalog.CompatibleWith(heroes, heroCollection));
             }
             catch (ArgumentException error)
             {

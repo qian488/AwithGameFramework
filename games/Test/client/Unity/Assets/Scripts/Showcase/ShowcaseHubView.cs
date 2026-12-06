@@ -31,7 +31,7 @@ namespace Test.Client.Showcase
         private readonly EventSystem input;
         private readonly Text status;
         private readonly Action cancelLoad, cancelReturn, goBack;
-        private readonly Button quickMatch;
+        private readonly Button quickMatch, tutorial;
         private GameObject focusBeforePrompt;
         private ShowcasePhase? previous;
         private bool promptWasVisible;
@@ -39,8 +39,9 @@ namespace Test.Client.Showcase
         internal readonly Canvas Canvas;
         internal readonly Button[] Cards = new Button[Titles.Length];
         internal readonly Button Cancel, Back, Retry, Stay, Forfeit;
+        internal Button Tutorial => tutorial;
 
-        internal ShowcaseHubView(Transform owner, Action<ShowcaseRoute> enter, Action findMatch, Action cancel, Action back,
+        internal ShowcaseHubView(Transform owner, Action<ShowcaseRoute> enter, Action findMatch, Action startTutorial, Action cancel, Action back,
             Action retry, Action stay, Action forfeit)
         {
             cancelLoad = cancel;
@@ -65,19 +66,24 @@ namespace Test.Client.Showcase
                 Cards[i] = MakeCard(i, Titles[i], Titles[i], Descriptions[i], Accents[i], () => enter(route));
             }
             quickMatch = MakeCard(Cards.Length, "M001 Quick Match", "Find Match", "Queue for local M001 matchmaking", Mint, findMatch);
-            var lobbyButtons = new Button[Cards.Length + 1];
+            tutorial = MakeCard(Cards.Length + 1, "M098 First Match", "First Match", "Learn M001 in a guided match", Accents[6], startTutorial);
+            var lobbyButtons = new Button[Cards.Length + 2];
             Array.Copy(Cards, lobbyButtons, Cards.Length);
             lobbyButtons[Cards.Length] = quickMatch;
+            lobbyButtons[Cards.Length + 1] = tutorial;
             for (int i = 0; i < lobbyButtons.Length; ++i)
             {
                 int peer = i ^ 1;
+                int column = i % 2;
+                int lastInColumn = lobbyButtons.Length - 1;
+                if (lastInColumn % 2 != column) --lastInColumn;
                 lobbyButtons[i].navigation = new Navigation
                 {
                     mode = Navigation.Mode.Explicit,
-                    selectOnLeft = lobbyButtons[peer],
-                    selectOnRight = lobbyButtons[peer],
-                    selectOnUp = lobbyButtons[(i + lobbyButtons.Length - 2) % lobbyButtons.Length],
-                    selectOnDown = lobbyButtons[(i + 2) % lobbyButtons.Length]
+                    selectOnLeft = peer < lobbyButtons.Length ? lobbyButtons[peer] : quickMatch,
+                    selectOnRight = peer < lobbyButtons.Length ? lobbyButtons[peer] : quickMatch,
+                    selectOnUp = lobbyButtons[i >= 2 ? i - 2 : lastInColumn],
+                    selectOnDown = lobbyButtons[i + 2 < lobbyButtons.Length ? i + 2 : column]
                 };
             }
             status = Label(lobby, "", 20, Ink, new Rect(-464, -326, 706, 62));
@@ -119,6 +125,7 @@ namespace Test.Client.Showcase
             Retry.gameObject.SetActive(error);
             foreach (var card in Cards) card.interactable = selectable;
             quickMatch.interactable = selectable;
+            tutorial.interactable = selectable;
             status.text = phase switch
             {
                 ShowcasePhase.Loading => $"Loading {Titles[(int)route]}…",
@@ -175,7 +182,7 @@ namespace Test.Client.Showcase
         private Button MakeCard(int slot, string name, string title, string description, Color accentColor, Action action)
         {
             float left = slot % 2 == 0 ? -464 : 12;
-            float bottom = 70 - (slot / 2) * 88;
+            float bottom = 90 - (slot / 2) * 88;
             var card = MakeButton(lobby, name, "", new Rect(left, bottom, 452, 76), action);
             var rect = (RectTransform)card.transform;
             var accent = Fill(rect, "Accent", accentColor);

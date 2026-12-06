@@ -17,6 +17,18 @@ namespace Test.Server
         {
             if (args.Length > 0 && args[0] == "--verify-pvp-replay")
                 return RainPassReplayEvidence.RunVerification(args);
+            if (args.Length > 0 && args[0] == "--verify-trunk-duel-replay")
+            {
+                try
+                {
+                    if (args.Length != 4 || !Guid.TryParse(args[3], out var match))
+                        throw new ArgumentException("Use --verify-trunk-duel-replay <profiles-directory> <profile> <match-id>.");
+                    DuelOnlineModule.VerifyReplayAsync(args[1], args[2], match).GetAwaiter().GetResult();
+                    Log("info", "trunk_duel_replay_verified", match);
+                    return 0;
+                }
+                catch (Exception error) { Log("error", "trunk_duel_replay_failed", error.Message); return 1; }
+            }
 
             ServerOptions options;
             double? runForSeconds;

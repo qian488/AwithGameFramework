@@ -20,6 +20,9 @@ namespace Test.Client.Tests
 {
     public sealed class TrunkDuelTests
     {
+        private string tutorialData;
+        private ShowcaseHub tutorialHub;
+
         [UnityTest]
         public IEnumerator LobbyRoutePlaysRestartsAndReleasesADuel()
         {
@@ -236,6 +239,70 @@ namespace Test.Client.Tests
                 if (Directory.Exists(trialData)) Directory.Delete(trialData, recursive: true);
             }
         }
+
+        [UnityTest]
+        public IEnumerator FirstMatchReopensTheSecondLessonAndEntersPractice()
+        {
+            tutorialData = Path.Combine(Path.GetTempPath(), "m098-unity-" + Guid.NewGuid().ToString("N"));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            var hub = tutorialHub = startup.Result;
+            hub.TutorialDataDirectory = tutorialData;
+            Click(hub.View.Tutorial);
+            yield return Await(ShowcasePlayerSmoke.Playing(hub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() => duel.TutorialStep == DuelTutorialStep.FirstSummon, "First Match opening"));
+            var ready = Find<Button>(duel, "Ready");
+            Assert.That(ready.IsInteractable(), Is.False);
+            var summon = Find<Button>(duel, "Summon");
+            Click(summon);
+            Click(summon);
+            Assert.That(summon.IsInteractable(), Is.False);
+            int columnCount = duel.Match.Rules.Columns;
+            DragMerge(duel, 0, 1, new[] { columnCount + 1 });
+            Click(ready);
+            yield return Await(StepTutorialUntil(duel, DuelTutorialStep.SecondSell));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel));
+
+            Click(hub.View.Tutorial);
+            yield return Await(ShowcasePlayerSmoke.Playing(hub));
+            duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() => duel.TutorialStep == DuelTutorialStep.SecondSell, "M098 checkpoint"));
+            Assert.That(duel.Match.Round, Is.EqualTo(2));
+            Click(Find<Button>(duel, "Your cell 0"));
+            Click(Find<Button>(duel, "Sell Hero"));
+            Click(Find<Button>(duel, "Summon"));
+            Click(Find<Button>(duel, "Blessing Option 1"));
+            Click(Find<Button>(duel, "Ready"));
+            yield return Await(StepTutorialUntil(duel, DuelTutorialStep.Completed));
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() => Find<Button>(duel, "M098 Practice").IsInteractable(), "Saved First Match"));
+            Click(Find<Button>(duel, "M098 Practice"));
+            Assert.That(duel.TutorialStep, Is.Null);
+            Assert.That(duel.Match.Player.Cells.All(cell => cell == null), Is.True);
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel));
+        }
+
+        [UnityTearDown]
+        public IEnumerator CloseTutorialFixture()
+        {
+            if (tutorialData == null) yield break;
+            if (tutorialHub != null) yield return Await(tutorialHub.ShutdownAsync());
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            if (Directory.Exists(tutorialData)) Directory.Delete(tutorialData, recursive: true);
+            tutorialData = null;
+            tutorialHub = null;
+        }
+
+        private static Task StepTutorialUntil(TrunkDuelView duel, DuelTutorialStep step) =>
+            ShowcasePlayerSmoke.WaitAsync(() =>
+            {
+                if (duel.TutorialStep == step) return true;
+                duel.Host.Tick(.1);
+                return duel.TutorialStep == step;
+            }, step.ToString());
 
         private static IEnumerator PlayMatch(TrunkDuelView duel, bool prepareBoard, bool skipFirstRound = false)
         {

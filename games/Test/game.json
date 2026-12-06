@@ -9,6 +9,8 @@
         "BossStrike": "src/Test.Application/Runtime/Generated/Configuration/BossStrike.json",
         "BossChallenge": "src/Test.Application/Runtime/Generated/Configuration/BossChallenge.json",
         "Expedition": "configuration/expedition.json",
-        "TrunkDuel": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuel.json"
+        "TrunkDuel": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuel.json",
+        "TrunkDuelTrial": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuelTrial.json",
+        "HeroCollection": "configuration/hero-collection.json"
     }
 }

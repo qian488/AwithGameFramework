@@ -75,3 +75,12 @@ node games/Test/verify-pvp.mjs --url 'https://127.0.0.1:17840/' '<Windows Releas
 `DropFirstScoreConfirmation` 是后台验收专用的故障注入开关。它在首次 WebSocket 提交写盘后断开连接，并在该进程退出前暂停补查。正常运行时保持默认值 false。
 
 `POST /contract-scores/leaderboard` 从成绩账本按委托和内容版本计算榜单。每个匿名玩家显示最快一次，平分时按玩家 ID 排序。响应还返回查询者的最佳成绩和全榜排名，包括榜外玩家。服务重启后从原账本重算。
+## M001 回放
+
+本机服务随正常竞技结算保存最近五场回放。战绩按原上限保留，回放按两席的档案分别读取。记录包含固定种子、开局阵容、接受的命令、应用 Tick 及展示快照。复算时使用本机当前规则指纹。
+
+```powershell
+dotnet $server --verify-trunk-duel-replay $profilesDirectory $profile $matchId
+```
+
+命令成功输出 `trunk_duel_replay_verified`。规则变化或首次状态差异会返回具体诊断。客户端可通过历史快照浏览原记录。 [玩家入口](../../README.md#合作守关英雄图鉴与回放)

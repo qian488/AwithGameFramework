@@ -1,0 +1,116 @@
+{
+  "version": 1,
+  "id": "test-m001-replay",
+  "brief": "games/Test/design/trunk-reproduction/next-milestones.md",
+  "decisionSource": "用户确认实施下一阶段全部四项需求，并允许并行开发。每张工单在集成版本上进行核验。",
+  "tickets": [
+    {
+      "id": "m001-replay-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化回放格式、证据粒度和保留契约。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["docs-verify"],
+        "requiredChecks": ["docs-verify"],
+        "acceptance": ["S1. 余量、历史、配置不兼容和诊断规则明确。"],
+        "parameters": {}
+      }
+    },
+    {
+      "id": "m001-replay-capture",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "记录权威命令与盘面并随竞技结算归档。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Replay.cs", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Settlement.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["C1. 正常完赛的双方各可取得该局回放。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "m001-replay-verify",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "支持不同步诊断及规则指纹校验。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelReplay.cs", "games/Test/server/Test.Server/Runtime/Program.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["V1. 两次复算一致，破坏快照时得到首个差异。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "m001-replay-playback",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在战绩入口实现播放、暂停、单步和轮次跳转。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Replay.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Matchmaking.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["R1. 回放可打开、操作并返回原战绩。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    },
+    {
+      "id": "m001-replay-compatibility",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "覆盖最近五场、重启、旧档与坏档。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Replay.cs", "games/Test/server/Test.Server.Tests/TrunkDuel"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["P1. 过期或损坏回放有明确状态，独立竞技战绩可读。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "m001-replay-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [],
+      "scope": {
+        "objective": "跨端从真实竞技结算进入战报。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/verify-trunk-duel.mjs", "games/Test/verify-trunk-duel-webgl.mjs", "games/Test/README.md", "docs/validation/latest.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["X1. Windows 与 Chromium 快捷匹配完赛并复看关键步骤。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    }
+  ]
+}

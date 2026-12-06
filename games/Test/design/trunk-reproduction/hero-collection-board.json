@@ -1,0 +1,134 @@
+{
+  "version": 1,
+  "id": "test-hero-collection",
+  "brief": "games/Test/design/trunk-reproduction/next-milestones.md",
+  "decisionSource": "用户确认实施下一阶段全部四项需求，并允许并行开发。每张工单在集成版本上进行核验。",
+  "tickets": [
+    {
+      "id": "hero-collection-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固定三种获取来源、两套阵容及竞技边界。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["docs-verify"],
+        "requiredChecks": ["docs-verify"],
+        "acceptance": ["S1. 逐项说明解锁来源、首版体验和档案影响。"],
+        "parameters": {}
+      }
+    },
+    {
+      "id": "hero-collection-content",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "配置新增英雄及其表现。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/configuration/hero-collection.json"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-build"],
+        "requiredChecks": ["game-build"],
+        "acceptance": ["C1. 三名自制英雄可配置并在棋盘辨识。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "hero-collection-migration",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "扩展现有档案并迁移旧数据。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs", "games/Test/tests/Test.Application.Tests/HeroCollection"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["P1. 库存、旧排序、战绩、竞技和等级保留。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "hero-collection-unlock",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "读取真实记录并兑现解锁。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/HeroCollection", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Collection.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["U1. 试炼、合作与碎片来源分别解锁，重复请求不扣费。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "hero-collection-loadout",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "对下一局锁定已激活的三人阵容。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfile.cs", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Matchmaking.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["L1. 已有房间保持原入场阵容，下一局使用当前方案。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "hero-collection-ui",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在 Profile 中浏览英雄、编辑及切换方案。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/client/Unity/Assets/Scripts/TrunkDuel"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["UI1. 普通玩家能完成解锁、激活与发起对局。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    },
+    {
+      "id": "hero-collection-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [],
+      "scope": {
+        "objective": "验证旧档、两端操作与重启恢复。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/verify-trunk-duel.mjs", "games/Test/verify-trunk-duel-webgl.mjs", "games/Test/README.md", "docs/validation/latest.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["X1. Windows 与 WebGL 可从真实入口配置并使用新阵容。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    }
+  ]
+}

@@ -67,6 +67,14 @@ namespace Test.Server.Tests
                 Assert.That(guestHistory.Outcome, Is.EqualTo(DuelProfileOutcome.Loss));
                 Assert.That((hostHistory.Gold, hostHistory.Shards), Is.EqualTo((3, 1)));
                 Assert.That((guestHistory.Gold, guestHistory.Shards), Is.EqualTo((1, 0)));
+                var replay = await first.ReplayAsync(hostName, hostHistory.MatchId, 0, token);
+                Assert.That((replay.Index, replay.Seat, replay.Frame.Match.Round), Is.EqualTo((0, 0, 1)));
+                Assert.That(replay.RoundStarts.Count, Is.EqualTo(4));
+                var lastFrame = await second.ReplayAsync(guestName, hostHistory.MatchId, replay.Count - 1, token);
+                Assert.That((lastFrame.Seat, lastFrame.Frame.Match.Phase, lastFrame.Competitive.RatingAfter),
+                    Is.EqualTo((1, DuelPhase.Finished, 985)));
+                await DuelOnlineModule.VerifyReplayAsync(directory, hostName, hostHistory.MatchId);
+                await DuelOnlineModule.VerifyReplayAsync(directory, guestName, guestHistory.MatchId);
 
                 var claimed = await Task.WhenAll(first.SettleAsync(host.RoomCode, host.SeatToken, token),
                     first.SettleAsync(host.RoomCode, host.SeatToken, token));
@@ -87,6 +95,9 @@ namespace Test.Server.Tests
                 Assert.That((await first.HistoryAsync(hostName, token)).Matches.Single().MatchId, Is.EqualTo(hostHistory.MatchId));
                 Assert.That((await second.HistoryAsync(guestName, token)).Matches.Single().MatchId, Is.EqualTo(guestHistory.MatchId));
                 Assert.That((await second.ProfileAsync(guestName, token)).Gold, Is.EqualTo(1));
+                var reopenedReplay = await first.ReplayAsync(hostName, hostHistory.MatchId, replay.Count - 1, token);
+                Assert.That((reopenedReplay.Count, reopenedReplay.Frame.Match.Winner, reopenedReplay.Competitive.RatingAfter),
+                    Is.EqualTo((replay.Count, 0, 1025)));
                 var leaderboard = await second.LeaderboardAsync(guestName, token);
                 Assert.That(leaderboard.Entries.Select(entry => entry.Name), Is.EqualTo(new[] { hostName, guestName }));
                 Assert.That(leaderboard.QueryRank, Is.EqualTo(2));

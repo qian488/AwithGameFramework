@@ -49,6 +49,8 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 从 **ShowcaseHub** 选择 **M001 Duel**。准备阶段点击 **Summon** 用食物召唤英雄。把一个英雄拖到同类同星的英雄上，确认亮起的邻格后松开。目标英雄升星，亮起的友军提升本局战斗等级。点击 **Ready** 开战，也可以等准备倒计时结束。每轮败方损失一点对局生命，整局结束后可重开或返回大厅。
 
+首次接触玩法时，从 **ShowcaseHub → First Match** 进入两回合教学。第一回合结束后可以退出，重进时恢复到第二回合。完成后可从教学入口重玩或进入常规 M001 练习。 [M098 规格与验收](design/trunk-reproduction/m098-onboarding.md)
+
 点选己方英雄后，点击 **Sell** 确认出售，每星返还 1 食物。第 2 回合备战时可选一项赐福，为本局己方英雄增加生命或伤害。可直接点 **Ready** 跳过。人机练习和本机双人对局都支持两项操作，试炼支持出售。 [规则与工单](design/trunk-reproduction/prepare-strategy.md)
 
 在 **Trials** 中选择 **Lantern Gate**。在指定回合内耗尽敌方的对局生命可获得星级，首关获得一星即可进入 **Ember Rampart**。两关各有固定敌方阵容。结算后自动保留最佳星级，重开客户端可读回。**Back to practice** 返回人机练习。Windows Player 可传入 `-trunk-duel-trial-data <目录>`，为试炼使用独立进度目录。
@@ -79,6 +81,15 @@ powershell -File tools/game.ps1 run-server -Name Test
 node games/Test/verify-trunk-duel.mjs $server $player $windowsReport --strategy
 node games/Test/verify-trunk-duel-webgl.mjs --player $webgl --server $server --browser $chrome --output $browserReport --strategy
 ```
+
+### 合作守关、英雄图鉴与回放
+
+- **Profile → Co-op Guard** 使用两个本机档案创建和加入房间。双方独立召唤与合成，就绪后共同对抗两波敌人。规则包含重连、超时和首通记录。
+- **Profile → Hero collection** 用 Lantern Gate 通关解锁 Bastion、用合作守关首通解锁 Pike、用 2 碎片解锁 Bolt。点击阵容位切换候选英雄，选中同阵容里的英雄会交换顺序。保存并激活其中一套方案后，在练习中点 **Restart** 开新局，或者发起新的试炼或房间码对局。
+- 用已加载的档案开始 Lantern Gate，通关后收藏页可领取 Bastion。Windows 的试炼星级保存在本机玩家数据目录，WebGL 在同一浏览器与同一预览地址读回星级。英雄与阵容随 Test.Server 档案保存。 [英雄配置](configuration/hero-collection.json)
+- **Profile → Match history → Replay** 回看最近五场已保存的正常竞技对局，可自动播放、单步查看双方备战动作和按回合跳转。客户端申请时按档案读取已保存的帧。
+
+ [范围与工单](design/trunk-reproduction/next-milestones.md) · [本机回放复算](server/Test.Server/README.md#m001-回放)
 
 ## BBads 背包战斗
 

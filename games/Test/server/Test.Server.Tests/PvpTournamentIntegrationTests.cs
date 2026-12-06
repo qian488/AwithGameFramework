@@ -58,7 +58,7 @@ namespace Test.Server.Tests
                 await Until(() => first.View.Current.ServerTick >= tick + 36 ||
                     first.View.Current.RoomState == "Finished" || second.State.Rounds.Length == 1, token);
             }
-            Assert.That(first.View.Current.RoomState, Is.EqualTo("Finished"), "Scripted Rain Pass attacks did not finish.");
+            await Until(() => first.View.Current?.MatchId == rainPassId && first.View.Current.RoomState == "Finished", token);
             await Until(() => first.State.Rounds.Length == 1 && second.State.Rounds.Length == 1 &&
                 first.State.ConnectedMask == 3 && second.State.ConnectedMask == 3, token);
             Assert.That(transport.DroppedTournamentResults, Is.EqualTo(1));

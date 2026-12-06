@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Test.Application.HeroCollection;
 using Test.Domain.TrunkDuel;
 
 namespace Test.Application.TrunkDuel
@@ -27,7 +28,7 @@ namespace Test.Application.TrunkDuel
 
         public DuelProfile(string name, int gold, int shards, IReadOnlyList<int> candidates,
             IReadOnlyList<DuelProfileHero> heroes, DuelProfileGoals goals = null,
-            DuelCompetitiveState competitive = null)
+            DuelCompetitiveState competitive = null, HeroCollectionState collection = null)
         {
             Name = name;
             Gold = gold;
@@ -36,6 +37,7 @@ namespace Test.Application.TrunkDuel
             Heroes = Array.AsReadOnly(heroes.ToArray());
             Goals = goals;
             Competitive = competitive;
+            Collection = collection;
         }
 
         public string Name { get; }
@@ -45,21 +47,27 @@ namespace Test.Application.TrunkDuel
         public IReadOnlyList<DuelProfileHero> Heroes { get; }
         public DuelProfileGoals Goals { get; }
         public DuelCompetitiveState Competitive { get; }
+        public HeroCollectionState Collection { get; }
 
-        public IReadOnlyList<DuelHero> CreateRoster(DuelRules rules)
+        public IReadOnlyList<DuelHero> CreateRoster(DuelRules rules) => CreateRoster(rules, Candidates);
+
+        public IReadOnlyList<DuelHero> CreateFormationRoster(DuelRules rules) =>
+            CreateRoster(rules, Collection?.ActiveHeroIds ?? Candidates);
+
+        private IReadOnlyList<DuelHero> CreateRoster(DuelRules rules, IReadOnlyList<int> heroIds)
         {
             if (rules == null) throw new ArgumentNullException(nameof(rules));
-            var definitions = rules.Heroes.ToDictionary(hero => hero.Id);
+            var definitions = rules.HeroDefinitions.ToDictionary(hero => hero.Id);
             var levels = Heroes.ToDictionary(hero => hero.HeroId, hero => hero.Level);
-            if (Candidates.Count != definitions.Count || Candidates.Distinct().Count() != definitions.Count ||
-                levels.Count != definitions.Count || Candidates.Any(id => !definitions.ContainsKey(id) ||
+            if (heroIds.Count != rules.Heroes.Count || heroIds.Distinct().Count() != heroIds.Count ||
+                heroIds.Any(id => !definitions.ContainsKey(id) ||
                     !levels.TryGetValue(id, out int level) || level < 1 || level > MaxHeroLevel))
                 throw new ArgumentException("Profile heroes must match the configured roster.", nameof(rules));
 
-            var roster = new DuelHero[Candidates.Count];
+            var roster = new DuelHero[heroIds.Count];
             for (int index = 0; index < roster.Length; index++)
             {
-                DuelHero hero = definitions[Candidates[index]];
+                DuelHero hero = definitions[heroIds[index]];
                 int upgrade = levels[hero.Id] - 1;
                 roster[index] = upgrade == 0 ? hero : new DuelHero(hero.Id, hero.Name,
                     (int)Math.Min(int.MaxValue, (long)hero.Health + 8),

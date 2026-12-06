@@ -1,5 +1,12 @@
 # 最近验证
 
+## Test 新手、合作、英雄阵容与战报（2026-12-06）
+
+- Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 用真实指针完成 M098 新手两回合，从重启或同源刷新恢复第二回合，再进入 M001 练习。报告位于 `artifacts/m098/windows-164355/report.json` 和 `artifacts/m098/webgl-164114/report.json`。
+- 两个 Windows Player 及两个 Chromium 页面经本机 Test.Server 完成两波合作守关，恢复断线席位并读到一致的首通。真实 HTTP 用例增加了战斗中断线、服务重启和超时覆盖。报告位于 `artifacts/game-unity/Test/20261206-163506-781895e0/CoopWindows/report.json`、`artifacts/game-unity/Test/20261206-162406-1d108c41/CoopWebGL-final/report.json` 和 `artifacts/coop-http-final/coop-server.trx`。
+- Windows Release 从战绩打开 M001 回放，单步并跳转回合。真实 HTTP 测试验证正常完赛后复算、重启读回、五场保留及损坏归档仍可读战绩。英雄图鉴的 Windows 验收覆盖碎片和试炼解锁、两套阵容及下局召唤，真实 v3 档案迁移后保留已持有资源、竞技分与战绩。报告位于 `artifacts/hero-collection-tests/windows-competitive-163506/report.json` 和 `artifacts/hero-collection-tests/real-v3-shb4Wr/report.json`。 [验收范围](../../games/Test/design/trunk-reproduction/next-milestones.md) · [Test 入口](../../games/Test/README.md)
+- Chrome 实测试炼存档刷新恢复，以及回放的播放、暂停、赐福、终局和积分。仓库标准检查通过。Test 完整开发检查的 Rain Pass 擂台恢复用例超时，单独重跑通过。最后两次 Windows 扩展验证在来宾退出时超时，Windows 核心验收采用前述通过报告。 [验证命令](../reference/verification.md)
+
 ## Test M001 本机竞技运营（2026-12-05）
 
 - Unity **2022.3.16f1** 同步后通过 Test 原工程编译。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 分别实测三个本机档案完成三场快捷匹配，核对两端终局竞技分和任务进度、排行榜与两项奖励领取。Windows 重启服务后读回档案，WebGL 复跑人机鼠标操作与房间码领奖。

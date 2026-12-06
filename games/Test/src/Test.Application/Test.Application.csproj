@@ -12,6 +12,8 @@
     <EmbeddedResource Include="../../configuration/rain-pass-opponents.json" LogicalName="Test.RainPass.Opponents.json" />
     <EmbeddedResource Include="../../configuration/rain-pass-coop.json" LogicalName="Test.RainPass.Coop.json" />
     <EmbeddedResource Include="../../configuration/expedition.json" LogicalName="Test.RainPass.Expedition.json" />
+    <EmbeddedResource Include="../../configuration/coop-guard.json" LogicalName="Test.CoopGuard.json" />
+    <EmbeddedResource Include="../../configuration/hero-collection.json" LogicalName="Test.HeroCollection.json" />
     <EmbeddedResource Include="../../configuration/BBads/*.csv" LogicalName="Test.BBads.%(Filename).csv" />
     <EmbeddedResource Include="Runtime/Generated/Configuration/Boss*.json" LogicalName="Test.RainPass.%(Filename)%(Extension)" />
     <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuel.json" LogicalName="Test.TrunkDuel.Rules.json" />

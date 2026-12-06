@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using Test.Application.Coop;
 using Test.Application.Showcase;
 using Test.Application.TrunkDuel;
 using Test.Client.Combat;
@@ -42,6 +43,14 @@ namespace Test.Client.TrunkDuel
                 await ShowcasePlayerSmoke.Playing(hub);
                 var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
                 ShowcasePlayerSmoke.Need(duel != null && duel.Initialized, "M001 duel scene");
+                if (scenario == "coop")
+                {
+                    await VerifyCoopAsync(duel, output, report, host);
+                    await Press(duel, "Return to Showcase");
+                    await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+                    report.passed = true;
+                    return;
+                }
                 if (host && scenario == "recovery") await LoadNewProfile(duel, report);
                 Click(Find<Button>(duel, "Local Multiplayer"));
                 report.room = await EnterRoom(duel, output, host, again: false);
@@ -132,6 +141,72 @@ namespace Test.Client.TrunkDuel
             }
         }
 
+        private static async Task VerifyCoopAsync(TrunkDuelView duel, string output, SmokeReport report, bool host)
+        {
+            await Press(duel, "M001 Profile");
+            await Press(duel, "M001 Co-op Guard");
+            Find<InputField>(duel, "Co-op Profile").text = host ? "coop-player-host" : "coop-player-guest";
+            if (!host) Find<InputField>(duel, "Co-op Room Code").text = await WaitFile(output, "join");
+            await Press(duel, host ? "Co-op Create Room" : "Co-op Join Room");
+            await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState != null, "Co-op room assigned");
+            report.room = duel.CoopState.RoomCode;
+            if (host) Emit(output, "created", new RoomMarker { room = report.room });
+            int seat = host ? 0 : 1;
+            ShowcasePlayerSmoke.Need(duel.CoopState.Seat == seat, "Correct co-op seat");
+
+            for (int wave = 1; wave <= 2; wave++)
+            {
+                int expectedWave = wave;
+                await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.Match.Wave == expectedWave &&
+                    duel.CoopState.Match.Phase == CoopGuardPhase.Preparing, $"Co-op preparation {wave}");
+                for (int unit = 0; unit < 4; unit++)
+                {
+                    int before = duel.CoopState.Match.Seats[seat].Food;
+                    await Press(duel, "Co-op Summon");
+                    await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.Match.Seats[seat].Food == before - 3,
+                        "A co-op summon consumes food");
+                }
+                if (wave == 1)
+                {
+                    if (host)
+                    {
+                        int before = duel.CoopState.Match.Seats[0].Food;
+                        await Press(duel, "Co-op Board 0 Cell 0");
+                        await Press(duel, "Co-op Sell");
+                        await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.Match.Seats[0].Cells[0] == null &&
+                            duel.CoopState.Match.Seats[0].Food == before + 1, "Co-op sale refunds food");
+                        await Press(duel, "Co-op Summon");
+                        await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.Match.Seats[0].Cells[0] != null,
+                            "Co-op summon refills the sold slot");
+                    }
+                    Emit(output, "assembled", new MatchMarker { room = report.room, seat = seat, round = wave });
+                    if (host)
+                    {
+                        await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.Paused, "Co-op room paused");
+                        Emit(output, "paused", CoopMarker(duel.CoopState));
+                    }
+                    await WaitFile(output, "ready");
+                }
+                await Press(duel, "Co-op Ready");
+            }
+            await ShowcasePlayerSmoke.WaitAsync(() => duel.CoopState.ClearSaved &&
+                duel.CoopState.Match.Outcome == CoopGuardOutcome.Victory, "Saved co-op victory");
+            await WaitForProfileStatus(duel, "Victory  |  First clear saved");
+            report.result = CoopMarker(duel.CoopState).snapshot;
+            Emit(output, "settled", CoopMarker(duel.CoopState));
+            await Press(duel, "Close progression");
+        }
+
+        private static MatchMarker CoopMarker(CoopGuardOnlineState state)
+        {
+            var match = state.Match;
+            string board = string.Join("|", match.Seats.Select(seat => $"{seat.Food}:" +
+                string.Join(",", seat.Cells.Select(piece => piece == null ? "_" : $"{piece.HeroId}/{piece.Stars}/{piece.Level}"))));
+            string units = string.Join(",", match.Fighters.Select(unit => $"{unit.Id}/{unit.Health}/{unit.X}/{unit.Y}"));
+            return new MatchMarker { room = state.RoomCode, seat = state.Seat, round = match.Wave, board = board,
+                snapshot = $"{match.Outcome}:{match.FightTick}:{board}:{units}" };
+        }
+
         private static async Task VerifyPreparationStrategyAsync(TrunkDuelView duel, string output, SmokeReport report, bool host)
         {
             if (host)
@@ -219,6 +294,7 @@ namespace Test.Client.TrunkDuel
                 SetProfileName(duel, report.profile);
                 await Press(duel, "M001 Load Profile");
                 await VerifyCompetitivePanelsAsync(duel, report, alreadyClaimed: true);
+                await VerifyHeroCollectionAsync(duel, report);
                 return;
             }
 
@@ -233,7 +309,7 @@ namespace Test.Client.TrunkDuel
             await WaitState(duel, state => state.Match is { Phase: DuelPhase.Preparing, Round: 1 }, "Competitive pair");
             await BuildOpening(duel, host ? 6 : 3);
             if (host) await MakeMerge(duel);
-            await FinishMatch(duel);
+            await FinishMatch(duel, chooseBlessing: true);
             await WaitState(duel, state => state.Competitive != null && state.AutoSettlement == DuelAutoSettlement.Saved,
                 "Saved competitive result");
             var state = duel.OnlineState;
@@ -309,6 +385,28 @@ namespace Test.Client.TrunkDuel
             evidence.historyCount = duel.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Text>())
                 .Count(item => item.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal));
             ShowcasePlayerSmoke.Need(evidence.historyCount == 3, "Exactly three competitive matches appear in profile history");
+            await Press(duel, "M001 Watch Replay 0");
+            await WaitForTextAsync(duel, "Progression status", text => text.Contains("Round 1") && text.Contains("Step 1/"));
+            await Press(duel, "M001 Replay Next");
+            await WaitForTextAsync(duel, "M001 Replay Action", text => text.Contains("Summon"));
+            await Press(duel, "M001 Replay Round 2");
+            string roundStart = await WaitForTextAsync(duel, "Progression status", text => text.Contains("Round 2"));
+            await Press(duel, "M001 Replay Toggle");
+            await WaitForTextAsync(duel, "Progression status", text => text != roundStart && text.Contains("Round 2"));
+            await Press(duel, "M001 Replay Toggle");
+            int steps = 0;
+            while (Active<Button>(duel, "M001 Replay Next") is { interactable: true })
+            {
+                ShowcasePlayerSmoke.Need(++steps <= 64, "Competitive replay reaches the final step");
+                string previous = Active<Text>(duel, "Progression status").text;
+                await Press(duel, "M001 Replay Next");
+                await WaitForTextAsync(duel, "Progression status", text => text != previous);
+            }
+            evidence.replayResult = await WaitForTextAsync(duel, "M001 Replay Result", text => text == "Win  |  Rating 1050 to 1075");
+            evidence.replayBlessing = await WaitForTextAsync(duel, "M001 Replay Seat 0", text =>
+                duel.Match.Rules.Blessings.Any(blessing => text.EndsWith($"  |  {blessing.Name}", StringComparison.Ordinal)));
+            await Press(duel, "M001 Replay Back");
+            await WaitForTextAsync(duel, "Progression status", text => text.Contains("Match history"));
             await Press(duel, "Close progression");
         }
 
@@ -321,6 +419,55 @@ namespace Test.Client.TrunkDuel
                 return visible != null && predicate(visible);
             }, name);
             return visible;
+        }
+
+        private static async Task VerifyHeroCollectionAsync(TrunkDuelView duel, SmokeReport report)
+        {
+            await Press(duel, "M001 Profile");
+            await Press(duel, "M001 Hero Collection");
+            await Press(duel, "M001 Formation Slot 1");
+            await WaitForTextAsync(duel, "M001 Formation Slot 1 Caption", text => text == "Ranger");
+            await WaitForTextAsync(duel, "M001 Formation Slot 2 Caption", text => text == "Guard");
+            await Press(duel, "M001 Save Formation");
+            await ShowcasePlayerSmoke.WaitAsync(() => Active<Button>(duel, "M001 Save Formation") is { interactable: false },
+                "Saved starter formation order");
+            await Press(duel, "M001 Unlock Hero 6");
+            await WaitForTextAsync(duel, "M001 Owned Heroes", text => text.Contains("Bolt"));
+            await WaitForTextAsync(duel, "Progression status", text => text.EndsWith("3 shards", StringComparison.Ordinal));
+            await Press(duel, "M001 Formation Plan 2");
+            await Press(duel, "M001 Formation Slot 1");
+            await WaitForTextAsync(duel, "M001 Formation Slot 1 Caption", text => text == "Bolt");
+            await Press(duel, "M001 Save Formation");
+            await Press(duel, "M001 Activate Formation");
+            report.formation = await WaitForTextAsync(duel, "M001 Formation Plan 2 Caption", text => text.Contains("Active"));
+            await Press(duel, "Close progression");
+            await Press(duel, "Restart");
+            await Press(duel, "Summon");
+            report.collectionSummon = duel.Match.Player.Cells[0]?.HeroId ?? 0;
+            ShowcasePlayerSmoke.Need(report.collectionSummon == 6, "Current plan summons Bolt in the next practice match");
+
+            await Press(duel, "M001 Trials");
+            await Press(duel, "M001 Trial 1");
+            ShowcasePlayerSmoke.Need(duel.Match.Player.Roster[0].Id == 6 && duel.Match.OpponentLife == 2,
+                "Lantern Gate uses the active hero formation");
+            while (duel.Match.Phase != DuelPhase.Finished)
+            {
+                int round = duel.Match.Round;
+                if (duel.Match.Phase == DuelPhase.Preparing)
+                {
+                    while (duel.Match.Player.Food >= duel.Match.Rules.SummonCost && duel.Match.Player.Cells.Contains(null))
+                        await Press(duel, "Summon");
+                    await Press(duel, "Ready");
+                }
+                await ShowcasePlayerSmoke.WaitAsync(() => duel.Match.Round > round || duel.Match.Phase == DuelPhase.Finished,
+                    "Lantern Gate round result");
+            }
+            ShowcasePlayerSmoke.Need(duel.Match.Winner == 0, "Lantern Gate clear");
+            await WaitForTextAsync(duel, "Action feedback", text => text.Contains("Trial complete"));
+            await Press(duel, "M001 Profile");
+            await Press(duel, "M001 Hero Collection");
+            await Press(duel, "M001 Unlock Hero 4");
+            await WaitForTextAsync(duel, "M001 Owned Heroes", text => text.Contains("Bastion"));
         }
 
         private static async Task LoadNewProfile(TrunkDuelView duel, SmokeReport report)
@@ -421,7 +568,7 @@ namespace Test.Client.TrunkDuel
                 "Authoritative merge from the board drag");
         }
 
-        private static async Task FinishMatch(TrunkDuelView duel)
+        private static async Task FinishMatch(TrunkDuelView duel, bool chooseBlessing = false)
         {
             while (duel.OnlineState.Match.Phase != DuelPhase.Finished)
             {
@@ -429,6 +576,13 @@ namespace Test.Client.TrunkDuel
                     "Next preparation or final result");
                 if (duel.OnlineState.Match.Phase == DuelPhase.Finished) return;
                 int round = duel.OnlineState.Match.Round;
+                var seat = duel.OnlineState.Match.Seats[duel.OnlineState.Seat];
+                if (chooseBlessing && seat.BlessingOffers.Count > 0)
+                {
+                    int blessing = seat.BlessingOffers[0].Id;
+                    await Press(duel, "Blessing Option 1");
+                    await WaitState(duel, state => state.Match.Seats[state.Seat].Blessing?.Id == blessing, "Competitive blessing");
+                }
                 if (!duel.OnlineState.Match.Seats[duel.OnlineState.Seat].Ready) await Press(duel, "Ready");
                 await WaitState(duel, state => state.Match.Round > round || state.Match.Phase == DuelPhase.Finished, "Round result");
             }
@@ -514,9 +668,9 @@ namespace Test.Client.TrunkDuel
         private sealed class SmokeReport
         {
             public string version, role, room, newRoom, result, error;
-            public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus;
+            public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus, formation;
             public CompetitiveEvidence competitive;
-            public int winner;
+            public int winner, collectionSummon;
             public bool passed;
         }
 
@@ -524,7 +678,7 @@ namespace Test.Client.TrunkDuel
         private sealed class CompetitiveEvidence
         {
             public int season, before, after, matches, wins, seat, historyCount;
-            public string ratingLabel, progressLabel, matchId, profile, rank, balance, matchTask, winTask;
+            public string ratingLabel, progressLabel, matchId, profile, rank, balance, matchTask, winTask, replayResult, replayBlessing;
             public string[] leaders;
         }
     }

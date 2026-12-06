@@ -8,15 +8,16 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
 using Newtonsoft.Json;
+using Test.Application.HeroCollection;
 using Test.Domain.TrunkDuel;
 using JsonSerializer = AwithGameFrame.Foundation.DataPersistence.JsonSerializer;
 
 namespace Test.Application.TrunkDuel
 {
-    public sealed class DuelProfileStore
+    public sealed partial class DuelProfileStore
     {
         private const int Slot = 0;
-        private const int SchemaVersion = 3;
+        private const int SchemaVersion = 4;
         private const string ProfilePrefix = "profile-";
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex ProfileName = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,23}\z", RegexOptions.CultureInvariant);
@@ -26,12 +27,14 @@ namespace Test.Application.TrunkDuel
         private readonly string rootDirectory;
         private readonly int[] candidateIds;
         private readonly HashSet<int> knownHeroes;
+        private readonly DuelRules rules;
         private readonly Func<DateTimeOffset> clock;
 
         public DuelProfileStore(string directory, DuelRules rules, Func<DateTimeOffset> clock = null)
         {
             if (string.IsNullOrWhiteSpace(directory)) throw new ArgumentException("A profile directory is required.", nameof(directory));
             if (rules == null) throw new ArgumentNullException(nameof(rules));
+            this.rules = rules;
             rootDirectory = Path.GetFullPath(directory);
             candidateIds = rules.Heroes.Select(hero => hero.Id).ToArray();
             knownHeroes = new HashSet<int>(candidateIds);
@@ -129,7 +132,9 @@ namespace Test.Application.TrunkDuel
             {
                 if (!save.Candidates.SequenceEqual(order))
                 {
+                    bool syncPlan = save.Collection.Plans[0].SequenceEqual(save.Candidates);
                     save.Candidates = order;
+                    if (syncPlan) save.Collection.Plans[0] = (int[])order.Clone();
                     await SaveAsync(store, save, token).ConfigureAwait(false);
                 }
                 return Snapshot(key, save);
@@ -138,10 +143,13 @@ namespace Test.Application.TrunkDuel
 
         public Task<DuelProfile> UpgradeAsync(string name, int heroId, CancellationToken token = default)
         {
-            if (!knownHeroes.Contains(heroId)) throw new ArgumentException("Unknown configured hero.", nameof(heroId));
+            if (!rules.HeroDefinitions.Any(hero => hero.Id == heroId))
+                throw new ArgumentException("Unknown configured hero.", nameof(heroId));
 
             return WithProfileAsync(name, async (key, save, store) =>
             {
+                if (!save.Collection.OwnedHeroIds.Contains(heroId))
+                    throw new InvalidOperationException("Unlock the hero before upgrading.");
                 if (save.Levels.ContainsKey(heroId)) throw new InvalidOperationException("Hero already reached the upgrade limit.");
                 if (save.Gold < DuelProfile.UpgradeGoldCost || save.Shards < DuelProfile.UpgradeShardCost)
                     throw new InvalidOperationException("Insufficient gold or shards.");
@@ -205,11 +213,13 @@ namespace Test.Application.TrunkDuel
                 var now = observedAt ?? clock();
                 var store = new VersionedSaveService<ProfileSave>(location, Serializer, SchemaVersion,
                     new[] { new SaveMigration(1, 2, MigrateAsync),
-                        new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)) },
+                        new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)),
+                        new SaveMigration(3, 4, MigrateCollectionAsync) },
                     maxSlots: 1);
                 var loaded = await store.LoadAsync(Slot, token).ConfigureAwait(false);
                 var save = loaded.Status == SaveLoadStatus.NotFound
-                    ? new ProfileSave { Candidates = candidateIds, Competitive = CreateCompetitiveSave(key, now) }
+                    ? new ProfileSave { Candidates = candidateIds, Competitive = CreateCompetitiveSave(key, now),
+                        Collection = CreateCollection(candidateIds) }
                     : loaded.Data;
                 bool competitiveChanged = false;
                 if (save.Competitive == null)
@@ -218,6 +228,7 @@ namespace Test.Application.TrunkDuel
                     competitiveChanged = loaded.Status != SaveLoadStatus.NotFound;
                 }
                 Validate(save);
+                ValidateCollection(save);
                 var currentCompetitive = save.Competitive.State;
                 var normalized = DuelCompetitiveRules.Normalize(currentCompetitive, now);
                 if (!ReferenceEquals(normalized, currentCompetitive))
@@ -264,7 +275,8 @@ namespace Test.Application.TrunkDuel
         {
             if (save == null || save.Gold < 0 || save.Shards < 0 || !ValidCandidates(save.Candidates) || save.Levels == null ||
                 save.Competitive?.State == null || !IsValidName(save.Competitive.State.Name) ||
-                save.Levels.Any(level => !knownHeroes.Contains(level.Key) || level.Value != DuelProfile.MaxHeroLevel) ||
+                save.Levels.Any(level => !rules.HeroDefinitions.Any(hero => hero.Id == level.Key) ||
+                    level.Value != DuelProfile.MaxHeroLevel) ||
                 save.ClaimedActivities == null || save.Receipts == null || save.Receipts.Any(pair => pair.Key == Guid.Empty || pair.Value == null ||
                     !Enum.IsDefined(typeof(DuelProfileOutcome), pair.Value.Outcome) ||
                     pair.Value.Gold < 0 || pair.Value.Shards < 0))
@@ -280,8 +292,9 @@ namespace Test.Application.TrunkDuel
                 ActivityMatches(save, start), save.ClaimedActivities.Contains(start),
                 save.ClaimedActivities.Count == 0 ? (DateTimeOffset?)null : save.ClaimedActivities.Max());
             return new DuelProfile(key, save.Gold, save.Shards, save.Candidates,
-                candidateIds.Select(id => new DuelProfileHero(id, save.Levels.TryGetValue(id, out int level) ? level : 1)).ToArray(), goals,
-                save.Competitive.State);
+                save.Collection.OwnedHeroIds.Select(id => new DuelProfileHero(id,
+                    save.Levels.TryGetValue(id, out int level) ? level : 1)).ToArray(), goals,
+                save.Competitive.State, CaptureCollection(save.Collection));
         }
 
         private static DateTimeOffset ActivityStart(DateTimeOffset now)
@@ -311,6 +324,7 @@ namespace Test.Application.TrunkDuel
             public bool WelcomeMailClaimed { get; set; }
             public HashSet<DateTimeOffset> ClaimedActivities { get; set; } = new HashSet<DateTimeOffset>();
             public CompetitiveSave Competitive { get; set; }
+            public CollectionSave Collection { get; set; }
         }
 
         private sealed class SavedReceipt

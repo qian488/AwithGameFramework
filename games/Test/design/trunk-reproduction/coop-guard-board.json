@@ -1,0 +1,152 @@
+{
+  "version": 1,
+  "id": "test-coop-guard",
+  "brief": "games/Test/design/trunk-reproduction/next-milestones.md",
+  "decisionSource": "用户确认实施下一阶段全部四项需求，并允许并行开发。每张工单在集成版本上进行核验。",
+  "tickets": [
+    {
+      "id": "coop-guard-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化两席两波的合作规则。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["docs-verify"],
+        "requiredChecks": ["docs-verify"],
+        "acceptance": ["S1. 固定胜负、重连及重启边界。"],
+        "parameters": {}
+      }
+    },
+    {
+      "id": "coop-guard-domain",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "复用单位战斗并加入同阵营索敌规则。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Domain/Runtime/TrunkDuel/DuelFight.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-build"],
+        "requiredChecks": ["game-build"],
+        "acceptance": ["D1. 友方席位协同作战，无友伤。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-session",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "实现独立备战与共享波次。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/Coop/CoopGuardSession.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-build"],
+        "requiredChecks": ["game-build"],
+        "acceptance": ["A1. 固定输入可复算胜负与波次。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-content",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "提供 Test 自制关卡和可配置敌阵。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/configuration/coop-guard.json"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-build"],
+        "requiredChecks": ["game-build"],
+        "acceptance": ["C1. 一张场地可切换两套敌阵。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-server",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "接入本机创建、加入、备战和重连。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/server/Test.Server/Runtime/Coop", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["N1. 两端重连后看到同一波。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-progress",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "持久化双方首通。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/src/Test.Application/Runtime/Coop/CoopGuardProgressStore.cs"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "acceptance": ["P1. 重试和重启后每份档案仅有一次首通。"],
+        "parameters": {
+          "gameName": "Test"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-unity",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在大厅对局入口提供房间及波次界面。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/client/Unity/Assets/Scripts/TrunkDuel"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["U1. 两人可备战、开波和查看一致终局。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    },
+    {
+      "id": "coop-guard-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [],
+      "scope": {
+        "objective": "复跑原生和浏览器客户端。",
+        "readPaths": ["games/Test/design/trunk-reproduction/next-milestones.md", "games/Test/verify-trunk-duel.mjs", "games/Test/verify-trunk-duel-webgl.mjs", "games/Test/README.md", "docs/validation/latest.md"],
+        "writePaths": [],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "acceptance": ["X1. 两端人机输入、掉线回读和新房可复跑。"],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        }
+      }
+    }
+  ]
+}

@@ -27,6 +27,7 @@ namespace Test.Client.TrunkDuel
         private readonly Dictionary<int, DuelHero> heroes = new Dictionary<int, DuelHero>();
         private readonly Dictionary<int, Color> heroColors = new Dictionary<int, Color>();
         private readonly RectTransform root, field;
+        private readonly RectTransform supplemental;
         private readonly DuelRules rules;
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
@@ -35,6 +36,7 @@ namespace Test.Client.TrunkDuel
         private readonly Button[] blessingButtons = new Button[2];
         private readonly Image backdrop, header, controls, midline;
         private readonly Button readyButton;
+        private readonly Text restartCaption;
         private readonly Cell[] player, rival;
         private readonly Fighter[] fighters;
         private readonly int columns, rows;
@@ -48,9 +50,9 @@ namespace Test.Client.TrunkDuel
             this.rules = rules;
             columns = rules.Columns;
             rows = rules.Rows;
-            for (int i = 0; i < rules.Heroes.Count; i++)
+            for (int i = 0; i < rules.HeroDefinitions.Count; i++)
             {
-                var hero = rules.Heroes[i];
+                var hero = rules.HeroDefinitions[i];
                 heroes.Add(hero.Id, hero);
                 heroColors.Add(hero.Id, HeroColors[i % HeroColors.Length]);
             }
@@ -107,7 +109,7 @@ namespace Test.Client.TrunkDuel
             sellLabel.name = "Sell Hero Caption";
             SummonButton = MakeButton("Summon", "Summon", -230, -273, 164, summon, Green, out summonLabel);
             readyButton = MakeButton("Ready", "Ready", -56, -273, 132, ready, Green, out _);
-            RestartButton = MakeButton("Restart", "Restart", 86, -273, 130, restart, Pale, out _);
+            RestartButton = MakeButton("Restart", "Restart", 86, -273, 130, restart, Pale, out restartCaption);
             MakeButton("Return to Showcase", "Back to Showcase", 226, -273, 302, leave, Pale, out _);
             activeBlessing = Label(root, "Active Blessing", "", 18, Gold, new Rect(-65, 249, 425, 28),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
@@ -120,6 +122,9 @@ namespace Test.Client.TrunkDuel
                 blessingLabels[i].name = name + " Caption";
                 blessingLabels[i].fontSize = 16;
             }
+            supplemental = Stretch(root, "Mode controls");
+            supplemental.pivot = new Vector2(.5f, .5f);
+            supplemental.offsetMin = supplemental.offsetMax = Vector2.zero;
             Show(false);
         }
 
@@ -147,8 +152,41 @@ namespace Test.Client.TrunkDuel
         internal Button AddSupplementalButton(string name, string caption, Action action, bool shareLastSlot = false)
         {
             int slot = shareLastSlot ? supplementalButtons - 1 : supplementalButtons++;
-            return MakeButton(name, caption, -166 + slot * 146, 281, 138, action, Pale, out _);
+            return MakeButton(name, caption, -166 + slot * 146, 281, 138, action, Pale, out _, supplemental);
         }
+
+        internal Button AddTutorialPracticeButton(Action action) =>
+            MakeButton("M098 Practice", "Practice M001", -166, 281, 168, action, Green, out _);
+
+        internal void RenderTutorialControls(DuelTutorialSession tutorial, bool saving, bool saveFailed)
+        {
+            bool guided = tutorial != null;
+            supplemental.gameObject.SetActive(!guided);
+            restartCaption.text = saveFailed ? "Retry save" :
+                tutorial?.Step == DuelTutorialStep.Completed ? "Replay" : guided ? "Retry round" : "Restart";
+            if (!guided) return;
+
+            bool cellsEnabled = !saving && (tutorial.CanApply(DuelCommandKind.Sell) || tutorial.CanApply(DuelCommandKind.Merge));
+            foreach (var cell in player) cell.Selection.interactable &= cellsEnabled;
+            SummonButton.interactable &= !saving && tutorial.CanApply(DuelCommandKind.Summon);
+            SellButton.interactable &= !saving && tutorial.CanApply(DuelCommandKind.Sell);
+            readyButton.interactable &= !saving && tutorial.CanApply(DuelCommandKind.Ready);
+            foreach (var button in blessingButtons)
+                button.interactable &= !saving && tutorial.CanApply(DuelCommandKind.ChooseBlessing);
+            if (tutorial.Match.Phase == DuelPhase.Preparing) timer.text = "";
+            RestartButton.interactable = !saving && (saveFailed ||
+                tutorial.Step is not (DuelTutorialStep.FirstBattle or DuelTutorialStep.SecondBattle));
+        }
+
+        internal GameObject TutorialFocus(DuelTutorialStep step) => step switch
+        {
+            DuelTutorialStep.FirstSummon or DuelTutorialStep.SecondSummon => SummonButton.gameObject,
+            DuelTutorialStep.FirstMerge or DuelTutorialStep.SecondSell => player[0].Selection.gameObject,
+            DuelTutorialStep.FirstReady or DuelTutorialStep.SecondReady => readyButton.gameObject,
+            DuelTutorialStep.SecondBlessing => blessingButtons[0].gameObject,
+            DuelTutorialStep.RetrySecond => RestartButton.gameObject,
+            _ => null
+        };
 
         internal InputField AddRoomCode()
         {
@@ -319,9 +357,9 @@ namespace Test.Client.TrunkDuel
         private Vector2 CellPosition(int x, int y) => new Vector2(x * stride + 3, (rows - 1 - y) * stride + 3);
 
         private Button MakeButton(string name, string text, float x, float y, float width, Action action, Color color,
-            out Text label)
+            out Text label, RectTransform parent = null)
         {
-            var rect = Place(root, name, x, y, width, 43);
+            var rect = Place(parent ?? root, name, x, y, width, 43);
             var body = Paint(rect, Color.white);
             body.raycastTarget = true;
             var button = rect.gameObject.AddComponent<Button>();

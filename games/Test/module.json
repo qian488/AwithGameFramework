@@ -31,6 +31,9 @@
         "games/Test/design/trunk-reproduction/competitive-ops.md",
         "games/Test/design/trunk-reproduction/competitive-ops-verification.md",
         "games/Test/design/trunk-reproduction/prepare-strategy.md",
+        "games/Test/design/trunk-reproduction/next-milestones.md",
+        "games/Test/design/trunk-reproduction/m098-onboarding.md",
+        "games/Test/verify-m098.mjs",
         "games/Test/verify-trunk-duel-webgl.mjs"
                     ],
     "readme":  "games/Test/README.md",

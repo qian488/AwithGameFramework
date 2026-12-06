@@ -10,8 +10,9 @@ import { setTimeout as delay } from 'node:timers/promises';
 const [assemblyArgument, playerArgument, outputArgument, ...extra] = process.argv.slice(2);
 const competitive = extra.length === 1 && extra[0] === '--competitive';
 const strategy = extra.length === 1 && extra[0] === '--strategy';
-if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy))
-    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive or --strategy.');
+const coop = extra.length === 1 && extra[0] === '--coop';
+if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy && !coop))
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive, --strategy or --coop.');
 
 const assembly = resolve(assemblyArgument);
 const player = resolve(playerArgument);
@@ -22,7 +23,7 @@ await mkdir(output);
 const children = [];
 const report = { passed: false };
 const proxy = createServer((incoming, outgoing) => {
-    const isState = incoming.method === 'POST' && incoming.url === '/trunk-duel/state';
+    const isState = incoming.method === 'POST' && (incoming.url === '/trunk-duel/state' || incoming.url === '/trunk-duel/coop/state');
     if (dropPolling && isState) {
         ++droppedPolls;
         incoming.resume();
@@ -57,6 +58,7 @@ try {
     let server = await startServer(configuration, 'server-initial');
     if (competitive) report.competitive = await verifyCompetitive(server, configuration);
     else if (strategy) report.strategy = await verifyStrategy(proxyPort);
+    else if (coop) report.coop = await verifyCoop(proxyPort);
     else await verifyRooms(server, configuration, proxyPort);
     report.passed = true;
 } catch (error) {
@@ -162,6 +164,23 @@ async function verifyStrategy(proxyPort) {
     return { room, sale, choices, droppedPolls, paused, resumed, terminal, reset, players: await completedPlayers(players) };
 }
 
+async function verifyCoop(proxyPort) {
+    const players = await startPlayers('coop', serverPort, proxyPort);
+    const room = (await joined(players)).room;
+    dropPolling = true;
+    const paused = await stage(players[0], 'paused');
+    assert.equal(paused.room, room);
+    assert.equal(paused.round, 1);
+    assert.ok(droppedPolls > 0);
+    dropPolling = false;
+    await signal(players, 'ready');
+    const settled = await Promise.all(players.map(player => stage(player, 'settled')));
+    assert.equal(settled[0].round, 2);
+    assert.equal(settled[0].snapshot, settled[1].snapshot);
+    assert.match(settled[0].snapshot, /^Victory:/);
+    return { room, reconnect: { droppedPolls, paused }, settled, players: await completedPlayers(players) };
+}
+
 async function verifyCompetitive(server, configuration) {
     const profile = 'windows-alpha';
     const opponents = ['windows-beta', 'windows-gamma', 'windows-beta'];
@@ -205,7 +224,11 @@ async function verifyCompetitive(server, configuration) {
     const reopened = await startPlayers('competitive-reopen', serverPort, serverPort, 'competitive-reopen', [profile]);
     const [reader] = await completedPlayers(reopened);
     assert.equal(reader.competitive.historyCount, 3);
-    assert.deepEqual(await competitivePost('profile', { profile }), before);
+    const collected = await competitivePost('profile', { profile });
+    assert.equal(reader.collectionSummon, 6);
+    assert.equal(collected.shards, before.shards - 2);
+    assert.equal(collected.collection.activePlanIndex, 1);
+    assert.deepEqual(collected.collection.plans[1], [6, 2, 3]);
     assert.deepEqual(await competitivePost('leaderboard', { profile }), ranking);
     return { matches, ranking, reward: { gold: before.gold, shards: before.shards }, restart: { stopped, reader } };
 }

@@ -32,6 +32,7 @@ namespace Test.Client.Showcase
         private PvpClientShowcase pvp;
         private string duelProfileName;
         private bool retryQuickMatch;
+        private bool retryTutorial;
         private bool confirming;
         private bool stopped;
         private Exception displayedFailure;
@@ -42,10 +43,11 @@ namespace Test.Client.Showcase
         internal RainPassRaid Raid => raid;
         internal int OwnedSceneCount => sceneSession.Scenes.Loaded.Count;
         internal Func<ShowcaseRoute, CancellationToken, Task> BeforeInitialize { get; set; }
+        internal string TutorialDataDirectory { get; set; }
 
         protected override void ConfigureHost(GameHost host)
         {
-            view = new ShowcaseHubView(transform, Enter, FindDuelMatch, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
+            view = new ShowcaseHubView(transform, Enter, FindDuelMatch, OpenDuelTutorial, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
             var resources = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
             sceneSession = new GameplaySceneSession(host.Context, resources, gameObject.scene, handOffInput: true, leaving: LeaveRouteAsync);
             navigation = new ShowcaseNavigation(host.Context, OpenAsync, CloseAsync);
@@ -88,11 +90,13 @@ namespace Test.Client.Showcase
 
         private void Enter(ShowcaseRoute route) => _ = EnterAsync(route);
         private void FindDuelMatch() => _ = EnterAsync(ShowcaseRoute.TrunkDuel, quickMatch: true);
+        private void OpenDuelTutorial() => _ = EnterAsync(ShowcaseRoute.TrunkDuel, tutorial: true);
 
-        private async Task EnterAsync(ShowcaseRoute route, bool quickMatch = false)
+        private async Task EnterAsync(ShowcaseRoute route, bool quickMatch = false, bool tutorial = false)
         {
             if (!IsReady || stopped || Phase is not (ShowcasePhase.Lobby or ShowcasePhase.LoadFailed)) return;
             retryQuickMatch = quickMatch;
+            retryTutorial = tutorial;
             Task entering = navigation.EnterAsync(route);
             Refresh();
             await entering;
@@ -106,6 +110,11 @@ namespace Test.Client.Showcase
                 {
                     duel.CommitHubEntry();
                     if (quickMatch) duel.OpenMatchmaking(duelProfileName);
+                    if (tutorial)
+                    {
+                        duel.TutorialDataDirectory = TutorialDataDirectory;
+                        await duel.OpenTutorialAsync();
+                    }
                 }
             }
             Refresh();
@@ -120,7 +129,7 @@ namespace Test.Client.Showcase
         private void Retry()
         {
             if (Phase == ShowcasePhase.ReturnFailed) _ = ReturnAsync();
-            else _ = EnterAsync(navigation.Selected, retryQuickMatch);
+            else _ = EnterAsync(navigation.Selected, retryQuickMatch, retryTutorial);
         }
 
         private void RequestReturn()
