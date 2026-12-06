@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test M001 异域幻境（2026-12-06）
+
+- Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 从档案进入幻境，保存独立阵容、先失败再通关、恢复一次结算 503，随后完成两关并领取 4 金币和 2 碎片。Windows 重启服务端和 Player 后读回阵容、六星和领取状态。实测位于 `artifacts/game-unity/Test/20261206-202732-78dfe0ad/RealmWindows/report.json` 和 `artifacts/alien-realm/chromium-retry/report.json`。
+- 规则、配置及迁移回归通过。Test.Application **178/178**，本机 HTTP 验证锁关、非法命令、挑战替换、并发领奖和重启后的结算重试。活动与幻境档案迁移回归 **2/2**。报告位于 `artifacts/alien-realm`。 [异域幻境规格与复跑](../../games/Test/design/trunk-reproduction/alien-realm.md)
+
 ## Test M001 本机限时活动中心（2026-12-06）
 
 - Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。两个 Windows Release Player 完成合作守关，经档案活动页各领取 2 碎片并刷新读回。Chrome **158.0.8127.38** 的 WebGL Release 走通合作首通、活动查询、503 后刷新恢复、领奖及返回档案。运行报告位于 `artifacts/game-unity/Test/20261206-185557-b40a2649/ActivityWindows/report.json` 与 `artifacts/local-activities/chromium-verified/report.json`。

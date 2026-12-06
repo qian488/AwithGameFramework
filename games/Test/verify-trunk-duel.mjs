@@ -12,8 +12,9 @@ const competitive = extra.length === 1 && extra[0] === '--competitive';
 const strategy = extra.length === 1 && extra[0] === '--strategy';
 const coop = extra.length === 1 && extra[0] === '--coop';
 const activities = extra.length === 1 && extra[0] === '--activities';
-if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy && !coop && !activities))
-    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive, --strategy, --coop or --activities.');
+const realm = extra.length === 1 && extra[0] === '--realm';
+if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy && !coop && !activities && !realm))
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive, --strategy, --coop, --activities or --realm.');
 
 const assembly = resolve(assemblyArgument);
 const player = resolve(playerArgument);
@@ -26,9 +27,11 @@ const report = { passed: false };
 const proxy = createServer((incoming, outgoing) => {
     const isState = incoming.method === 'POST' && (incoming.url === '/trunk-duel/state' || incoming.url === '/trunk-duel/coop/state');
     const isActivityQuery = incoming.method === 'POST' && incoming.url === '/trunk-duel/activities';
-    if ((dropPolling && isState) || (dropActivityQuery && isActivityQuery)) {
+    const isRealmSettlement = incoming.method === 'POST' && incoming.url === '/trunk-duel/realm/settle';
+    if ((dropPolling && isState) || (dropActivityQuery && isActivityQuery) || (dropRealmSettlement && isRealmSettlement)) {
         if (isState) ++droppedPolls;
         if (isActivityQuery) ++droppedActivityQueries;
+        if (isRealmSettlement) ++droppedRealmSettlements;
         incoming.resume();
         outgoing.writeHead(503, { connection: 'close' }).end();
         return;
@@ -51,6 +54,8 @@ let dropPolling = false;
 let droppedPolls = 0;
 let dropActivityQuery = false;
 let droppedActivityQueries = 0;
+let dropRealmSettlement = false;
+let droppedRealmSettlements = 0;
 let missingRoomResponses = 0;
 
 try {
@@ -64,6 +69,7 @@ try {
     if (competitive) report.competitive = await verifyCompetitive(server, configuration);
     else if (strategy) report.strategy = await verifyStrategy(proxyPort);
     else if (coop || activities) report.coop = await verifyCoop(proxyPort, activities ? 'activities' : 'coop');
+    else if (realm) report.realm = await verifyRealm(server, configuration, proxyPort);
     else await verifyRooms(server, configuration, proxyPort);
     report.passed = true;
 } catch (error) {
@@ -78,6 +84,29 @@ try {
     proxy.closeAllConnections();
     await new Promise(done => proxy.close(done));
     await writeFile(join(output, 'report.json'), JSON.stringify(report, null, 2));
+}
+
+async function verifyRealm(server, configuration, proxyPort) {
+    const clients = await startPlayers('realm', proxyPort, proxyPort);
+    await stage(clients[0], 'realm-ready');
+    dropRealmSettlement = true;
+    await signal(clients, 'interrupt-realm');
+    const interrupted = await stage(clients[0], 'realm-retry');
+    assert.equal(interrupted.realmFailure, 'Chapter result unavailable');
+    assert.equal(droppedRealmSettlements, 1);
+    dropRealmSettlement = false;
+    await signal(clients, 'resume-realm');
+    const [finished] = await completedPlayers(clients);
+    assert.equal(finished.realmStars, 'Total stars  |  6 / 6');
+
+    server.child.kill();
+    await server.completed;
+    await startServer(configuration, 'server-restarted');
+    const reopened = await startPlayers('realm-reopen', serverPort, serverPort);
+    const [readback] = await completedPlayers(reopened);
+    assert.equal(readback.realmStars, finished.realmStars);
+    assert.equal(readback.realmBalance, finished.realmBalance);
+    return { finished, readback, droppedRealmSettlements };
 }
 
 async function verifyRooms(server, configuration, proxyPort) {
@@ -306,7 +335,7 @@ async function startPlayers(scenario, hostPort, guestPort, caseName = scenario, 
     await mkdir(folder);
     const clients = [];
     const seats = [['host', hostPort, profiles[0]], ['guest', guestPort, profiles[1]]];
-    if (scenario === 'competitive-reopen') seats.pop();
+    if (scenario === 'competitive-reopen' || scenario === 'realm' || scenario === 'realm-reopen') seats.pop();
     for (const [role, port, profile] of seats) {
         const directory = join(folder, role);
         await mkdir(directory);

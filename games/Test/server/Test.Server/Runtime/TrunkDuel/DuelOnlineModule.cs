@@ -54,12 +54,14 @@ namespace Test.Server.TrunkDuel
             profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
             coop = new CoopGuardEndpoints(await CoopGuardCatalog.LoadAsync(rules, token), profileDirectory, utcNow, readiness);
             await LoadActivitiesAsync(token);
+            await LoadRealmAsync(token);
             await ReplayPendingSettlementsAsync(token);
             web = hosting.Build(port, localDuel: true);
             web.Use(async (request, next) =>
             {
                 var limits = request.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
-                if (limits is { IsReadOnly: false }) limits.MaxRequestBodySize = 4096;
+                if (limits is { IsReadOnly: false })
+                    limits.MaxRequestBodySize = request.Request.Path == RealmSettlePath ? 12288 : 4096;
                 request.Response.Headers.CacheControl = "no-store";
                 await next(request);
             });
@@ -74,6 +76,7 @@ namespace Test.Server.TrunkDuel
             web.MapPost("/trunk-duel/upgrade", (Func<UpgradeRequest, CancellationToken, Task<IResult>>)UpgradeAsync);
             MapHeroCollection();
             MapActivities();
+            MapRealm();
             web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
             web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
             web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);

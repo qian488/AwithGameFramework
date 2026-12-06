@@ -12,12 +12,19 @@
     <type fullname="Test.Application.Configuration.BossChallenge" preserve="all" />
     <type fullname="Test.Application.Configuration.TrunkDuel" preserve="all" />
     <type fullname="Test.Application.Configuration.TrunkDuelTrial" preserve="all" />
+    <type fullname="Test.Application.Configuration.RealmChapter" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelOnlineState" preserve="all" />
     <type fullname="Test.Application.Coop.CoopGuardOnlineState" preserve="all" />
     <type fullname="Test.Application.Coop.CoopGuardSnapshot" preserve="all" />
     <type fullname="Test.Application.Coop.CoopGuardProgress" preserve="all" />
     <type fullname="Test.Application.Activities.DuelActivityOverview" preserve="all" />
     <type fullname="Test.Application.Activities.DuelActivityItem" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmOverview" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmStageProgress" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmRewardProgress" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmAttempt" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmCommand" preserve="all" />
+    <type fullname="Test.Application.Realm.RealmSettlement" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSeatSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelFighterSnapshot" preserve="all" />

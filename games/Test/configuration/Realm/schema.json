@@ -1,0 +1,21 @@
+{
+  "namespace": "Test.Application.Configuration",
+  "tables": [
+    {
+      "name": "RealmChapter",
+      "fields": [
+        { "name": "Id", "type": "int" },
+        { "name": "Name", "type": "string" },
+        { "name": "ThemeKey", "type": "string" },
+        { "name": "RequiredStageId", "type": "int" },
+        { "name": "Seed", "type": "int" },
+        { "name": "OpponentLife", "type": "int" },
+        { "name": "EnemySlots", "type": "int[]" },
+        { "name": "EnemyHeroes", "type": "int[]" },
+        { "name": "RewardStars", "type": "int" },
+        { "name": "RewardGold", "type": "int" },
+        { "name": "RewardShards", "type": "int" }
+      ]
+    }
+  ]
+}

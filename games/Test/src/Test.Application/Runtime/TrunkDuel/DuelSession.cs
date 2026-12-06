@@ -9,7 +9,7 @@ namespace Test.Application.TrunkDuel
     public sealed class DuelSession
     {
         public const int TicksPerSecond = 10;
-        private const int RoundResultTicks = 15;
+        internal const int RoundResultTicks = 15;
         private const uint OpponentSeedMask = 0x9e3779b9u;
         private readonly bool versusHuman;
         private readonly bool fixedOpponent;

@@ -11,6 +11,7 @@
         "Expedition": "configuration/expedition.json",
         "TrunkDuel": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuel.json",
         "TrunkDuelTrial": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuelTrial.json",
-        "HeroCollection": "configuration/hero-collection.json"
+        "HeroCollection": "configuration/hero-collection.json",
+        "TrunkDuelRealm": "configuration/Realm/Generated/RealmChapter.json"
     }
 }

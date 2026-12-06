@@ -43,6 +43,14 @@ namespace Test.Client.TrunkDuel
                 await ShowcasePlayerSmoke.Playing(hub);
                 var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
                 ShowcasePlayerSmoke.Need(duel != null && duel.Initialized, "M001 duel scene");
+                if (scenario is "realm" or "realm-reopen")
+                {
+                    await VerifyRealmAsync(duel, output, report, scenario == "realm-reopen");
+                    await Press(duel, "Return to Showcase");
+                    await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+                    report.passed = true;
+                    return;
+                }
                 if (scenario is "coop" or "activities")
                 {
                     await VerifyCoopAsync(duel, output, report, host);
@@ -139,6 +147,92 @@ namespace Test.Client.TrunkDuel
             {
                 Emit(output, "result", report);
                 UnityEngine.Application.Quit(report.passed ? 0 : 1);
+            }
+        }
+
+        private static async Task VerifyRealmAsync(TrunkDuelView duel, string output, SmokeReport report, bool reopen)
+        {
+            report.profile = "realm-windows";
+            var practice = duel.Match;
+            await Press(duel, "Summon");
+            var practicePiece = practice.Player.Cells.First(piece => piece != null);
+            await Press(duel, "M001 Profile");
+            SetProfileName(duel, report.profile);
+            await Press(duel, "M001 Load Profile");
+            await WaitForProfileStatus(duel, $"{report.profile}  |  {(reopen ? "4 gold  |  2 shards" : "0 gold  |  0 shards")}");
+            var originalRoster = Find<Text>(duel, "Candidate order").text;
+            await Press(duel, "M001 Alien Realm");
+            await WaitForTextAsync(duel, "M001 Realm Stars", text => text.EndsWith(reopen ? "6 / 6" : "0 / 6"));
+            if (reopen)
+            {
+                await WaitForRealmClaimAsync(duel, 2);
+                await WaitForRealmClaimAsync(duel, 5);
+                await Press(duel, "M001 Realm Formation");
+                await WaitForTextAsync(duel, "M001 Realm Slot 1 Caption", text => text == "Ranger");
+                await WaitForTextAsync(duel, "M001 Realm Slot 2 Caption", text => text == "Spark");
+                await WaitForTextAsync(duel, "M001 Realm Slot 3 Caption", text => text == "Guard");
+                await Press(duel, "M001 Realm Chapters");
+            }
+            else
+            {
+                ShowcasePlayerSmoke.Need(!Find<Button>(duel, "M001 Realm Stage 2").IsInteractable(), "Chapter 2 starts locked");
+                await Press(duel, "M001 Realm Formation");
+                await Press(duel, "M001 Realm Slot 1");
+                await Press(duel, "M001 Realm Slot 3");
+                await WaitForTextAsync(duel, "M001 Realm Slot 2 Caption", text => text == "Spark");
+                await Press(duel, "M001 Realm Save Formation");
+                await Press(duel, "M001 Realm Stage 1");
+                await WaitForTextAsync(duel, "M001 Realm Stage Formation", text => text.EndsWith("Ranger  /  Spark  /  Guard"));
+                await Press(duel, "M001 Realm Start");
+                await FinishRealmBattleAsync(duel, summon: false);
+                report.realmDefeat = await WaitForTextAsync(duel, "M001 Realm Result", text => text.EndsWith("0 / 3 stars"));
+
+                await Press(duel, "M001 Realm Retry");
+                Emit(output, "realm-ready", report);
+                await WaitFile(output, "interrupt-realm");
+                await FinishRealmBattleAsync(duel, summon: true);
+                report.realmFailure = await WaitForProfileStatus(duel, "Chapter result unavailable");
+                Emit(output, "realm-retry", report);
+                await WaitFile(output, "resume-realm");
+                await Press(duel, "M001 Realm Retry Settlement");
+                report.realmFirstClear = await WaitForTextAsync(duel, "M001 Realm Result", text => text == "Round 1  |  3 / 3 stars");
+                await Press(duel, "M001 Realm Chapters");
+                await Press(duel, "M001 Realm Claim 2");
+                await WaitForRealmClaimAsync(duel, 2);
+                await Press(duel, "M001 Realm Stage 2");
+                await Press(duel, "M001 Realm Start");
+                await FinishRealmBattleAsync(duel, summon: true);
+                report.realmSecondClear = await WaitForTextAsync(duel, "M001 Realm Result", text => text == "Round 1  |  3 / 3 stars");
+                await Press(duel, "M001 Realm Chapters");
+                await Press(duel, "M001 Realm Claim 5");
+                await WaitForRealmClaimAsync(duel, 5);
+            }
+
+            report.realmStars = await WaitForTextAsync(duel, "M001 Realm Stars", text => text.EndsWith("6 / 6"));
+            await Press(duel, "M001 Realm Profile");
+            report.realmBalance = await WaitForProfileStatus(duel, $"{report.profile}  |  4 gold  |  2 shards");
+            ShowcasePlayerSmoke.Need(Find<Text>(duel, "Candidate order").text == originalRoster,
+                "Realm formation leaves the normal profile roster intact");
+            await Press(duel, "Close progression");
+            ShowcasePlayerSmoke.Need(duel.Match == practice && practice.Player.Cells.Contains(practicePiece),
+                "The original practice board resumes");
+        }
+
+        private static Task<string> WaitForRealmClaimAsync(TrunkDuelView duel, int stars) =>
+            WaitForTextAsync(duel, $"M001 Realm Claim {stars} Caption", text => text.StartsWith("Claimed", StringComparison.Ordinal));
+
+        private static async Task FinishRealmBattleAsync(TrunkDuelView duel, bool summon)
+        {
+            await ShowcasePlayerSmoke.WaitAsync(() => duel.Match.Phase == DuelPhase.Preparing &&
+                Active<Button>(duel, "M001 Profile") == null, "Realm battle begins");
+            while (duel.Match.Phase != DuelPhase.Finished)
+            {
+                int round = duel.Match.Round;
+                while (summon && duel.Match.Player.Food >= duel.Match.Rules.SummonCost && duel.Match.Player.Cells.Contains(null))
+                    await Press(duel, "Summon");
+                await Press(duel, "Ready");
+                await ShowcasePlayerSmoke.WaitAsync(() => duel.Match.Phase == DuelPhase.Finished || duel.Match.Round > round,
+                    $"Realm round {round} resolves");
             }
         }
 
@@ -728,6 +822,7 @@ namespace Test.Client.TrunkDuel
             public string version, role, room, newRoom, result, error;
             public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus, formation, activity, activityBalance,
                 activityFailure;
+            public string realmDefeat, realmFailure, realmFirstClear, realmSecondClear, realmStars, realmBalance;
             public CompetitiveEvidence competitive;
             public int winner, collectionSummon;
             public bool passed, activityClaimed, activityRecovered;

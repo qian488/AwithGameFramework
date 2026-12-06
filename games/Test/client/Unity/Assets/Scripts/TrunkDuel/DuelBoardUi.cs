@@ -37,6 +37,7 @@ namespace Test.Client.TrunkDuel
         private readonly Image backdrop, header, controls, midline;
         private readonly Button readyButton;
         private readonly Text restartCaption;
+        private readonly Text leaveCaption;
         private readonly Cell[] player, rival;
         private readonly Fighter[] fighters;
         private readonly int columns, rows;
@@ -110,7 +111,7 @@ namespace Test.Client.TrunkDuel
             SummonButton = MakeButton("Summon", "Summon", -230, -273, 164, summon, Green, out summonLabel);
             readyButton = MakeButton("Ready", "Ready", -56, -273, 132, ready, Green, out _);
             RestartButton = MakeButton("Restart", "Restart", 86, -273, 130, restart, Pale, out restartCaption);
-            MakeButton("Return to Showcase", "Back to Showcase", 226, -273, 302, leave, Pale, out _);
+            MakeButton("Return to Showcase", "Back to Showcase", 226, -273, 302, leave, Pale, out leaveCaption);
             activeBlessing = Label(root, "Active Blessing", "", 18, Gold, new Rect(-65, 249, 425, 28),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             for (int i = 0; i < blessingButtons.Length; ++i)
@@ -162,6 +163,7 @@ namespace Test.Client.TrunkDuel
         {
             bool guided = tutorial != null;
             supplemental.gameObject.SetActive(!guided);
+            leaveCaption.text = "Back to Showcase";
             restartCaption.text = saveFailed ? "Retry save" :
                 tutorial?.Step == DuelTutorialStep.Completed ? "Replay" : guided ? "Retry round" : "Restart";
             if (!guided) return;
@@ -176,6 +178,13 @@ namespace Test.Client.TrunkDuel
             if (tutorial.Match.Phase == DuelPhase.Preparing) timer.text = "";
             RestartButton.interactable = !saving && (saveFailed ||
                 tutorial.Step is not (DuelTutorialStep.FirstBattle or DuelTutorialStep.SecondBattle));
+        }
+
+        internal void RenderRealmControls()
+        {
+            supplemental.gameObject.SetActive(false);
+            restartCaption.text = "Retry";
+            leaveCaption.text = "Back to chapters";
         }
 
         internal GameObject TutorialFocus(DuelTutorialStep step) => step switch

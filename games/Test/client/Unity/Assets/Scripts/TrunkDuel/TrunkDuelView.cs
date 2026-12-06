@@ -107,6 +107,7 @@ namespace Test.Client.TrunkDuel
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {
                 if (!ProgressionOpen) Leave();
+                else if (realmRun != null) ShowRealmChapters();
                 else if (MatchmakingActive) RequestCancelMatchmaking();
                 else if (matchmakingCleanup.IsCompleted) CloseProgression();
             }
@@ -130,7 +131,8 @@ namespace Test.Client.TrunkDuel
             while (elapsed >= SecondsPerTick && Match.Phase != DuelPhase.Finished)
             {
                 elapsed -= SecondsPerTick;
-                Match.Step();
+                if (realmRun != null) realmRun.Step();
+                else Match.Step();
             }
             if (Match.Phase != previously)
             {
@@ -153,7 +155,7 @@ namespace Test.Client.TrunkDuel
                 SubmitOnline("summon");
                 return;
             }
-            if (!Match.TrySummon())
+            if (!(realmRun?.Apply(new DuelCommand(DuelCommandKind.Summon)) ?? Match.TrySummon()))
                 feedback = Match.Player.Food < Match.Rules.SummonCost ? "Not enough food." : "There is no room to summon.";
             Render();
         }
@@ -168,7 +170,7 @@ namespace Test.Client.TrunkDuel
                 SubmitOnline("ready");
                 return;
             }
-            if (!Match.Ready()) return;
+            if (!(realmRun?.Apply(new DuelCommand(DuelCommandKind.Ready)) ?? Match.Ready())) return;
             ResetDrag();
             feedback = "";
             Render();
@@ -178,6 +180,7 @@ namespace Test.Client.TrunkDuel
         {
             if (!mounted || OnlineActive) return;
             if (RestartTutorial()) return;
+            if (RestartRealm()) return;
             bool handled = false;
             TryRestartSupplemental(ref handled);
             if (handled) return;
@@ -222,7 +225,11 @@ namespace Test.Client.TrunkDuel
                 if (!DuelBoard.CanMerge(Match.Rules, PlayerCells, source, target))
                     feedback = "Merge heroes of the same type and star level.";
                 else if (OnlineActive) SubmitOnline("merge", source, target);
-                else if (!ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, target))) Match.TryMerge(source, target);
+                else if (!ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, target)))
+                {
+                    if (realmRun != null) realmRun.Apply(new DuelCommand(DuelCommandKind.Merge, source, target));
+                    else Match.TryMerge(source, target);
+                }
             }
             Render();
         }
@@ -262,7 +269,8 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
-            if (!Match.TrySell(slot)) feedback = "That hero is no longer available to sell.";
+            if (!(realmRun?.Apply(new DuelCommand(DuelCommandKind.Sell, slot)) ?? Match.TrySell(slot)))
+                feedback = "That hero is no longer available to sell.";
             Render();
         }
 
@@ -282,7 +290,8 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
-            if (Match.TryChooseBlessing(id)) input.SetSelectedGameObject(board.SummonButton.gameObject);
+            if (realmRun?.Apply(new DuelCommand(DuelCommandKind.ChooseBlessing, id)) ?? Match.TryChooseBlessing(id))
+                input.SetSelectedGameObject(board.SummonButton.gameObject);
             else feedback = "That blessing is no longer available.";
             Render();
         }
@@ -305,7 +314,12 @@ namespace Test.Client.TrunkDuel
             board.SetCompetitiveResult(CompetitiveResultText(state), CompetitiveResultProgress(state));
             RenderOnlineControls();
             RenderTutorialControls();
-            if (!OnlineActive) OnOfflineMatchChanged();
+            if (realmRun != null)
+            {
+                board.RenderRealmControls();
+                UpdateRealmResult();
+            }
+            else if (!OnlineActive) OnOfflineMatchChanged();
         }
 
         partial void InstallSupplementalControls();
@@ -316,6 +330,11 @@ namespace Test.Client.TrunkDuel
         private void Leave()
         {
             if (!mounted) return;
+            if (realmRun != null)
+            {
+                ShowRealmChapters();
+                return;
+            }
             if (returnToHub != null)
             {
                 returnToHub();

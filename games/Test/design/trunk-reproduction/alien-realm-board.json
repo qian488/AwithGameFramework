@@ -1,0 +1,303 @@
+{
+  "version": 1,
+  "id": "test-alien-realm-r3",
+  "brief": "games/Test/design/trunk-reproduction/alien-realm.md",
+  "decisionSource": "用户委托设计并实施下一项大需求。本轮选定 Test 异域幻境，参考 trunk 的独立备战、回合评星和累计星级奖励。",
+  "tickets": [
+    {
+      "id": "realm-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化异域幻境首版的玩家体验、规则、档案兼容和验收。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/brief.md",
+          "games/Test/design/trunk-reproduction/local-activities.md"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/alien-realm.md",
+          "games/Test/design/trunk-reproduction/alien-realm-board.json"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "docs-verify"
+        ],
+        "requiredChecks": [
+          "docs-verify"
+        ],
+        "acceptance": [
+          "A1–A6. 每项行为可沿客户端入口、回环 HTTP 或配置检查复跑。"
+        ]
+      }
+    },
+    {
+      "id": "realm-rules",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "配置两个原创关卡和奖励，复用 M001 战斗和命令完成固定种子评星与服务端复算。",
+        "readPaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelTrialCatalog.cs",
+          "games/Test/src/Test.Application/README.md"
+        ],
+        "writePaths": [
+          "games/Test/configuration/Realm",
+          "games/Test/src/Test.Application/Runtime/Generated/Realm",
+          "games/Test/src/Test.Application/Runtime/Realm/RealmCatalog.cs",
+          "games/Test/src/Test.Application/Runtime/Realm/RealmRun.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelSession.cs",
+          "games/Test/tests/Test.Application.Tests/Realm",
+          "games/Test/tests/Test.Application.Tests/Test.Application.Tests.csproj",
+          "games/Test/src/Test.Application/Test.Application.csproj",
+          "games/Test/game.json"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1. 两关按配置顺序解锁。",
+          "A3. 固定种子覆盖 3、2、1、0 星，并拒绝无效敌阵、格位、前置关卡及命令。"
+        ]
+      }
+    },
+    {
+      "id": "realm-profile",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在本机档案保存幻境阵容、进度、当前挑战、最近结算和奖励收据。",
+        "readPaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Collection.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Activities.cs"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Realm.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A2. 独立阵容锁定后用于本次挑战。",
+          "A4. 余额与领取记录原子保存，重复请求读回既有结果。",
+          "A5. v5 迁移保留档案数据，幻境按初始值打开。"
+        ]
+      }
+    },
+    {
+      "id": "realm-http",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "提供本机挑战、阵容、复算结算和领奖入口，并接入共享请求及响应契约。",
+        "readPaths": [
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Activities.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.cs"
+        ],
+        "writePaths": [
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Realm.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.Realm.cs",
+          "games/Test/src/Test.Application/Runtime/Realm/RealmContracts.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1. 未解锁关卡不能发放挑战。",
+          "A3. 服务端复算合法命令并拒绝无效挑战和版本。",
+          "A4. 结算和领奖支持本机服务重启后重试。"
+        ]
+      }
+    },
+    {
+      "id": "realm-unity",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "接入幻境关卡列表、阵容、备战、战斗、结算与累计领奖，提供原创关卡主题。",
+        "readPaths": [
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/DuelBoardUi.cs"
+        ],
+        "writePaths": [
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Realm.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Realm.cs.meta",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/DuelBoardUi.cs",
+          "games/Test/client/Unity/Assets/Resources/TrunkDuel/RealmCauseway.json",
+          "games/Test/client/Unity/Assets/Resources/TrunkDuel/RealmCauseway.json.meta",
+          "games/Test/client/Unity/Assets/Resources/TrunkDuel/RealmObservatory.json",
+          "games/Test/client/Unity/Assets/Resources/TrunkDuel/RealmObservatory.json.meta",
+          "games/Test/client/Unity/Assets/link.xml"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-unity-tests"
+        ],
+        "requiredChecks": [
+          "game-unity-tests"
+        ],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "A6. 从档案选择幻境关卡与英雄，战斗后查看和领取星级奖励，可重试或返回。"
+        ]
+      }
+    },
+    {
+      "id": "realm-loopback-tests",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "复跑真实回环服务、独立档案及失败、重试、并发和重启边界。",
+        "readPaths": [
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelActivityTests.cs",
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelCollectionTests.cs",
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelReplayTests.cs"
+        ],
+        "writePaths": [
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelRealmTests.cs",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelActivityProfileTests.cs",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelRealmMigrationTests.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1–A5. 本机服务和磁盘档案证据覆盖解锁、保存、权威复算、领奖与旧档迁移。"
+        ]
+      }
+    },
+    {
+      "id": "realm-player-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [
+        "realm-rules",
+        "realm-profile",
+        "realm-http",
+        "realm-unity",
+        "realm-loopback-tests"
+      ],
+      "scope": {
+        "objective": "从 Windows Release 和 Chromium WebGL 的正常游戏入口复跑幻境流程。",
+        "readPaths": [
+          "games/Test/README.md",
+          "games/Test/design/trunk-reproduction/verification.md"
+        ],
+        "writePaths": [
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelPlayerSmoke.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelBrowserEvidence.cs",
+          "docs/validation/latest.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-unity-tests",
+          "docs-verify",
+          "portable-verify"
+        ],
+        "requiredChecks": [
+          "game-unity-tests",
+          "docs-verify",
+          "portable-verify"
+        ],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "A6. 双端完成真实挑战、结算和手动领用，保存报告和复跑命令。"
+        ]
+      }
+    }
+  ]
+}

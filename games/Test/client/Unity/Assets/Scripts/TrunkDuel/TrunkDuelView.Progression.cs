@@ -195,13 +195,16 @@ namespace Test.Client.TrunkDuel
             CloseProgression();
         }
 
-        internal bool TryLoadTrialTheme(string key, out (Color Background, Color Panel, Color Accent) colors)
+        internal bool TryLoadTrialTheme(string key, out (Color Background, Color Panel, Color Accent) colors) =>
+            TryLoadTheme(key, "trial", out colors);
+
+        private bool TryLoadTheme(string key, string mode, out (Color Background, Color Panel, Color Accent) colors)
         {
             colors = default;
             var asset = Resources.Load<TextAsset>(key);
             if (asset == null)
             {
-                progressionStatus.text = $"Missing trial theme '{key}'.";
+                progressionStatus.text = $"Missing {mode} theme '{key}'.";
                 return false;
             }
 
@@ -212,7 +215,7 @@ namespace Test.Client.TrunkDuel
                 ColorUtility.TryParseHtmlString(theme.Panel, out colors.Panel) &&
                 ColorUtility.TryParseHtmlString(theme.Accent, out colors.Accent)) return true;
 
-            progressionStatus.text = $"Invalid trial theme '{key}'. Expected Background, Panel and Accent colors.";
+            progressionStatus.text = $"Invalid {mode} theme '{key}'. Expected Background, Panel and Accent colors.";
             return false;
         }
 
@@ -268,6 +271,8 @@ namespace Test.Client.TrunkDuel
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
             string activityProfile = profile.Name;
             AddButton(rosterActions, "M001 Activities", "Activities", () => _ = OpenActivitiesAsync(activityProfile));
+            AddButton(rosterActions, "M001 Alien Realm", "Alien Realm", () => _ = OpenRealmAsync(activityProfile))
+                .interactable = CanEnterRealm;
             var profileActions = AddProfileButtonRow("M001 Profile Actions");
             AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
             AddCollectionEntry(profileActions);

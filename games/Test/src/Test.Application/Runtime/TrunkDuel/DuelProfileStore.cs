@@ -17,7 +17,7 @@ namespace Test.Application.TrunkDuel
     public sealed partial class DuelProfileStore
     {
         private const int Slot = 0;
-        private const int SchemaVersion = 5;
+        private const int SchemaVersion = 6;
         private const string ProfilePrefix = "profile-";
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex ProfileName = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,23}\z", RegexOptions.CultureInvariant);
@@ -214,7 +214,8 @@ namespace Test.Application.TrunkDuel
                 var store = new VersionedSaveService<ProfileSave>(location, Serializer, SchemaVersion,
                     new[] { new SaveMigration(1, 2, MigrateAsync),
                         new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)),
-                        new SaveMigration(3, 4, MigrateCollectionAsync), new SaveMigration(4, 5, MigrateActivityRewardsAsync) },
+                        new SaveMigration(3, 4, MigrateCollectionAsync), new SaveMigration(4, 5, MigrateActivityRewardsAsync),
+                        new SaveMigration(5, 6, MigrateRealmAsync) },
                     maxSlots: 1);
                 var loaded = await store.LoadAsync(Slot, token).ConfigureAwait(false);
                 var save = loaded.Status == SaveLoadStatus.NotFound
@@ -230,6 +231,7 @@ namespace Test.Application.TrunkDuel
                 Validate(save);
                 ValidateCollection(save);
                 ValidateActivityRewards(save);
+                ValidateRealm(save);
                 var currentCompetitive = save.Competitive.State;
                 var normalized = DuelCompetitiveRules.Normalize(currentCompetitive, now);
                 if (!ReferenceEquals(normalized, currentCompetitive))
@@ -327,6 +329,7 @@ namespace Test.Application.TrunkDuel
             public HashSet<string> ClaimedActivityRewards { get; set; } = new HashSet<string>(StringComparer.Ordinal);
             public CompetitiveSave Competitive { get; set; }
             public CollectionSave Collection { get; set; }
+            public RealmSave Realm { get; set; }
         }
 
         private sealed class SavedReceipt

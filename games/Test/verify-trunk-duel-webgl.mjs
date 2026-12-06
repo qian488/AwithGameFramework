@@ -12,11 +12,11 @@ import { parseArgs } from 'node:util';
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
     serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' },
-    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }, activities: { type: 'boolean' }
+    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }, activities: { type: 'boolean' }, realm: { type: 'boolean' }
 } });
 if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
-    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.activities, options.serve].filter(Boolean).length > 1)
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial, --coop or --activities, or use --serve.');
+    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.activities, options.realm, options.serve].filter(Boolean).length > 1)
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial, --coop, --activities or --realm, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -68,6 +68,7 @@ try {
         const url = origin + '/?awith-trunk-duel-smoke=1';
         if (options.tutorial) report.tutorial = await verifyTutorial(url);
         else if (options.coop || options.activities) report.coop = await verifyCoop(url, origin);
+        else if (options.realm) report.realm = await verifyRealm(url, origin);
         else await verifyDuel(url, origin);
         report.passed = report.errors.length === 0;
         report.runtimeVerified = report.passed;
@@ -147,7 +148,7 @@ function startBackend(configuration) {
 async function serve(request, response, backendPort) {
     try {
         const url = new URL(request.url, 'http://127.0.0.1');
-        if (/^\/trunk-duel\/(?:(?:coop|collection|activities)\/)?[a-z-]+$/.test(url.pathname)) {
+        if (/^\/trunk-duel\/(?:(?:coop|collection|activities|realm)\/)?[a-z-]+$/.test(url.pathname)) {
             const upstream = forward({ hostname: '127.0.0.1', port: backendPort, path: url.pathname,
                 method: request.method, headers: { ...request.headers, host: `127.0.0.1:${backendPort}` }, agent: false }, incoming => {
                 response.writeHead(incoming.statusCode, incoming.headers);
@@ -201,7 +202,7 @@ async function openPage(name, url) {
         } else {
             if (messages.length < 100) messages.push({ type: message.type(), text });
             const interruptedPoll = session.simulatingDisconnect && /status of 503/.test(text) &&
-                /\/trunk-duel\/(?:(?:coop\/)?state|activities)$/.test(message.location().url);
+                /\/trunk-duel\/(?:(?:coop\/)?state|activities|realm\/settle)$/.test(message.location().url);
             if (message.type() === 'error' && !interruptedPoll) report.errors.push(`${name}: ${text}`);
         }
     });
@@ -628,6 +629,81 @@ async function verifyActivities(session, origin, profile) {
     await click(session, 'M001 Activity Back');
     await waitLabel(session, 'Progression status', `${profile}  |  ${before.gold} gold  |  ${before.shards + 2} shards`);
     return { profile, claimed, balance, recoveredFrom503: true };
+}
+
+async function verifyRealm(url, origin) {
+    const player = await openPage('alien-realm', url);
+    const profile = 'realm-browser';
+    await click(player, 'M001 Duel');
+    await click(player, 'M001 Profile');
+    await type(player, 'M001 Profile Name', profile);
+    await click(player, 'M001 Load Profile');
+    await waitLabel(player, 'Progression status', profile);
+    await waitLabel(player, 'M001 Competitive Stats', 'Rating');
+    await click(player, 'M001 Alien Realm');
+    const initial = await waitState(player, state => label(state, 'M001 Realm Stars').includes('0 / 6'), 'empty chapter progress');
+    assert.equal(findControl(initial, 'M001 Realm Stage 2'), undefined);
+    await click(player, 'M001 Realm Formation');
+    await click(player, 'M001 Realm Slot 1');
+    await click(player, 'M001 Realm Slot 3');
+    await click(player, 'M001 Realm Save Formation');
+    await waitLabel(player, 'M001 Realm Stars', '0 / 6');
+    const formation = (await postJson(player, origin, 'realm', { profile })).formation;
+    assert.deepEqual(formation, [2, 3, 1]);
+
+    async function playChapter(fillBoard) {
+        await waitState(player, state => state.phase === 'Preparing' && state.round === 1 &&
+            !label(state, 'Progression status') && findControl(state, 'Ready'), 'new realm battle');
+        for (let round = 1; round <= 3; round++) {
+            const state = await waitState(player, state => state.phase === 'Finished' ||
+                (state.phase === 'Preparing' && state.round === round && findControl(state, 'Ready')), `realm preparation ${round}`);
+            if (state.phase === 'Finished') break;
+            if (fillBoard) {
+                for (let remaining = 6; remaining > 0 && findControl(player.state, 'Summon'); remaining--) {
+                    const food = player.state.seats[0].food;
+                    await click(player, 'Summon');
+                    await waitState(player, state => state.seats[0].food < food, 'accepted realm summon');
+                }
+            }
+            await click(player, 'Ready');
+        }
+        await waitState(player, state => state.phase === 'Finished', 'realm battle result');
+    }
+
+    await click(player, 'M001 Realm Stage 1');
+    await click(player, 'M001 Realm Start');
+    await playChapter(false);
+    const loss = await waitLabel(player, 'M001 Realm Result', '0 / 3 stars');
+
+    const settlement = origin + '/trunk-duel/realm/settle';
+    player.simulatingDisconnect = true;
+    await player.page.route(settlement, route => route.fulfill({ status: 503 }));
+    await click(player, 'M001 Realm Retry');
+    await playChapter(true);
+    await waitState(player, state => findControl(state, 'M001 Realm Retry Settlement'), 'settlement retry offered');
+    await player.page.unroute(settlement);
+    player.simulatingDisconnect = false;
+    await click(player, 'M001 Realm Retry Settlement');
+    const first = await waitLabel(player, 'M001 Realm Result', '3 / 3 stars');
+    await click(player, 'M001 Realm Chapters');
+    await click(player, 'M001 Realm Claim 2');
+    await waitLabel(player, 'M001 Realm Balance', '4 gold');
+    await click(player, 'M001 Realm Stage 2');
+    await click(player, 'M001 Realm Start');
+    await playChapter(true);
+    const second = await waitLabel(player, 'M001 Realm Result', '3 / 3 stars');
+    await click(player, 'M001 Realm Chapters');
+    await click(player, 'M001 Realm Claim 5');
+    await waitLabel(player, 'M001 Realm Balance', '2 shards');
+    await capture(player, 'realm-both-chapters');
+    const saved = await postJson(player, origin, 'realm', { profile });
+    assert.equal(saved.totalStars, 6);
+    assert.equal(saved.gold, 4);
+    assert.equal(saved.shards, 2);
+    assert.ok(saved.rewards.every(reward => reward.claimed));
+    await click(player, 'M001 Realm Profile');
+    await waitLabel(player, 'Progression status', `${profile}  |  4 gold  |  2 shards`);
+    return { loss, first, second, saved, recoveredFrom503: true };
 }
 
 async function sellAndResummon(player) {

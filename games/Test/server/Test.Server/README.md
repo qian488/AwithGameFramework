@@ -36,6 +36,8 @@ M001 使用内存房间和每席凭证。双方入座后由 Test.Server 推进�
 
 `POST /trunk-duel/activities` 按 `profile` 查询活动列表、进度、周期和余额。`POST /trunk-duel/activities/claim` 接收 `profile`、`activityId` 和查询返回的 `periodKey`。服务端按 UTC 和已保存的玩法结果核对资格，活动收据与余额一同保存。当前周期内重复提交返回已领取状态，过期周期和条件不足返回 409。 [本机限时活动](../../design/trunk-reproduction/local-activities.md)
 
+`POST /trunk-duel/realm` 按 `profile` 查询异域幻境进度。`realm/formation` 保存三人阵容，`realm/start` 按 `stageId` 和 `fingerprint` 锁定挑战，`realm/settle` 按挑战 `id` 和 `commands` 复算终局，`realm/claim` 接收奖励的 `stars` 节点。五个入口均使用相同的本机档案昵称。档案 v6 同时保存幻境进度和最近结算，重启后可重新查询。 [异域幻境](../../design/trunk-reproduction/alien-realm.md)
+
 ## HTTPS 联调
 
 Test.Server 的探针、PvP 和成绩服务分别在各自端口监听 IPv4 回环地址。为联调主机提供带私钥的 PKCS#12 证书，并在启动进程的环境中设置证书密码和联调令牌。证书路径相对于配置文件目录解析。启用令牌验证时需要 TLS。HTTP 请求和 WebSocket 握手均使用 `Authorization: Bearer <token>`，状态、健康和就绪端点允许匿名访问。`MaxConcurrentWebSockets` 控制每个监听端口同时升级的 WebSocket 连接数量，默认为 128。

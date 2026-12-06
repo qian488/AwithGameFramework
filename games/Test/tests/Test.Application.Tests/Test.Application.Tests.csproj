@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Update="Fixtures/ContractSaves/*.save" CopyToOutputDirectory="PreserveNewest" />
+    <EmbeddedResource Include="../../configuration/Realm/Generated/RealmChapter.json" LogicalName="Test.TrunkDuel.Realm.Client.json" />
   </ItemGroup>
 </Project>
