@@ -33,6 +33,7 @@
         "games/Test/design/trunk-reproduction/prepare-strategy.md",
         "games/Test/design/trunk-reproduction/next-milestones.md",
         "games/Test/design/trunk-reproduction/m098-onboarding.md",
+        "games/Test/design/trunk-reproduction/local-activities.md",
         "games/Test/verify-m098.mjs",
         "games/Test/verify-trunk-duel-webgl.mjs"
                     ],

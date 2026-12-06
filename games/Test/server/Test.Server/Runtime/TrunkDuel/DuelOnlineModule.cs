@@ -53,6 +53,7 @@ namespace Test.Server.TrunkDuel
             rules = await DuelCatalog.LoadAsync(token);
             profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
             coop = new CoopGuardEndpoints(await CoopGuardCatalog.LoadAsync(rules, token), profileDirectory, utcNow, readiness);
+            await LoadActivitiesAsync(token);
             await ReplayPendingSettlementsAsync(token);
             web = hosting.Build(port, localDuel: true);
             web.Use(async (request, next) =>
@@ -72,6 +73,7 @@ namespace Test.Server.TrunkDuel
             web.MapPost("/trunk-duel/roster", (Func<RosterRequest, CancellationToken, Task<IResult>>)RosterAsync);
             web.MapPost("/trunk-duel/upgrade", (Func<UpgradeRequest, CancellationToken, Task<IResult>>)UpgradeAsync);
             MapHeroCollection();
+            MapActivities();
             web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
             web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
             web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);

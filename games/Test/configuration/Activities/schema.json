@@ -1,0 +1,22 @@
+{
+  "namespace": "Test.Application.Configuration",
+  "tables": [
+    {
+      "name": "DuelActivity",
+      "fields": [
+        { "name": "Id", "type": "int" },
+        { "name": "Key", "type": "string" },
+        { "name": "Title", "type": "string" },
+        { "name": "Description", "type": "string" },
+        { "name": "ProgressSource", "type": "string" },
+        { "name": "FirstStartUtc", "type": "string" },
+        { "name": "OpenDays", "type": "int" },
+        { "name": "ClaimDays", "type": "int" },
+        { "name": "RepeatDays", "type": "int" },
+        { "name": "Target", "type": "int" },
+        { "name": "RewardGold", "type": "int" },
+        { "name": "RewardShards", "type": "int" }
+      ]
+    }
+  ]
+}

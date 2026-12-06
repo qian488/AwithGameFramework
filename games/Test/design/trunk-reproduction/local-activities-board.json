@@ -1,0 +1,119 @@
+{
+  "version": 1,
+  "id": "test-local-activities-r3",
+  "brief": "games/Test/design/trunk-reproduction/local-activities.md",
+  "decisionSource": "用户委托设计并推进下一项大需求。本轮选定 Test 本机限时活动中心，参照 trunk 运营活动批量查询及活动时间窗口。",
+  "tickets": [
+    {
+      "id": "activities-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "记录两项活动的时间、条件、奖励、迁移和端到端路径。",
+        "readPaths": ["games/Test/design/trunk-reproduction/brief.md", "games/Test/design/trunk-reproduction/competitive-ops.md"],
+        "writePaths": ["games/Test/design/trunk-reproduction/local-activities.md", "games/Test/design/trunk-reproduction/local-activities-board.json"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["docs-verify"],
+        "requiredChecks": ["docs-verify"],
+        "acceptance": ["A1–A6. 每项规则均对应一个从档案或客户端入口可观察的验收结果。"]
+      }
+    },
+    {
+      "id": "activities-rules",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "用配置和显式 UTC 时间计算活动周期与可领取状态。",
+        "readPaths": ["games/Test/src/Test.Application/README.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileGoals.cs", "games/Test/configuration/Activities/schema.json", "games/Test/configuration/Activities/Data/DuelActivity.json"],
+        "writePaths": ["games/Test/configuration/Activities", "games/Test/src/Test.Application/Test.Application.csproj", "games/Test/src/Test.Application/Runtime/Generated/Activities", "games/Test/src/Test.Application/Runtime/Activities", "games/Test/tests/Test.Application.Tests/Activities"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": { "gameName": "Test" },
+        "acceptance": ["A1. 固定时钟覆盖两个活动全部阶段和端点，下一周得到独立的周期标识。"]
+      }
+    },
+    {
+      "id": "activities-profile",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "以已有完赛记录计算活动进度，在同一档案保存余额和领取收据。",
+        "readPaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs", "games/Test/src/Test.Application/Runtime/Coop/CoopGuardProgressStore.cs"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Activities.cs"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": { "gameName": "Test" },
+        "acceptance": ["A2. 仅合格的竞技完赛增加周挑战进度。", "A3. 合作活动使用原始首通记录。", "A4. 重复领取只写入一次奖励。", "A5. v4 档案迁入空活动收据并保留已有档案数据。"]
+      }
+    },
+    {
+      "id": "activities-http",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在本机服务登记活动查询和领奖入口，并提供客户端调用。",
+        "readPaths": ["games/Test/server/Test.Server/README.md", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.cs", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs"],
+        "writePaths": ["games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.cs", "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.Activities.cs", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs", "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Activities.cs"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": { "gameName": "Test" },
+        "acceptance": ["A1. 服务端按当前周期验证领取请求。", "A4. 重复请求从已保存的兑奖结果返回。", "A5. 查询响应包含两项活动且保持档案余额。"]
+      }
+    },
+    {
+      "id": "activities-unity",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "让玩家从已加载档案查看活动、领取奖励、处理请求失败并返回原档案。",
+        "readPaths": ["games/Test/README.md", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs"],
+        "writePaths": ["games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Activities.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Activities.cs.meta", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelBrowserEvidence.cs", "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelPlayerSmoke.cs", "games/Test/client/Unity/Assets/link.xml"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-unity-tests"],
+        "requiredChecks": ["game-unity-tests"],
+        "parameters": { "gameName": "Test", "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe" },
+        "acceptance": ["A6. 正式游戏档案入口可查看两项状态，查询失败后可刷新，领取后返回档案可核对余额。"]
+      }
+    },
+    {
+      "id": "activities-loopback-tests",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "使用固定时钟、真实 HTTP 和磁盘档案复跑活动边界、首次通关及并发领取。",
+        "readPaths": ["games/Test/server/Test.Server.Tests/TrunkDuel/DuelSeasonTaskTests.cs", "games/Test/server/Test.Server.Tests/TrunkDuel/DuelCollectionTests.cs", "games/Test/server/Test.Server.Tests/Coop/CoopGuardLoopbackTests.cs"],
+        "writePaths": ["games/Test/server/Test.Server.Tests/TrunkDuel/DuelActivityTests.cs", "games/Test/server/Test.Server.Tests/Coop/CoopGuardLoopbackTests.cs", "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelActivityProfileTests.cs"],
+        "protectedPaths": ["src", "adapters", "tools", "samples"],
+        "allowedTools": ["game-dev"],
+        "requiredChecks": ["game-dev"],
+        "parameters": { "gameName": "Test" },
+        "acceptance": ["A1–A5. 真实服务路径覆盖开放与到期、进度资格、旧档保留、并发领取与重启重试。"]
+      }
+    },
+    {
+      "id": "activities-player-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": ["activities-rules", "activities-profile", "activities-http", "activities-unity", "activities-loopback-tests"],
+      "scope": {
+        "objective": "从 Windows Player 与 Chromium WebGL 的实际活动入口验证页面与收据。",
+        "readPaths": ["games/Test/README.md", "games/Test/design/trunk-reproduction/verification.md"],
+        "writePaths": ["games/Test/README.md", "games/Test/module.json", "games/Test/server/Test.Server/README.md", "games/Test/verify-trunk-duel.mjs", "games/Test/verify-trunk-duel-webgl.mjs", "docs/validation/latest.md"],
+        "protectedPaths": ["src", "adapters", "tools", "samples", "games/Test/client/Unity/Packages/com.awithgameframe.workspace"],
+        "allowedTools": ["game-unity-tests", "docs-verify", "portable-verify"],
+        "requiredChecks": ["game-unity-tests", "docs-verify", "portable-verify"],
+        "parameters": { "gameName": "Test", "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe" },
+        "acceptance": ["A6. Windows 与 Chromium 用本机服务打开活动、领取并看到余额。保留两端 Unity 版本、启动参数、步骤和报告。"]
+      }
+    }
+  ]
+}

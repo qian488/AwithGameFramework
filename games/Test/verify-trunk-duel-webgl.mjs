@@ -12,11 +12,11 @@ import { parseArgs } from 'node:util';
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
     serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' },
-    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }
+    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }, activities: { type: 'boolean' }
 } });
 if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
-    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.serve].filter(Boolean).length > 1)
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial or --coop, or use --serve.');
+    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.activities, options.serve].filter(Boolean).length > 1)
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial, --coop or --activities, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -67,7 +67,7 @@ try {
         report.browserVersion = browser.version();
         const url = origin + '/?awith-trunk-duel-smoke=1';
         if (options.tutorial) report.tutorial = await verifyTutorial(url);
-        else if (options.coop) report.coop = await verifyCoop(url, origin);
+        else if (options.coop || options.activities) report.coop = await verifyCoop(url, origin);
         else await verifyDuel(url, origin);
         report.passed = report.errors.length === 0;
         report.runtimeVerified = report.passed;
@@ -147,7 +147,7 @@ function startBackend(configuration) {
 async function serve(request, response, backendPort) {
     try {
         const url = new URL(request.url, 'http://127.0.0.1');
-        if (/^\/trunk-duel\/(?:(?:coop|collection)\/)?[a-z-]+$/.test(url.pathname)) {
+        if (/^\/trunk-duel\/(?:(?:coop|collection|activities)\/)?[a-z-]+$/.test(url.pathname)) {
             const upstream = forward({ hostname: '127.0.0.1', port: backendPort, path: url.pathname,
                 method: request.method, headers: { ...request.headers, host: `127.0.0.1:${backendPort}` }, agent: false }, incoming => {
                 response.writeHead(incoming.statusCode, incoming.headers);
@@ -201,7 +201,7 @@ async function openPage(name, url) {
         } else {
             if (messages.length < 100) messages.push({ type: message.type(), text });
             const interruptedPoll = session.simulatingDisconnect && /status of 503/.test(text) &&
-                /\/trunk-duel\/(?:coop\/)?state$/.test(message.location().url);
+                /\/trunk-duel\/(?:(?:coop\/)?state|activities)$/.test(message.location().url);
             if (message.type() === 'error' && !interruptedPoll) report.errors.push(`${name}: ${text}`);
         }
     });
@@ -571,6 +571,12 @@ async function verifyCoop(url, origin) {
     assert.equal(firstClear.firstEncounter, secondClear.firstEncounter);
     await capture(host, 'coop-shared-victory');
 
+    if (options.activities) {
+        await click(host, 'Close progression');
+        report.activities = await verifyActivities(host, origin, profiles[0]);
+        return { firstClear, secondClear };
+    }
+
     await Promise.all(players.map(player => click(player, 'Close progression')));
     await Promise.all(players.map(openCoop));
     await click(host, 'Co-op Stage');
@@ -587,6 +593,41 @@ async function verifyCoop(url, origin) {
     await waitState(host, state => label(state, 'Progression status') === 'Room abandoned', 'abandonment visible');
     return { missedPolls, resumedWave: resumed.wave, foodAfterSale: beforeSale + 1, final: final[0],
         firstClear, secondClear, rematch: { room: rematch, stage: rematchStart.stage, outcome: host.coop.match.outcome } };
+}
+
+async function verifyActivities(session, origin, profile) {
+    const activityId = 'coop-first-clear';
+    const claim = `M001 Activity Claim ${activityId}`;
+    const before = await postJson(session, origin, 'activities', { profile });
+    assert.ok(before.activities.find(activity => activity.id === activityId).canClaim, 'The co-op campaign must be open for this smoke.');
+    await click(session, 'M001 Profile');
+    await type(session, 'M001 Profile Name', profile);
+    await click(session, 'M001 Load Profile');
+    await waitLabel(session, 'Progression status', profile);
+    await waitLabel(session, 'M001 Competitive Stats', 'Rating');
+    await click(session, 'M001 Activities');
+    await waitLabel(session, 'M001 Activity Details competitive-week', '0 / 2');
+    await waitLabel(session, `M001 Activity Details ${activityId}`, '1 / 1');
+    await waitLabel(session, `${claim} Caption`, 'Claim reward');
+    assert.deepEqual((await postJson(session, origin, 'activities', { profile })).shards, before.shards);
+    await capture(session, 'activities-claimable');
+
+    const query = origin + '/trunk-duel/activities';
+    session.simulatingDisconnect = true;
+    await session.page.route(query, route => route.fulfill({ status: 503 }));
+    await click(session, 'M001 Activity Refresh');
+    await waitLabel(session, 'Progression status', 'Activities unavailable');
+    await session.page.unroute(query);
+    session.simulatingDisconnect = false;
+    await click(session, 'M001 Activity Refresh');
+    await waitLabel(session, `${claim} Caption`, 'Claim reward');
+    await click(session, claim);
+    const claimed = await waitLabel(session, `${claim} Caption`, 'Claimed');
+    const balance = await waitLabel(session, 'Progression status', `${before.shards + 2} shards`);
+    await capture(session, 'activities-claimed');
+    await click(session, 'M001 Activity Back');
+    await waitLabel(session, 'Progression status', `${profile}  |  ${before.gold} gold  |  ${before.shards + 2} shards`);
+    return { profile, claimed, balance, recoveredFrom503: true };
 }
 
 async function sellAndResummon(player) {

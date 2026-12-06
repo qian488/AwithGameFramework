@@ -43,9 +43,10 @@ namespace Test.Client.TrunkDuel
                 await ShowcasePlayerSmoke.Playing(hub);
                 var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
                 ShowcasePlayerSmoke.Need(duel != null && duel.Initialized, "M001 duel scene");
-                if (scenario == "coop")
+                if (scenario is "coop" or "activities")
                 {
                     await VerifyCoopAsync(duel, output, report, host);
+                    if (scenario == "activities") await VerifyActivitiesAsync(duel, output, report, host);
                     await Press(duel, "Return to Showcase");
                     await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
                     report.passed = true;
@@ -194,6 +195,63 @@ namespace Test.Client.TrunkDuel
             await WaitForProfileStatus(duel, "Victory  |  First clear saved");
             report.result = CoopMarker(duel.CoopState).snapshot;
             Emit(output, "settled", CoopMarker(duel.CoopState));
+            await Press(duel, "Close progression");
+        }
+
+        private static async Task VerifyActivitiesAsync(TrunkDuelView duel, string output, SmokeReport report, bool host)
+        {
+            const string coopId = "coop-first-clear";
+            const string competitiveId = "competitive-week";
+            string name = host ? "coop-player-host" : "coop-player-guest";
+            int port = int.Parse(RainPassCamp.Argument("-trunk-duel-port"));
+            using var client = new DuelOnlineClient(port);
+            var before = await client.ActivitiesAsync(name);
+            var expected = before.Activities.Single(activity => activity.Id == coopId);
+            await Press(duel, "M001 Profile");
+            SetProfileName(duel, name);
+            await Press(duel, "M001 Load Profile");
+            await WaitForProfileStatus(duel, $"{name}  |  {before.Gold} gold  |  {before.Shards} shards");
+            await Press(duel, "M001 Activities");
+            await WaitForTextAsync(duel, "M001 Activity Server Time", text => text.EndsWith("UTC", StringComparison.Ordinal));
+            await WaitForTextAsync(duel, $"M001 Activity Details {competitiveId}", text => text.EndsWith("0 / 2", StringComparison.Ordinal));
+            report.activity = await WaitForTextAsync(duel, $"M001 Activity Details {coopId}",
+                text => text.EndsWith($"{expected.Progress} / {expected.Target}", StringComparison.Ordinal));
+            var claim = Find<Button>(duel, $"M001 Activity Claim {coopId}");
+            ShowcasePlayerSmoke.Need(claim.IsInteractable() == expected.CanClaim, "Co-op activity eligibility matches the server");
+            var opened = await client.ActivitiesAsync(name);
+            ShowcasePlayerSmoke.Need(opened.Gold == before.Gold && opened.Shards == before.Shards &&
+                !opened.Activities.Single(activity => activity.Id == coopId).Claimed, "Opening activities only reads the reward state");
+
+            if (!host)
+            {
+                Emit(output, "activities-open", report);
+                await WaitFile(output, "interrupt-activities");
+                await Press(duel, "M001 Activity Refresh");
+                await WaitForProfileStatus(duel, "Activities unavailable");
+                report.activityFailure = await WaitForTextAsync(duel, "M001 Activity Notice",
+                    text => text == "Could not load activities from the local server.");
+                Emit(output, "activities-unavailable", report);
+                await WaitFile(output, "restore-activities");
+                await Press(duel, "M001 Activity Refresh");
+                await WaitForProfileStatus(duel, $"Activities  |  {before.Gold} gold  |  {before.Shards} shards");
+                report.activityRecovered = true;
+            }
+
+            int shards = before.Shards;
+            if (expected.CanClaim)
+            {
+                await Press(duel, $"M001 Activity Claim {coopId}");
+                await WaitForTextAsync(duel, $"M001 Activity Claim {coopId} Caption", text => text.StartsWith("Claimed", StringComparison.Ordinal));
+                shards += expected.RewardShards;
+                var saved = await client.ActivitiesAsync(name);
+                ShowcasePlayerSmoke.Need(saved.Shards == shards, "Co-op activity adds the configured shards once");
+                report.activityClaimed = true;
+            }
+
+            await Press(duel, "M001 Activity Refresh");
+            await WaitForProfileStatus(duel, $"Activities  |  {before.Gold} gold  |  {shards} shards");
+            await Press(duel, "M001 Activity Back");
+            report.activityBalance = await WaitForProfileStatus(duel, $"{name}  |  {before.Gold} gold  |  {shards} shards");
             await Press(duel, "Close progression");
         }
 
@@ -668,10 +726,11 @@ namespace Test.Client.TrunkDuel
         private sealed class SmokeReport
         {
             public string version, role, room, newRoom, result, error;
-            public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus, formation;
+            public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus, formation, activity, activityBalance,
+                activityFailure;
             public CompetitiveEvidence competitive;
             public int winner, collectionSummon;
-            public bool passed;
+            public bool passed, activityClaimed, activityRecovered;
         }
 
         [Serializable]

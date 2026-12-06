@@ -28,7 +28,10 @@ namespace Test.Server.Tests
             var options = new ServerOptions { DuelPort = port, DuelProfileDirectory = archive.FullName };
             var readiness = new ServerReadinessState("coop-guard-loopback");
             using var hosting = new ServerWebHosting(options);
-            var module = new DuelOnlineModule(options, hosting, readiness);
+            var beforeActivity = new DateTimeOffset(2026, 11, 30, 23, 59, 59, TimeSpan.Zero);
+            var duringActivity = new DateTimeOffset(2026, 12, 4, 12, 0, 0, TimeSpan.Zero);
+            var now = beforeActivity;
+            var module = new DuelOnlineModule(options, hosting, readiness, () => now);
             try
             {
                 await module.StartAsync(null, token);
@@ -99,21 +102,63 @@ namespace Test.Server.Tests
                 Assert.That(finished.Match.Outcome, Is.EqualTo(CoopGuardOutcome.Victory));
                 var guestFinish = await second.CoopStateAsync(guest.RoomCode, guest.SeatToken, token);
                 Assert.That(JsonConvert.SerializeObject(guestFinish.Match), Is.EqualTo(JsonConvert.SerializeObject(finished.Match)));
-                var progress = await first.CoopProgressAsync("guard-alpha", token);
-                for (int attempt = 0; !progress.Cleared && attempt < 100; attempt++)
+                async Task<CoopGuardProgress> WaitForFirstClearAsync(string profile)
                 {
-                    await Task.Delay(20, token);
-                    progress = await first.CoopProgressAsync("guard-alpha", token);
+                    var progress = await first.CoopProgressAsync(profile, token);
+                    for (int attempt = 0; !progress.Cleared && attempt < 100; attempt++)
+                    {
+                        await Task.Delay(20, token);
+                        progress = await first.CoopProgressAsync(profile, token);
+                    }
+                    Assert.That(progress.Cleared, Is.True);
+                    return progress;
                 }
-                Assert.That(progress.Cleared, Is.True);
-                Assert.That((await second.CoopProgressAsync("guard-beta", token)).FirstEncounter, Is.EqualTo(progress.FirstEncounter));
+                var prior = await WaitForFirstClearAsync("guard-alpha");
+                Assert.That(prior.FirstClearedAt, Is.EqualTo(beforeActivity));
+                Assert.That((await second.CoopProgressAsync("guard-beta", token)).FirstEncounter, Is.EqualTo(prior.FirstEncounter));
+
+                now = duringActivity;
+                const string eligible = "guard-fresh";
+                const string returning = "guard-beta";
+                host = await first.CreateCoopAsync(eligible, "lantern-watch", token);
+                guest = await second.JoinCoopAsync(returning, host.RoomCode, token);
+                firstSeq = host.Sequence;
+                secondSeq = guest.Sequence;
+                await PrepareAsync(1);
+                Assert.That((await FinishWaveAsync()).Match.Wave, Is.EqualTo(2));
+                await PrepareAsync(2);
+                Assert.That((await FinishWaveAsync()).Match.Outcome, Is.EqualTo(CoopGuardOutcome.Victory));
+                Assert.That((await second.CoopStateAsync(guest.RoomCode, guest.SeatToken, token)).Match.Outcome,
+                    Is.EqualTo(CoopGuardOutcome.Victory));
+
+                var firstClear = await WaitForFirstClearAsync(eligible);
+                Assert.That(firstClear.FirstClearedAt, Is.EqualTo(duringActivity));
+                Assert.That(firstClear.FirstEncounter, Is.Not.EqualTo(prior.FirstEncounter));
+                var returningClear = await second.CoopProgressAsync(returning, token);
+                Assert.That((returningClear.FirstEncounter, returningClear.FirstClearedAt),
+                    Is.EqualTo((prior.FirstEncounter, prior.FirstClearedAt)));
+                var activity = (await first.ActivitiesAsync(eligible, token)).Activities.Single(item => item.Id == "coop-first-clear");
+                var returningActivity = (await second.ActivitiesAsync(returning, token)).Activities.Single(item => item.Id == activity.Id);
+                Assert.That((activity.Progress, activity.CanClaim), Is.EqualTo((1, true)));
+                Assert.That((returningActivity.Progress, returningActivity.CanClaim), Is.EqualTo((0, false)));
+                var blockedReward = Assert.ThrowsAsync<DuelOnlineException>(() =>
+                    second.ClaimActivityRewardAsync(returning, activity.Id, activity.PeriodKey, token));
+                Assert.That(blockedReward.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+                var rewards = await Task.WhenAll(first.ClaimActivityRewardAsync(eligible, activity.Id, activity.PeriodKey, token),
+                    second.ClaimActivityRewardAsync(eligible.ToUpperInvariant(), activity.Id, activity.PeriodKey, token));
+                Assert.That(rewards.Select(reward => reward.Shards), Is.All.EqualTo(2));
+                Assert.That(rewards.Select(reward => reward.Activities.Single(item => item.Id == activity.Id).Claimed), Is.All.True);
+                Assert.That((await second.ProfileAsync("guard-beta", token)).Shards, Is.Zero);
                 var interrupted = await first.CreateCoopAsync("guard-gamma", "ember-crossing", token);
                 await second.JoinCoopAsync("guard-delta", interrupted.RoomCode, token);
                 await module.StopAsync(null, token);
-                module = new DuelOnlineModule(options, hosting, readiness);
+                module = new DuelOnlineModule(options, hosting, readiness, () => now);
                 await module.StartAsync(null, token);
-                Assert.That((await first.CoopProgressAsync("guard-alpha", token)).FirstEncounter, Is.EqualTo(progress.FirstEncounter));
-                Assert.That((await second.CoopProgressAsync("guard-beta", token)).FirstEncounter, Is.EqualTo(progress.FirstEncounter));
+                Assert.That((await first.CoopProgressAsync("guard-alpha", token)).FirstEncounter, Is.EqualTo(prior.FirstEncounter));
+                Assert.That((await second.CoopProgressAsync(returning, token)).FirstEncounter, Is.EqualTo(prior.FirstEncounter));
+                Assert.That((await first.CoopProgressAsync(eligible, token)).FirstEncounter, Is.EqualTo(firstClear.FirstEncounter));
+                var retriedReward = await first.ClaimActivityRewardAsync(eligible, activity.Id, activity.PeriodKey, token);
+                Assert.That(retriedReward.Shards, Is.EqualTo(2));
                 var missing = Assert.ThrowsAsync<DuelOnlineException>(() =>
                     first.CoopStateAsync(interrupted.RoomCode, interrupted.SeatToken, token));
                 Assert.That(missing.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));

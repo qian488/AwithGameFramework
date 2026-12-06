@@ -82,7 +82,8 @@ namespace Test.Client.TrunkDuel
                 labels = FindObjectsOfType<Text>().Where(label => label.isActiveAndEnabled &&
                     (Labels.Contains(label.name) || label.name.StartsWith("M001 Match History Entry ", StringComparison.Ordinal) ||
                      label.name.StartsWith("M001 Leaderboard Row ", StringComparison.Ordinal) ||
-                     label.name.StartsWith("M001 Replay ", StringComparison.Ordinal)))
+                     label.name.StartsWith("M001 Replay ", StringComparison.Ordinal) ||
+                     label.name.StartsWith("M001 Activity ", StringComparison.Ordinal)))
                     .OrderBy(label => label.name, StringComparer.Ordinal)
                     .Select(label => new VisibleLabel { name = label.name, value = label.text }).ToArray()
             });

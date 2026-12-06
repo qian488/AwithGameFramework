@@ -11,8 +11,9 @@ const [assemblyArgument, playerArgument, outputArgument, ...extra] = process.arg
 const competitive = extra.length === 1 && extra[0] === '--competitive';
 const strategy = extra.length === 1 && extra[0] === '--strategy';
 const coop = extra.length === 1 && extra[0] === '--coop';
-if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy && !coop))
-    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive, --strategy or --coop.');
+const activities = extra.length === 1 && extra[0] === '--activities';
+if (!assemblyArgument || !playerArgument || !outputArgument || (extra.length && !competitive && !strategy && !coop && !activities))
+    throw new Error('Pass Test.Server.dll, the ShowcaseHub Windows Player, a new report directory, and optionally --competitive, --strategy, --coop or --activities.');
 
 const assembly = resolve(assemblyArgument);
 const player = resolve(playerArgument);
@@ -24,8 +25,10 @@ const children = [];
 const report = { passed: false };
 const proxy = createServer((incoming, outgoing) => {
     const isState = incoming.method === 'POST' && (incoming.url === '/trunk-duel/state' || incoming.url === '/trunk-duel/coop/state');
-    if (dropPolling && isState) {
-        ++droppedPolls;
+    const isActivityQuery = incoming.method === 'POST' && incoming.url === '/trunk-duel/activities';
+    if ((dropPolling && isState) || (dropActivityQuery && isActivityQuery)) {
+        if (isState) ++droppedPolls;
+        if (isActivityQuery) ++droppedActivityQueries;
         incoming.resume();
         outgoing.writeHead(503, { connection: 'close' }).end();
         return;
@@ -46,6 +49,8 @@ const proxy = createServer((incoming, outgoing) => {
 let serverPort;
 let dropPolling = false;
 let droppedPolls = 0;
+let dropActivityQuery = false;
+let droppedActivityQueries = 0;
 let missingRoomResponses = 0;
 
 try {
@@ -58,7 +63,7 @@ try {
     let server = await startServer(configuration, 'server-initial');
     if (competitive) report.competitive = await verifyCompetitive(server, configuration);
     else if (strategy) report.strategy = await verifyStrategy(proxyPort);
-    else if (coop) report.coop = await verifyCoop(proxyPort);
+    else if (coop || activities) report.coop = await verifyCoop(proxyPort, activities ? 'activities' : 'coop');
     else await verifyRooms(server, configuration, proxyPort);
     report.passed = true;
 } catch (error) {
@@ -164,8 +169,8 @@ async function verifyStrategy(proxyPort) {
     return { room, sale, choices, droppedPolls, paused, resumed, terminal, reset, players: await completedPlayers(players) };
 }
 
-async function verifyCoop(proxyPort) {
-    const players = await startPlayers('coop', serverPort, proxyPort);
+async function verifyCoop(proxyPort, scenario) {
+    const players = await startPlayers(scenario, serverPort, proxyPort);
     const room = (await joined(players)).room;
     dropPolling = true;
     const paused = await stage(players[0], 'paused');
@@ -178,7 +183,22 @@ async function verifyCoop(proxyPort) {
     assert.equal(settled[0].round, 2);
     assert.equal(settled[0].snapshot, settled[1].snapshot);
     assert.match(settled[0].snapshot, /^Victory:/);
-    return { room, reconnect: { droppedPolls, paused }, settled, players: await completedPlayers(players) };
+    if (scenario === 'activities') {
+        const guest = players[1];
+        await stage(guest, 'activities-open');
+        dropActivityQuery = true;
+        await signal([guest], 'interrupt-activities');
+        await stage(guest, 'activities-unavailable');
+        assert.equal(droppedActivityQueries, 1);
+        dropActivityQuery = false;
+        await signal([guest], 'restore-activities');
+    }
+    const completed = await completedPlayers(players);
+    if (scenario === 'activities') {
+        assert.equal(completed[1].activityRecovered, true);
+        assert.ok(completed[1].activityFailure);
+    }
+    return { room, reconnect: { droppedPolls, paused }, settled, players: completed };
 }
 
 async function verifyCompetitive(server, configuration) {

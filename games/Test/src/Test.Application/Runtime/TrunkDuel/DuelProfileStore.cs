@@ -17,7 +17,7 @@ namespace Test.Application.TrunkDuel
     public sealed partial class DuelProfileStore
     {
         private const int Slot = 0;
-        private const int SchemaVersion = 4;
+        private const int SchemaVersion = 5;
         private const string ProfilePrefix = "profile-";
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex ProfileName = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,23}\z", RegexOptions.CultureInvariant);
@@ -201,7 +201,7 @@ namespace Test.Application.TrunkDuel
 
         private async Task<TResult> WithProfileAsync<TResult>(string name,
             Func<string, ProfileSave, VersionedSaveService<ProfileSave>, Task<TResult>> action, CancellationToken token,
-            DateTimeOffset? observedAt = null)
+            DateTimeOffset? observedAt = null, bool persistNormalization = true)
         {
             if (!IsValidName(name)) throw new ArgumentException("Use 1–24 ASCII letters, digits, hyphens or underscores, starting with a letter or digit.", nameof(name));
             string key = name.ToLowerInvariant();
@@ -214,7 +214,7 @@ namespace Test.Application.TrunkDuel
                 var store = new VersionedSaveService<ProfileSave>(location, Serializer, SchemaVersion,
                     new[] { new SaveMigration(1, 2, MigrateAsync),
                         new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)),
-                        new SaveMigration(3, 4, MigrateCollectionAsync) },
+                        new SaveMigration(3, 4, MigrateCollectionAsync), new SaveMigration(4, 5, MigrateActivityRewardsAsync) },
                     maxSlots: 1);
                 var loaded = await store.LoadAsync(Slot, token).ConfigureAwait(false);
                 var save = loaded.Status == SaveLoadStatus.NotFound
@@ -229,6 +229,7 @@ namespace Test.Application.TrunkDuel
                 }
                 Validate(save);
                 ValidateCollection(save);
+                ValidateActivityRewards(save);
                 var currentCompetitive = save.Competitive.State;
                 var normalized = DuelCompetitiveRules.Normalize(currentCompetitive, now);
                 if (!ReferenceEquals(normalized, currentCompetitive))
@@ -237,7 +238,7 @@ namespace Test.Application.TrunkDuel
                     competitiveChanged = true;
                 }
                 token.ThrowIfCancellationRequested();
-                if (competitiveChanged) await SaveAsync(store, save, token).ConfigureAwait(false);
+                if (competitiveChanged && persistNormalization) await SaveAsync(store, save, token).ConfigureAwait(false);
                 return await action(key, save, store).ConfigureAwait(false);
             }
             finally { gate.Release(); }
@@ -323,6 +324,7 @@ namespace Test.Application.TrunkDuel
                 = new Dictionary<Guid, SavedReceipt>();
             public bool WelcomeMailClaimed { get; set; }
             public HashSet<DateTimeOffset> ClaimedActivities { get; set; } = new HashSet<DateTimeOffset>();
+            public HashSet<string> ClaimedActivityRewards { get; set; } = new HashSet<string>(StringComparer.Ordinal);
             public CompetitiveSave Competitive { get; set; }
             public CollectionSave Collection { get; set; }
         }

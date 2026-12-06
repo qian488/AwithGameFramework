@@ -262,9 +262,12 @@ namespace Test.Client.TrunkDuel
             var heroes = profile.Candidates.Select(id => soloMatch.Rules.Heroes.First(hero => hero.Id == id)).ToArray();
             AddText(progressionRows, "Candidate order", string.Join("  /  ", heroes.Select(hero =>
                 $"{hero.Name} Lv {profile.Heroes.First(item => item.HeroId == hero.Id).Level}")), 30);
-            AddButton(progressionRows, "M001 Rotate Roster", "Move first candidate to last", () =>
+            var rosterActions = AddProfileButtonRow("M001 Roster and Activities");
+            AddButton(rosterActions, "M001 Rotate Roster", "Move first candidate to last", () =>
                 _ = ChangeProfileAsync(() => OnlineClient.SaveCandidatesAsync(profile.Name,
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
+            string activityProfile = profile.Name;
+            AddButton(rosterActions, "M001 Activities", "Activities", () => _ = OpenActivitiesAsync(activityProfile));
             var profileActions = AddProfileButtonRow("M001 Profile Actions");
             AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
             AddCollectionEntry(profileActions);

@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test M001 本机限时活动中心（2026-12-06）
+
+- Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。两个 Windows Release Player 完成合作守关，经档案活动页各领取 2 碎片并刷新读回。Chrome **158.0.8127.38** 的 WebGL Release 走通合作首通、活动查询、503 后刷新恢复、领奖及返回档案。运行报告位于 `artifacts/game-unity/Test/20261206-185557-b40a2649/ActivityWindows/report.json` 与 `artifacts/local-activities/chromium-verified/report.json`。
+- 固定 UTC 的回环 HTTP 覆盖真实竞技完赛、房间码与弃权排除、两项活动领奖、并发重复和重启。v4 档案迁移保留余额、阵容和旧收据。Test 开发检查通过 Domain **67/67**、Application **168/168**、Server **30/30** 及本机服务冒烟。仓库标准检查通过。 [活动规则与复跑](../../games/Test/design/trunk-reproduction/local-activities.md)
+
 ## Test 新手、合作、英雄阵容与战报（2026-12-06）
 
 - Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 用真实指针完成 M098 新手两回合，从重启或同源刷新恢复第二回合，再进入 M001 练习。报告位于 `artifacts/m098/windows-164355/report.json` 和 `artifacts/m098/webgl-164114/report.json`。

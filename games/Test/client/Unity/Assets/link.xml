@@ -16,6 +16,8 @@
     <type fullname="Test.Application.Coop.CoopGuardOnlineState" preserve="all" />
     <type fullname="Test.Application.Coop.CoopGuardSnapshot" preserve="all" />
     <type fullname="Test.Application.Coop.CoopGuardProgress" preserve="all" />
+    <type fullname="Test.Application.Activities.DuelActivityOverview" preserve="all" />
+    <type fullname="Test.Application.Activities.DuelActivityItem" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSeatSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelFighterSnapshot" preserve="all" />
