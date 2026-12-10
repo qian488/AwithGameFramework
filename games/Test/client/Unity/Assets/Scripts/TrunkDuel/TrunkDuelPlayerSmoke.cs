@@ -33,9 +33,10 @@ namespace Test.Client.TrunkDuel
                 string scenario = RainPassCamp.Argument("-trunk-duel-pvp-scenario");
                 bool host = report.role == "host";
                 var hub = await ShowcasePlayerSmoke.ReadyAsync();
-                if (scenario == "competitive" || scenario == "competitive-reopen")
+                if (scenario is "competitive" or "competitive-reopen" or "journey" or "journey-reopen")
                 {
-                    await RunCompetitiveAsync(output, report, hub, host, scenario == "competitive-reopen");
+                    await RunCompetitiveAsync(output, report, hub, host,
+                        scenario is "competitive-reopen" or "journey-reopen", scenario is "journey" or "journey-reopen");
                     report.passed = true;
                     return;
                 }
@@ -430,7 +431,8 @@ namespace Test.Client.TrunkDuel
             await WaitFile(output, "return");
         }
 
-        private static async Task RunCompetitiveAsync(string output, SmokeReport report, ShowcaseHub hub, bool host, bool reopen)
+        private static async Task RunCompetitiveAsync(string output, SmokeReport report, ShowcaseHub hub, bool host,
+            bool reopen, bool journey)
         {
             report.profile = RainPassCamp.Argument("-trunk-duel-pvp-profile");
             string matchNumber = RainPassCamp.Argument("-trunk-duel-pvp-match-number");
@@ -445,6 +447,13 @@ namespace Test.Client.TrunkDuel
                 await Press(duel, "M001 Profile");
                 SetProfileName(duel, report.profile);
                 await Press(duel, "M001 Load Profile");
+                if (journey)
+                {
+                    await VerifyJourneyAsync(duel, output, report, reopen: true);
+                    await Press(duel, "Return to Showcase");
+                    await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+                    return;
+                }
                 await VerifyCompetitivePanelsAsync(duel, report, alreadyClaimed: true);
                 await VerifyHeroCollectionAsync(duel, report);
                 return;
@@ -492,13 +501,67 @@ namespace Test.Client.TrunkDuel
             var afterRetry = await server.ProfileAsync(report.profile);
             ShowcasePlayerSmoke.Need(afterRetry.Competitive.Rating == report.competitive.after &&
                 afterRetry.Competitive.CompletedMatches == report.competitive.matches, "Competitive settlement retry preserves rating and matches");
-            if (host && matchNumber == "3")
+            if (host && journey)
+            {
+                await Press(duel, "M001 Profile");
+                await VerifyJourneyAsync(duel, output, report, reopen: false);
+            }
+            else if (host && matchNumber == "3")
             {
                 await Press(duel, "M001 Profile");
                 await VerifyCompetitivePanelsAsync(duel, report, alreadyClaimed: false);
             }
             await Press(duel, "Return to Showcase");
             await ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel);
+        }
+
+        private static async Task VerifyJourneyAsync(TrunkDuelView duel, string output, SmokeReport report, bool reopen)
+        {
+            int port = int.Parse(RainPassCamp.Argument("-trunk-duel-port"));
+            using var server = new DuelOnlineClient(port);
+            var initial = await server.JourneyAsync(report.profile);
+            await Press(duel, "M001 Journey");
+            await WaitForTextAsync(duel, "M001 Journey Chapter 1", text => text.Contains("1 / 1"));
+            if (!reopen)
+            {
+                ShowcasePlayerSmoke.Need(!Find<Button>(duel, "M001 Journey Deliver 2").IsInteractable(), "The second chapter starts locked");
+                await Press(duel, "M001 Journey Deliver 1");
+                report.journeySent = await WaitForTextAsync(duel, "M001 Journey Inbox Caption", text => text.Contains("1 unread"));
+                string balanceBeforeClaim = $"{initial.Gold} gold  |  {initial.Shards} shards";
+                await WaitForProfileStatus(duel, "Main Journey  |  " + balanceBeforeClaim);
+                await Press(duel, "M001 Journey Inbox");
+                await WaitForTextAsync(duel, "M001 Journey Mail 1 Caption", text => text.EndsWith("Unread"));
+                await Press(duel, "M001 Journey Mail 1");
+                await WaitForTextAsync(duel, "M001 Journey Message State", text => text == "Reward ready");
+                await Press(duel, "M001 Journey Back Inbox");
+                await WaitForTextAsync(duel, "M001 Journey Unread", text => text == "0 unread");
+                report.journeyRead = await WaitForTextAsync(duel, "M001 Journey Mail 1 Caption", text => text.EndsWith("Read"));
+                await Press(duel, "M001 Journey Mail 1");
+                await WaitForProfileStatus(duel, "First Steps  |  " + balanceBeforeClaim);
+
+                Emit(output, "journey-before-claim", report);
+                await WaitFile(output, "interrupt-journey");
+                await Press(duel, "M001 Journey Claim 1");
+                report.journeyFailure = await WaitForProfileStatus(duel, "Journey unavailable. Try again or refresh.");
+                Emit(output, "journey-claim-failed", report);
+                await WaitFile(output, "resume-journey");
+                await Press(duel, "M001 Journey Claim 1");
+                report.journeyClaim = await WaitForTextAsync(duel, "M001 Journey Message State", text => text == "Reward claimed");
+                await WaitForProfileStatus(duel, $"First Steps  |  {initial.Gold + 4} gold  |  {initial.Shards} shards");
+                await Press(duel, "M001 Journey Back Inbox");
+            }
+            else await Press(duel, "M001 Journey Inbox");
+
+            report.journeyReadback = await WaitForTextAsync(duel, "M001 Journey Mail 1 Caption", text => text.EndsWith("Claimed"));
+            await WaitForTextAsync(duel, "M001 Journey Unread", text => text == "0 unread");
+            await Press(duel, "M001 Journey Mail 1");
+            await WaitForTextAsync(duel, "M001 Journey Message State", text => text == "Reward claimed");
+            ShowcasePlayerSmoke.Need(!Find<Button>(duel, "M001 Journey Claim 1").IsInteractable(), "The claimed mail cannot be claimed again");
+
+            await Press(duel, "M001 Journey Profile");
+            int expectedGold = initial.Gold + (reopen ? 0 : 4);
+            report.journeyBalance = await WaitForProfileStatus(duel, $"{report.profile}  |  {expectedGold} gold  |  {initial.Shards} shards");
+            await Press(duel, "Close progression");
         }
 
         private static void SetProfileName(TrunkDuelView duel, string name) => Find<InputField>(duel, "M001 Profile Name").text = name;
@@ -823,6 +886,7 @@ namespace Test.Client.TrunkDuel
             public string profile, reward, earnedBalance, upgradedRoster, mailBalance, mailStatus, formation, activity, activityBalance,
                 activityFailure;
             public string realmDefeat, realmFailure, realmFirstClear, realmSecondClear, realmStars, realmBalance;
+            public string journeySent, journeyRead, journeyFailure, journeyClaim, journeyReadback, journeyBalance;
             public CompetitiveEvidence competitive;
             public int winner, collectionSummon;
             public bool passed, activityClaimed, activityRecovered;

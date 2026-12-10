@@ -20,6 +20,7 @@
     <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuelTrial.json" LogicalName="Test.TrunkDuel.Trials.json" />
     <EmbeddedResource Include="Runtime/Generated/Activities/DuelActivity.json" LogicalName="Test.TrunkDuel.Activities.json" />
     <EmbeddedResource Include="Runtime/Generated/Realm/RealmChapter.json" LogicalName="Test.TrunkDuel.Realm.json" />
+    <EmbeddedResource Include="Runtime/Generated/Journey/JourneyChapter.json" LogicalName="Test.TrunkDuel.Journey.json" />
     <ProjectReference Include="../Test.Domain/Test.Domain.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Data/AwithGameFrame.Data.csproj" />

@@ -1,0 +1,17 @@
+{
+  "namespace": "Test.Application.Configuration",
+  "tables": [
+    {
+      "name": "JourneyChapter",
+      "fields": [
+        { "name": "Id", "type": "int" },
+        { "name": "Title", "type": "string" },
+        { "name": "Objective", "type": "string" },
+        { "name": "Source", "type": "string" },
+        { "name": "Target", "type": "int" },
+        { "name": "Gold", "type": "int" },
+        { "name": "Shards", "type": "int" }
+      ]
+    }
+  ]
+}

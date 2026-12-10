@@ -12,11 +12,12 @@ import { parseArgs } from 'node:util';
 const { values: options } = parseArgs({ options: {
     player: { type: 'string' }, browser: { type: 'string' }, server: { type: 'string' }, output: { type: 'string' },
     serve: { type: 'boolean' }, rooms: { type: 'boolean' }, competitive: { type: 'boolean' }, strategy: { type: 'boolean' },
-    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }, activities: { type: 'boolean' }, realm: { type: 'boolean' }
+    tutorial: { type: 'boolean' }, coop: { type: 'boolean' }, activities: { type: 'boolean' }, realm: { type: 'boolean' },
+    journey: { type: 'boolean' }
 } });
 if (!options.player || !options.server || !options.output || (!options.serve && !options.browser) ||
-    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.activities, options.realm, options.serve].filter(Boolean).length > 1)
-    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial, --coop, --activities or --realm, or use --serve.');
+    [options.rooms, options.competitive, options.strategy, options.tutorial, options.coop, options.activities, options.realm, options.journey, options.serve].filter(Boolean).length > 1)
+    throw new Error('Pass --player <WebGL directory> --server <Test.Server.dll> --output <new directory> and --browser <Chromium executable> with optional --rooms, --competitive, --strategy, --tutorial, --coop, --activities, --realm or --journey, or use --serve.');
 
 const runtime = await realpath(options.player);
 assert.ok((await stat(join(runtime, 'index.html'))).isFile(), 'Expected a WebGL build directory.');
@@ -69,6 +70,7 @@ try {
         if (options.tutorial) report.tutorial = await verifyTutorial(url);
         else if (options.coop || options.activities) report.coop = await verifyCoop(url, origin);
         else if (options.realm) report.realm = await verifyRealm(url, origin);
+        else if (options.journey) report.journey = await verifyJourney(url, origin);
         else await verifyDuel(url, origin);
         report.passed = report.errors.length === 0;
         report.runtimeVerified = report.passed;
@@ -148,7 +150,7 @@ function startBackend(configuration) {
 async function serve(request, response, backendPort) {
     try {
         const url = new URL(request.url, 'http://127.0.0.1');
-        if (/^\/trunk-duel\/(?:(?:coop|collection|activities|realm)\/)?[a-z-]+$/.test(url.pathname)) {
+        if (/^\/trunk-duel\/(?:(?:coop|collection|activities|realm|journey)\/)?[a-z-]+$/.test(url.pathname)) {
             const upstream = forward({ hostname: '127.0.0.1', port: backendPort, path: url.pathname,
                 method: request.method, headers: { ...request.headers, host: `127.0.0.1:${backendPort}` }, agent: false }, incoming => {
                 response.writeHead(incoming.statusCode, incoming.headers);
@@ -202,7 +204,7 @@ async function openPage(name, url) {
         } else {
             if (messages.length < 100) messages.push({ type: message.type(), text });
             const interruptedPoll = session.simulatingDisconnect && /status of 503/.test(text) &&
-                /\/trunk-duel\/(?:(?:coop\/)?state|activities|realm\/settle)$/.test(message.location().url);
+                /\/trunk-duel\/(?:(?:coop\/)?state|activities|realm\/settle|journey\/claim)$/.test(message.location().url);
             if (message.type() === 'error' && !interruptedPoll) report.errors.push(`${name}: ${text}`);
         }
     });
@@ -704,6 +706,51 @@ async function verifyRealm(url, origin) {
     await click(player, 'M001 Realm Profile');
     await waitLabel(player, 'Progression status', `${profile}  |  4 gold  |  2 shards`);
     return { loss, first, second, saved, recoveredFrom503: true };
+}
+
+async function verifyJourney(url, origin) {
+    const profile = 'journey-browser';
+    const { players: [player, rival] } = await playPair(url, [profile, 'journey-browser-rival'], 'journey-', false);
+    await waitLabel(player, 'M001 Competitive Result', 'to');
+    await rival.page.close();
+    const baseline = await postJson(player, origin, 'journey', { profile });
+    assert.equal(baseline.chapters[0].progress, 1);
+    assert.ok(baseline.chapters[0].unlocked && !baseline.chapters[1].unlocked);
+    assert.equal(baseline.mail.length, 0);
+
+    await click(player, 'M001 Profile');
+    await click(player, 'M001 Journey');
+    await waitLabel(player, 'M001 Journey Chapter 1', '1 / 1');
+    assert.equal(findControl(player.state, 'M001 Journey Deliver 2'), undefined);
+    await click(player, 'M001 Journey Deliver 1');
+    await waitLabel(player, 'M001 Journey Inbox Caption', '1 unread');
+    await click(player, 'M001 Journey Inbox');
+    await waitLabel(player, 'M001 Journey Unread', '1 unread');
+    await click(player, 'M001 Journey Mail 1');
+    await waitLabel(player, 'M001 Journey Message State', 'Reward ready');
+    const opened = await postJson(player, origin, 'journey', { profile });
+    assert.equal(opened.gold, baseline.gold);
+    assert.equal(opened.unreadCount, 0);
+    assert.ok(opened.mail[0].read && !opened.mail[0].claimed && opened.chapters[1].unlocked);
+
+    const claim = origin + '/trunk-duel/journey/claim';
+    player.simulatingDisconnect = true;
+    await player.page.route(claim, route => route.fulfill({ status: 503 }));
+    await click(player, 'M001 Journey Claim 1');
+    await waitLabel(player, 'Progression status', 'Journey unavailable');
+    await player.page.unroute(claim);
+    player.simulatingDisconnect = false;
+    await click(player, 'M001 Journey Claim 1');
+    await waitLabel(player, 'M001 Journey Message State', 'Reward claimed');
+    await capture(player, 'journey-claimed');
+    await click(player, 'M001 Journey Back Inbox');
+    await waitLabel(player, 'M001 Journey Mail 1 Caption', 'Claimed');
+    await click(player, 'M001 Journey Profile');
+    const summary = await waitLabel(player, 'Progression status', `${profile}  |  ${baseline.gold + 4} gold`);
+    const saved = await postJson(player, origin, 'journey', { profile });
+    assert.equal(saved.gold, baseline.gold + 4);
+    assert.ok(saved.mail[0].claimed);
+    return { profile, summary, saved, recoveredFrom503: true };
 }
 
 async function sellAndResummon(player) {

@@ -1,5 +1,10 @@
 # 最近验证
 
+## Test M001 常驻主线与奖励邮箱（2026-12-06）
+
+- Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release 和 Chrome **158.0.8127.38** 的 WebGL Release 实际完成竞技匹配后，从主线发出首章邮件，查看未读及已读状态，模拟领取请求收到 503，重试后领到 4 金币并核对档案余额。Windows 重启服务和 Player 后读回领取记录。报告位于 `artifacts/game-unity/Test/20261206-212522-79c447d7/JourneyWindows/report.json` 与 `artifacts/main-journey/chromium/report.json`。
+- 本机 HTTP 实际串联竞技、合作守关及幻境，覆盖三章顺序解锁、历史记录、并发发送及领取、重启与玩家隔离。历史 v4、v5、v6 迁移 **3/3** 通过，配置调整前已发邮件保留原附件。全量开发检查通过 Domain **67/67**、Application **192/192**、Server **32/32**。仓库标准检查通过。 [主线与奖励邮箱规格](../../games/Test/design/trunk-reproduction/main-journey.md)
+
 ## Test M001 异域幻境（2026-12-06）
 
 - Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release Player 和 Chrome **158.0.8127.38** 的 WebGL Release 从档案进入幻境，保存独立阵容、先失败再通关、恢复一次结算 503，随后完成两关并领取 4 金币和 2 碎片。Windows 重启服务端和 Player 后读回阵容、六星和领取状态。实测位于 `artifacts/game-unity/Test/20261206-202732-78dfe0ad/RealmWindows/report.json` 和 `artifacts/alien-realm/chromium-retry/report.json`。

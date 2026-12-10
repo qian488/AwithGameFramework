@@ -35,6 +35,7 @@
         "games/Test/design/trunk-reproduction/m098-onboarding.md",
         "games/Test/design/trunk-reproduction/local-activities.md",
         "games/Test/design/trunk-reproduction/alien-realm.md",
+        "games/Test/design/trunk-reproduction/main-journey.md",
         "games/Test/verify-m098.mjs",
         "games/Test/verify-trunk-duel-webgl.mjs"
                     ],

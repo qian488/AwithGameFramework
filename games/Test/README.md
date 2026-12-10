@@ -90,6 +90,7 @@ node games/Test/verify-trunk-duel-webgl.mjs --player $webgl --server $server --b
 - **Profile → Match history → Replay** 回看最近五场已保存的正常竞技对局，可自动播放、单步查看双方备战动作和按回合跳转。客户端申请时按档案读取已保存的帧。
 - **Profile → Activities** 查看竞技周挑战和合作首通的参与期、领奖期与档案进度。载入本机档案，完成活动后点击 **Claim reward**，并在 **Back to profile** 返回后核对余额。在合作首通的参与期内，给上面的 Windows 或 WebGL 验证命令传入 `--activities` 可复跑通关和领奖。 [活动规则与工单](design/trunk-reproduction/local-activities.md)
 - **Profile → Alien Realm** 用独立的三英雄阵容挑战 Moonlit Causeway 和 Hollow Observatory。首关获得一星后解锁第二关，累计星数可解锁两份自选时机领取的奖励。两端验证命令使用 `--realm`。 [幻境规则与工单](design/trunk-reproduction/alien-realm.md)
+- **Profile → Main Journey** 查看跨玩法的三章常驻目标。完成章节后点 **Send reward**，再到 **Inbox** 打开并领取奖励。入口以本机档案读取已完成的竞技、合作和幻境进度。两端验证命令使用 `--journey`。 [主线与邮箱规格](design/trunk-reproduction/main-journey.md)
 
  [范围与工单](design/trunk-reproduction/next-milestones.md) · [本机回放复算](server/Test.Server/README.md#m001-回放)
 

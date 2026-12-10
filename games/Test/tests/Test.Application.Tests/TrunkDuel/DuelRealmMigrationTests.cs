@@ -58,11 +58,11 @@ namespace Test.Application.Tests.TrunkDuel
                 var catalog = await RealmCatalog.LoadAsync(rules);
                 var store = new DuelProfileStore(directory, rules, () => now);
                 var realm = await store.RealmAsync(name, catalog);
-                var migrated = new VersionedSaveService<JObject>(location, serializer, 6, maxSlots: 1);
+                var migrated = new VersionedSaveService<JObject>(location, serializer, 7, maxSlots: 1);
                 var slot = await migrated.LoadAsync(0);
                 Assert.Multiple(() =>
                 {
-                    Assert.That(slot.Metadata.SchemaVersion, Is.EqualTo(6));
+                    Assert.That(slot.Metadata.SchemaVersion, Is.EqualTo(7));
                     Assert.That(realm.Formation, Is.EqualTo(new[] { 1, 2, 3 }));
                     Assert.That((realm.Gold, realm.Shards, realm.TotalStars), Is.EqualTo((24, 7, 0)));
                     Assert.That(realm.Stages.Select(stage => stage.Unlocked), Is.EqualTo(new[] { true, false }));

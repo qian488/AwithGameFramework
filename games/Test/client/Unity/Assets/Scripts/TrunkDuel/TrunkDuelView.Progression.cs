@@ -273,6 +273,7 @@ namespace Test.Client.TrunkDuel
             AddButton(rosterActions, "M001 Activities", "Activities", () => _ = OpenActivitiesAsync(activityProfile));
             AddButton(rosterActions, "M001 Alien Realm", "Alien Realm", () => _ = OpenRealmAsync(activityProfile))
                 .interactable = CanEnterRealm;
+            AddButton(rosterActions, "M001 Journey", "Main Journey", () => _ = LoadJourneyAsync(activityProfile));
             var profileActions = AddProfileButtonRow("M001 Profile Actions");
             AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
             AddCollectionEntry(profileActions);

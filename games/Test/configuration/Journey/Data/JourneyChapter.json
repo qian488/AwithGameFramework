@@ -1,0 +1,29 @@
+[
+  {
+    "Id": 1,
+    "Title": "First Steps",
+    "Objective": "Finish a competitive M001 match through Quick Match.",
+    "Source": "CompetitiveMatches",
+    "Target": 1,
+    "Gold": 4,
+    "Shards": 0
+  },
+  {
+    "Id": 2,
+    "Title": "Hold the Line",
+    "Objective": "Record your first Co-op Guard victory.",
+    "Source": "CoopFirstClear",
+    "Target": 1,
+    "Gold": 0,
+    "Shards": 2
+  },
+  {
+    "Id": 3,
+    "Title": "Into the Realm",
+    "Objective": "Earn a total of three Alien Realm stars.",
+    "Source": "RealmStars",
+    "Target": 3,
+    "Gold": 6,
+    "Shards": 1
+  }
+]

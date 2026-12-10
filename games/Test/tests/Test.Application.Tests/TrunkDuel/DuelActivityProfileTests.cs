@@ -62,9 +62,9 @@ namespace Test.Application.Tests.TrunkDuel
                 Assert.That((overview.Gold, overview.Shards, weekly.Progress, weekly.Claimed, weekly.CanClaim),
                     Is.EqualTo((16, 8, 2, false, true)));
 
-                var migrated = new VersionedSaveService<JObject>(location, serializer, 6, maxSlots: 1);
+                var migrated = new VersionedSaveService<JObject>(location, serializer, 7, maxSlots: 1);
                 var slot = await migrated.LoadAsync(0);
-                Assert.That(slot.Metadata.SchemaVersion, Is.EqualTo(6));
+                Assert.That(slot.Metadata.SchemaVersion, Is.EqualTo(7));
                 Assert.That((JArray)slot.Data["ClaimedActivityRewards"], Is.Empty);
                 string savePath = migrated.GetFilePath(0);
                 byte[] migratedBytes = File.ReadAllBytes(savePath);

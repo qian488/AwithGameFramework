@@ -1,0 +1,292 @@
+{
+  "version": 1,
+  "id": "test-main-journey-r2",
+  "brief": "games/Test/design/trunk-reproduction/main-journey.md",
+  "decisionSource": "用户委托设计并实施下一项大需求。本轮选定 Test 常驻主线与奖励邮箱，借鉴 trunk 的章节推进、任务进度和邮件状态。",
+  "tickets": [
+    {
+      "id": "journey-spec",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "固化首版三章的条件、附件、已读、领取与档案兼容。",
+        "readPaths": [
+          "games/Test/design/trunk-reproduction/brief.md",
+          "games/Test/design/trunk-reproduction/competitive-ops.md",
+          "games/Test/design/trunk-reproduction/alien-realm.md"
+        ],
+        "writePaths": [
+          "games/Test/design/trunk-reproduction/main-journey.md",
+          "games/Test/design/trunk-reproduction/main-journey-board.json"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "docs-verify"
+        ],
+        "requiredChecks": [
+          "docs-verify"
+        ],
+        "parameters": {},
+        "acceptance": [
+          "A1–A6. 记录每个状态的玩家入口与验收。"
+        ]
+      }
+    },
+    {
+      "id": "journey-rules",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "生成常驻章节表，按已有玩法记录计算进度。",
+        "readPaths": [
+          "games/Test/src/Test.Application/README.md",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Activities.cs"
+        ],
+        "writePaths": [
+          "games/Test/configuration/Journey",
+          "games/Test/src/Test.Application/Runtime/Generated/Journey",
+          "games/Test/src/Test.Application/Runtime/Journey/JourneyCatalog.cs",
+          "games/Test/src/Test.Application/Test.Application.csproj",
+          "games/Test/tests/Test.Application.Tests/Journey"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1. 按配置加载目标与奖励，验证来源、序列和数值。"
+        ]
+      }
+    },
+    {
+      "id": "journey-profile",
+      "owner": "",
+      "priority": 0,
+      "dependsOn": [],
+      "scope": {
+        "objective": "在版本化档案内保存主线完成记录、已读、附件和余额。",
+        "readPaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Realm.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Activities.cs"
+        ],
+        "writePaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.Journey.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1–A4. 发送附件只开放下一章，单独领取保障余额与状态原子保存。",
+          "A5. 保留 v6 档案并初始化 v7 邮箱。"
+        ]
+      }
+    },
+    {
+      "id": "journey-http",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "接入主线查询、完成、已读、领取与共享契约。",
+        "readPaths": [
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Realm.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.cs"
+        ],
+        "writePaths": [
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Activities.cs",
+          "games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.Journey.cs",
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelOnlineClient.Journey.cs",
+          "games/Test/src/Test.Application/Runtime/Journey/JourneyContracts.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A2–A4. 本机服务按档案校验前置与实际结算事实，重新请求返回最新持久状态。"
+        ]
+      }
+    },
+    {
+      "id": "journey-unity",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "从档案接入主线列表、邮箱与附件领取。",
+        "readPaths": [
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Activities.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Realm.cs"
+        ],
+        "writePaths": [
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Journey.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Journey.cs.meta",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Progression.cs",
+          "games/Test/client/Unity/Assets/link.xml"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-unity-tests"
+        ],
+        "requiredChecks": [
+          "game-unity-tests"
+        ],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "A6. 客户端展示章节、邮件及余额，支持完成、读信、领用、重试和返回。"
+        ]
+      }
+    },
+    {
+      "id": "journey-loopback-tests",
+      "owner": "",
+      "priority": 1,
+      "dependsOn": [],
+      "scope": {
+        "objective": "验证已结算玩法、锁定、并发、重启和旧档。",
+        "readPaths": [
+          "games/Test/src/Test.Application/Runtime/TrunkDuel/DuelProfileStore.cs",
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelRealmTests.cs",
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelActivityTests.cs"
+        ],
+        "writePaths": [
+          "games/Test/server/Test.Server.Tests/TrunkDuel/DuelJourneyTests.cs",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelJourneyMigrationTests.cs",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelActivityProfileTests.cs",
+          "games/Test/tests/Test.Application.Tests/TrunkDuel/DuelRealmMigrationTests.cs"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-dev"
+        ],
+        "requiredChecks": [
+          "game-dev"
+        ],
+        "parameters": {
+          "gameName": "Test"
+        },
+        "acceptance": [
+          "A1–A5. 保存回环请求、赛后进度、并发收据与 v6 档案的测试结果。"
+        ]
+      }
+    },
+    {
+      "id": "journey-player-acceptance",
+      "owner": "",
+      "priority": 2,
+      "dependsOn": [
+        "journey-rules",
+        "journey-profile",
+        "journey-http",
+        "journey-unity",
+        "journey-loopback-tests"
+      ],
+      "scope": {
+        "objective": "在 Windows 和 Chromium 的正常游戏入口验收主线及奖励邮箱。",
+        "readPaths": [
+          "games/Test/README.md",
+          "games/Test/design/trunk-reproduction/verification.md"
+        ],
+        "writePaths": [
+          "games/Test/README.md",
+          "games/Test/module.json",
+          "games/Test/server/Test.Server/README.md",
+          "games/Test/verify-trunk-duel.mjs",
+          "games/Test/verify-trunk-duel-webgl.mjs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelPlayerSmoke.cs",
+          "games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelBrowserEvidence.cs",
+          "docs/validation/latest.md"
+        ],
+        "protectedPaths": [
+          "src",
+          "adapters",
+          "tools",
+          "samples",
+          "games/Test/client/Unity/Packages/com.awithgameframe.workspace"
+        ],
+        "allowedTools": [
+          "game-unity-tests",
+          "docs-verify",
+          "portable-verify"
+        ],
+        "requiredChecks": [
+          "game-unity-tests",
+          "docs-verify",
+          "portable-verify"
+        ],
+        "parameters": {
+          "gameName": "Test",
+          "editorPath": "E:/software/UnityVersion/Unity 2022.3.16f1/Editor/Unity.exe"
+        },
+        "acceptance": [
+          "A6. 实际 Player 验证完成、已读、领取、返回和请求恢复。"
+        ]
+      }
+    }
+  ]
+}

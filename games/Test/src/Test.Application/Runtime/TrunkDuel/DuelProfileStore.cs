@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
 using Newtonsoft.Json;
 using Test.Application.HeroCollection;
+using Test.Application.Journey;
 using Test.Domain.TrunkDuel;
 using JsonSerializer = AwithGameFrame.Foundation.DataPersistence.JsonSerializer;
 
@@ -17,7 +18,7 @@ namespace Test.Application.TrunkDuel
     public sealed partial class DuelProfileStore
     {
         private const int Slot = 0;
-        private const int SchemaVersion = 6;
+        private const int SchemaVersion = 7;
         private const string ProfilePrefix = "profile-";
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Regex ProfileName = new Regex(@"\A[A-Za-z0-9][A-Za-z0-9_-]{0,23}\z", RegexOptions.CultureInvariant);
@@ -215,7 +216,7 @@ namespace Test.Application.TrunkDuel
                     new[] { new SaveMigration(1, 2, MigrateAsync),
                         new SaveMigration(2, 3, (data, cancellation) => MigrateCompetitiveAsync(data, key, now, cancellation)),
                         new SaveMigration(3, 4, MigrateCollectionAsync), new SaveMigration(4, 5, MigrateActivityRewardsAsync),
-                        new SaveMigration(5, 6, MigrateRealmAsync) },
+                        new SaveMigration(5, 6, MigrateRealmAsync), new SaveMigration(6, 7, MigrateJourneyAsync) },
                     maxSlots: 1);
                 var loaded = await store.LoadAsync(Slot, token).ConfigureAwait(false);
                 var save = loaded.Status == SaveLoadStatus.NotFound
@@ -232,6 +233,7 @@ namespace Test.Application.TrunkDuel
                 ValidateCollection(save);
                 ValidateActivityRewards(save);
                 ValidateRealm(save);
+                ValidateJourney(save);
                 var currentCompetitive = save.Competitive.State;
                 var normalized = DuelCompetitiveRules.Normalize(currentCompetitive, now);
                 if (!ReferenceEquals(normalized, currentCompetitive))
@@ -330,6 +332,7 @@ namespace Test.Application.TrunkDuel
             public CompetitiveSave Competitive { get; set; }
             public CollectionSave Collection { get; set; }
             public RealmSave Realm { get; set; }
+            public Dictionary<int, JourneyMail> JourneyMail { get; set; } = new Dictionary<int, JourneyMail>();
         }
 
         private sealed class SavedReceipt

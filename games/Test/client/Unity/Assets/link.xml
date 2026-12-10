@@ -25,6 +25,9 @@
     <type fullname="Test.Application.Realm.RealmAttempt" preserve="all" />
     <type fullname="Test.Application.Realm.RealmCommand" preserve="all" />
     <type fullname="Test.Application.Realm.RealmSettlement" preserve="all" />
+    <type fullname="Test.Application.Journey.JourneyOverview" preserve="all" />
+    <type fullname="Test.Application.Journey.JourneyChapterProgress" preserve="all" />
+    <type fullname="Test.Application.Journey.JourneyMail" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelSeatSnapshot" preserve="all" />
     <type fullname="Test.Application.TrunkDuel.DuelFighterSnapshot" preserve="all" />
