@@ -9,7 +9,9 @@ internal static class PrototypeEndpoints
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
-        IncludeFields = true, WriteIndented = true, MaxDepth = 24
+        IncludeFields = true,
+        WriteIndented = true,
+        MaxDepth = 24
     };
     private static readonly object WriteGate = new();
 
@@ -32,8 +34,12 @@ internal static class PrototypeEndpoints
             var page = Find(catalog, game, id);
             if (page == null) return Results.NotFound();
             var bytes = File.ReadAllBytes(page.Design);
-            return Results.Json(new { revision = Revision(bytes), document = JsonDocument.Parse(bytes).RootElement,
-                page.Profile }, Json);
+            return Results.Json(new
+            {
+                revision = Revision(bytes),
+                document = JsonDocument.Parse(bytes).RootElement,
+                page.Profile
+            }, Json);
         });
         app.MapGet("/api/prototypes/{game}/{id}/assets/{key}", (string game, string id, string key) =>
         {
@@ -45,7 +51,11 @@ internal static class PrototypeEndpoints
             if (file == null) return Results.NotFound();
             string? type = Path.GetExtension(file).ToLowerInvariant() switch
             {
-                ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".ttf" => "font/ttf", ".otf" => "font/otf", _ => null
+                ".png" => "image/png",
+                ".jpg" or ".jpeg" => "image/jpeg",
+                ".ttf" => "font/ttf",
+                ".otf" => "font/otf",
+                _ => null
             };
             return type == null ? Results.NotFound() : Results.File(file, type);
         });

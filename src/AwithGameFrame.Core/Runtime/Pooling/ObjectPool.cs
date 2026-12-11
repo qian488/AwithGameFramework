@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
-using System.Threading;
 
 namespace AwithGameFrame.Core.Pooling
 {
@@ -11,7 +10,7 @@ namespace AwithGameFrame.Core.Pooling
     /// </summary>
     public sealed class ObjectPool<T> : IDisposable where T : class
     {
-        private readonly int _threadId = Thread.CurrentThread.ManagedThreadId;
+        private readonly int _threadId = Environment.CurrentManagedThreadId;
         private readonly Func<T> _factory;
         private readonly Action<T> _onRent;
         private readonly Action<T> _onReturn;
@@ -214,7 +213,7 @@ namespace AwithGameFrame.Core.Pooling
 
         private void VerifyThread()
         {
-            if (Thread.CurrentThread.ManagedThreadId != _threadId)
+            if (Environment.CurrentManagedThreadId != _threadId)
                 throw new InvalidOperationException("Use the pool on its creating thread; dispatch explicitly at the host boundary.");
         }
 

@@ -36,13 +36,16 @@ namespace AwithGameFrame.Core.Tests
             var first = new GameHost();
             var second = StartHost();
             var ticks = new List<double>();
-            first.AddModule(new Probe { OnTick = (context, seconds) =>
+            first.AddModule(new Probe
+            {
+                OnTick = (context, seconds) =>
             {
                 Assert.That(context.Clock, Is.SameAs(first.Clock));
                 Assert.That(context.Timers, Is.SameAs(first.Timers));
                 Assert.That(context.Clock.ScaledDeltaTime, Is.EqualTo(seconds));
                 ticks.Add(seconds);
-            } });
+            }
+            });
             first.StartAsync().GetAwaiter().GetResult();
             first.Clock.TimeScale = 2;
             second.Clock.TimeScale = 0.5;
@@ -322,11 +325,14 @@ namespace AwithGameFrame.Core.Tests
         {
             var host = new GameHost();
             Task delay = null;
-            host.AddModule(new Probe { Start = (context, token) =>
+            host.AddModule(new Probe
             {
-                delay = context.Timers.DelayAsync(1);
+                Start = (context, token) =>
+            {
+                delay = context.Timers.DelayAsync(1, cancellationToken: CancellationToken.None);
                 return Task.Delay(Timeout.Infinite, token);
-            } });
+            }
+            });
             var start = host.StartAsync();
             host.Tick(10);
             Assert.That(host.Clock.UnscaledTime, Is.Zero);

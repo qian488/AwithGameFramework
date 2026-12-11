@@ -1,6 +1,22 @@
 # Test 游戏工作区
 
+> [!IMPORTANT]
+> **验证场冻结与收口契约**：`games/Test` 的定位是框架技术基座的**验证场与集成探针**。
+> - **停止新增独立玩法功能**（如新活动、新商店、新英雄系统或独立商业化/运营系统）；仅允许用于复现框架缺陷、验证新框架能力接入及回归既有探针场景。
+> - 经多次验证的通用机制（如幂等提交与断线补查同步、确定性 Tick/回放校验）按模块边界沉淀回 `src/`、`adapters/` 与 `templates/`，不在 `Test` 内继续重复实现。
+
 Test 是用来检验框架开发流程的演示工程。粒子演示验证公式、宿主和 DLL 同步。近战关卡 Rain Pass 验证外部玩法、Unity 程序化表现和工作区交付。框架包在仓库根 `src`。
+
+## 验证脚本分层清单
+
+| 类别 | 脚本 | 说明 |
+| --- | --- | --- |
+| **框架核心探针** | `verify-online.mjs` | 长连接、断线恢复与服务端发布包探针（CI `test-integration` 运行） |
+| **框架核心探针** | `verify-pvp.mjs` | 帧同步 / 状态同步与网络故障探针 |
+| **框架核心探针** | `verify-contract-downloads.mjs` | 内容更新、存档迁移、成绩同步、回放与设置探针 |
+| **框架核心探针** | `verify-rain-pass.ps1`、`verify-rain-pass-ui.ps1` | Windows Player 冒烟与 Overlay UI 截图自动化探针 |
+| **框架核心探针** | `verify-showcase.mjs` | 多场景集成探针 |
+| **历史玩法验收（已冻结）** | `verify-expedition*.mjs`、`verify-coop-expedition.mjs`、`verify-rain-pass-coop.mjs`、`verify-trunk-duel*.mjs`、`verify-tournament-*`、`verify-m098.mjs` | 对应既有演示玩法，不再扩张功能，仅按需手动回归 |
 
 | 区域 | 职责 |
 | --- | --- |

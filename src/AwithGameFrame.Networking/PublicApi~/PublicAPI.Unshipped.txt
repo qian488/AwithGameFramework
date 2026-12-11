@@ -1,0 +1,7 @@
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync.DurableSubmissionSync(AwithGameFrame.Networking.Realtime.RealtimeClient client, System.Func<long> getCursor, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]>> tryBuildNextSubmissionAsync, System.Func<AwithGameFrame.Networking.Realtime.RealtimePush, System.Threading.CancellationToken, System.Threading.Tasks.Task> applyReceiptAsync, System.Collections.Generic.IReadOnlyDictionary<string, string> headers = null, bool ownsClient = true, System.IDisposable ownedResource = null) -> void
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync.ExchangeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync.IsConnected.get -> bool
+AwithGameFrame.Networking.Realtime.DurableSubmissionSync.LastAppliedSequence.get -> long
+static AwithGameFrame.Networking.Realtime.DurableSubmissionSync.InvokeOnDispatcherAsync(AwithGameFrame.Core.Hosting.MainThreadDispatcher dispatcher, System.Func<System.Threading.Tasks.Task> operation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task

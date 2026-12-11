@@ -36,7 +36,7 @@ namespace AwithGameFrame.Core.Hosting
             Services.Register(Clock);
             Services.Register(Timers);
             Services.Register(Events);
-            Context = new GameContext(Services, Dispatcher, _lifetime.Token, Clock, Timers, Events);
+            Context = new GameContext(Services, Dispatcher, Clock, Timers, Events, _lifetime.Token);
         }
 
         public GameServices Services { get; }
@@ -75,7 +75,7 @@ namespace AwithGameFrame.Core.Hosting
 
         private async Task StartCoreAsync(CancellationToken cancellationToken)
         {
-            await _lifecycle.WaitAsync();
+            await _lifecycle.WaitAsync(CancellationToken.None);
             _insideLifecycle.Value = true;
             var elapsed = Stopwatch.StartNew();
             Emit(HostPhase.Start, HostEventStatus.Started);
@@ -228,7 +228,7 @@ namespace AwithGameFrame.Core.Hosting
             Emit(HostPhase.Stop, HostEventStatus.Started);
             var errors = new List<Exception>();
             CancelSession(errors);
-            await _lifecycle.WaitAsync();
+            await _lifecycle.WaitAsync(CancellationToken.None);
             _insideLifecycle.Value = true;
             try
             {

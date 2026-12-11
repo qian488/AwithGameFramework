@@ -67,7 +67,7 @@ namespace AwithGameFrame.Tests.Unit
         [TestCase(StorageType.BinaryFile)]
         public async Task EveryPresetIsUsableAndReleasePresetsDeclareActualCapabilities(StorageType type)
         {
-            foreach (DataPersistencePreset preset in Enum.GetValues(typeof(DataPersistencePreset)))
+            foreach (DataPersistencePreset preset in Enum.GetValues<DataPersistencePreset>())
             {
                 var config = DataPersistenceConfig.GetPreset(preset);
                 config.DataRootPath = directory;

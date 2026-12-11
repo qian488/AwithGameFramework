@@ -1,5 +1,6 @@
 # 游戏工作区约定
 
+- **验证场冻结规则**：`games/Test` 已收口为框架验证场与集成探针。**禁止向 `games/Test` 新增独立玩法系统或运营功能**；仅用于复现框架问题、验证新框架能力接入和回归既有探针。通用机制沉淀到仓库根 `src/`、`adapters/` 或 `templates/`。
 - 游戏开发可使用仓库技能 `awith-game-development`。Unity 场景操作可使用 `awith-unity-editor`，接入方式见根 `GUIDE.md`。
 
 - `src` 保存本游戏的引擎外 C# 源码，`Runtime` 是各库项目唯一源码目录。

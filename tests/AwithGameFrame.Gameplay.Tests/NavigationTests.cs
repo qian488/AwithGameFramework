@@ -319,7 +319,7 @@ namespace AwithGameFrame.Tests.Unit
             await navigation.NavigateAsync(menu);
             var reentrant = new Probe("reentrant", events)
             {
-                OnEnter = token => navigation.NavigateAsync(new Probe("nested", events))
+                OnEnter = token => navigation.NavigateAsync(new Probe("nested", events), CancellationToken.None)
             };
             Assert.ThrowsAsync<InvalidOperationException>(() => navigation.NavigateAsync(reentrant));
             Assert.That(navigation.Current, Is.SameAs(menu));

@@ -8,8 +8,8 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using AwithGameFrame.Networking.Content;
 using AwithGameFrame.Core.Resources;
+using AwithGameFrame.Networking.Content;
 using NUnit.Framework;
 
 namespace AwithGameFrame.Tests

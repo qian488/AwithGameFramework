@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using AwithGameFrame.Core.Logging;
+using Newtonsoft.Json;
 
 namespace AwithGameFrame.Foundation.DataPersistence
 {
@@ -32,14 +32,14 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 if (config != null && !(config is DataPersistenceConfig)) throw new ArgumentException("Expected DataPersistenceConfig.", nameof(config));
                 _config = (config as DataPersistenceConfig ?? new DataPersistenceConfig()).CreateFileStorageSnapshot();
                 _dataPath = Path.GetFullPath(_config.BinaryDataRootPath ?? Path.Combine(_config.DataRootPath, "BinaryData"));
-                
+
                 if (!Directory.Exists(_dataPath))
                 {
                     Directory.CreateDirectory(_dataPath);
                 }
-                
+
                 _isInitialized = true;
-                
+
                 FrameworkLogger.Info($"BinaryFileStorage initialized at: {_dataPath}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -90,17 +90,17 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 var filePath = GetFilePath(key);
                 var json = JsonConvert.SerializeObject(data, PortableJson.CreateSettings(_config.SerializationConfig));
                 var bytes = System.Text.Encoding.UTF8.GetBytes(json);
-                
+
                 if (_config.EnableEncryption)
                 {
                     bytes = EncryptBytes(bytes);
                 }
-                
+
                 if (_config.EnableCompression)
                 {
                     bytes = CompressBytes(bytes);
                 }
-                
+
                 FileStorageIO.Write(filePath, fileStream =>
                 {
                     using (var writer = new BinaryWriter(fileStream, System.Text.Encoding.UTF8, leaveOpen: true))
@@ -111,7 +111,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                         writer.Write(bytes);
                     }
                 });
-                
+
                 FrameworkLogger.Debug($"Data saved to binary file: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -133,7 +133,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
@@ -162,13 +162,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
                     return Task.FromResult((default(T), DataOperationResult.NotFound));
                 }
-                
+
                 using (var fileStream = new MemoryStream(FileStorageIO.ReadAllBytes(filePath), writable: false))
                 using (var reader = new BinaryReader(fileStream))
                 {
@@ -176,31 +176,31 @@ namespace AwithGameFrame.Foundation.DataPersistence
                     var version = reader.ReadInt32();
                     if (version != 1)
                         throw new InvalidDataException($"Unsupported binary file version: {version}");
-                    
+
                     // 读取数据长度
                     var dataLength = reader.ReadInt32();
                     if (dataLength < 0 || dataLength != fileStream.Length - fileStream.Position)
                         throw new InvalidDataException("Invalid binary file content length.");
-                    
+
                     // 读取数据
                     var bytes = reader.ReadBytes(dataLength);
                     if (bytes.Length != dataLength) throw new InvalidDataException("The binary file is truncated.");
-                    
+
                     // 解压缩
                     if (_config.EnableCompression)
                     {
                         bytes = DecompressBytes(bytes);
                     }
-                    
+
                     // 解密
                     if (_config.EnableEncryption)
                     {
                         bytes = DecryptBytes(bytes);
                     }
-                    
+
                     var json = FileStorageIO.DecodeJson(bytes);
                     var data = FileStorageIO.DeserializeJson<T>(json, _config.SerializationConfig);
-                    
+
                     FrameworkLogger.Debug($"Data loaded from binary file: {key}", LogCategory.Core);
                     return Task.FromResult((data, DataOperationResult.Success));
                 }
@@ -223,15 +223,15 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
                     return Task.FromResult(DataOperationResult.NotFound);
                 }
-                
+
                 File.Delete(filePath);
-                
+
                 FrameworkLogger.Debug($"Binary file deleted: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -265,7 +265,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         {
             if (!_isInitialized)
             {
-                return Task.FromResult(new string[0]);
+                return Task.FromResult(Array.Empty<string>());
             }
 
             try
@@ -281,7 +281,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             catch (Exception ex)
             {
                 FrameworkLogger.Error($"Failed to get all binary file keys: {ex.Message}", LogCategory.Core);
-                return Task.FromResult(new string[0]);
+                return Task.FromResult(Array.Empty<string>());
             }
         }
 
@@ -300,7 +300,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 {
                     File.Delete(file);
                 }
-                
+
                 FrameworkLogger.Info("All binary files cleared", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -327,7 +327,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 var files = Directory.GetFiles(_dataPath, "*" + _config.FileExtension);
                 var totalSize = files.Sum(f => new FileInfo(f).Length);
                 var lastModified = files.Length > 0 ? files.Max(f => File.GetLastWriteTime(f)) : DateTime.MinValue;
-                
+
                 return Task.FromResult(new StorageStatistics
                 {
                     StorageType = StorageType.BinaryFile,
@@ -354,6 +354,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         {
             _isInitialized = false;
             FrameworkLogger.Debug("BinaryFileStorage disposed", LogCategory.Core);
+            GC.SuppressFinalize(this);
         }
 
         private string GetFilePath(string key)
@@ -374,12 +375,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             var key = _config.EncryptionKey ?? "DefaultKey";
             var keyBytes = System.Text.Encoding.UTF8.GetBytes(key);
             var result = new byte[data.Length];
-            
+
             for (int i = 0; i < data.Length; i++)
             {
                 result[i] = (byte)(data[i] ^ keyBytes[i % keyBytes.Length]);
             }
-            
+
             return result;
         }
 
@@ -392,21 +393,21 @@ namespace AwithGameFrame.Foundation.DataPersistence
             var key = _config.EncryptionKey ?? "DefaultKey";
             var keyBytes = System.Text.Encoding.UTF8.GetBytes(key);
             var result = new byte[encryptedData.Length];
-            
+
             for (int i = 0; i < encryptedData.Length; i++)
             {
                 result[i] = (byte)(encryptedData[i] ^ keyBytes[i % keyBytes.Length]);
             }
-            
+
             return result;
         }
 
-        private byte[] CompressBytes(byte[] data)
+        private static byte[] CompressBytes(byte[] data)
         {
             return FileStorageIO.Compress(data);
         }
 
-        private byte[] DecompressBytes(byte[] compressedData)
+        private static byte[] DecompressBytes(byte[] compressedData)
         {
             return FileStorageIO.Decompress(compressedData);
         }

@@ -2,8 +2,8 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
-using Newtonsoft.Json;
 using AwithGameFrame.Core.Logging;
+using Newtonsoft.Json;
 
 namespace AwithGameFrame.Foundation.DataPersistence
 {
@@ -32,14 +32,14 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 if (config != null && !(config is DataPersistenceConfig)) throw new ArgumentException("Expected DataPersistenceConfig.", nameof(config));
                 _config = (config as DataPersistenceConfig ?? new DataPersistenceConfig()).CreateFileStorageSnapshot();
                 _dataPath = Path.GetFullPath(_config.DataRootPath);
-                
+
                 if (!Directory.Exists(_dataPath))
                 {
                     Directory.CreateDirectory(_dataPath);
                 }
-                
+
                 _isInitialized = true;
-                
+
                 FrameworkLogger.Info($"JsonFileStorage initialized at: {_dataPath}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -89,12 +89,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
                 var json = JsonConvert.SerializeObject(data, PortableJson.CreateSettings(_config.SerializationConfig));
-                
+
                 if (_config.EnableEncryption)
                 {
                     json = EncryptString(json);
                 }
-                
+
                 if (_config.EnableCompression)
                 {
                     var compressed = CompressString(json);
@@ -104,7 +104,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 {
                     FileStorageIO.WriteAllText(filePath, json);
                 }
-                
+
                 FrameworkLogger.Debug($"Data saved to JSON file: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -126,7 +126,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Warn($"File not found: {filePath}", LogCategory.Core);
@@ -155,15 +155,15 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
                     return Task.FromResult<(T, DataOperationResult)>((default(T), DataOperationResult.NotFound));
                 }
-                
+
                 string json;
-                
+
                 if (_config.EnableCompression)
                 {
                     var compressed = FileStorageIO.ReadAllBytes(filePath);
@@ -173,14 +173,14 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 {
                     json = FileStorageIO.ReadAllText(filePath);
                 }
-                
+
                 if (_config.EnableEncryption)
                 {
                     json = DecryptString(json);
                 }
-                
+
                 var data = FileStorageIO.DeserializeJson<T>(json, _config.SerializationConfig);
-                
+
                 FrameworkLogger.Debug($"Data loaded from JSON file: {key}", LogCategory.Core);
                 return Task.FromResult((data, DataOperationResult.Success));
             }
@@ -202,15 +202,15 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                
+
                 if (!File.Exists(filePath))
                 {
                     FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
                     return Task.FromResult(DataOperationResult.NotFound);
                 }
-                
+
                 File.Delete(filePath);
-                
+
                 FrameworkLogger.Debug($"Data file deleted: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -244,7 +244,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         {
             if (!_isInitialized)
             {
-                return Task.FromResult(new string[0]);
+                return Task.FromResult(Array.Empty<string>());
             }
 
             try
@@ -260,7 +260,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             catch (Exception ex)
             {
                 FrameworkLogger.Error($"Failed to get all keys: {ex.Message}", LogCategory.Core);
-                return Task.FromResult(new string[0]);
+                return Task.FromResult(Array.Empty<string>());
             }
         }
 
@@ -279,7 +279,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 {
                     File.Delete(file);
                 }
-                
+
                 FrameworkLogger.Info("All JSON files cleared", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
             }
@@ -306,7 +306,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 var files = Directory.GetFiles(_dataPath, "*" + _config.FileExtension);
                 var totalSize = files.Sum(f => new FileInfo(f).Length);
                 var lastModified = files.Length > 0 ? files.Max(f => File.GetLastWriteTime(f)) : DateTime.MinValue;
-                
+
                 return Task.FromResult(new StorageStatistics
                 {
                     StorageType = StorageType.JsonFile,
@@ -333,6 +333,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         {
             _isInitialized = false;
             FrameworkLogger.Debug("JsonFileStorage disposed", LogCategory.Core);
+            GC.SuppressFinalize(this);
         }
 
         private string GetFilePath(string key)
@@ -352,12 +353,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
             var key = _config.EncryptionKey ?? "DefaultKey";
             var result = new char[plainText.Length];
-            
+
             for (int i = 0; i < plainText.Length; i++)
             {
                 result[i] = (char)(plainText[i] ^ key[i % key.Length]);
             }
-            
+
             return Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(new string(result)));
         }
 
@@ -378,12 +379,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             return new string(result);
         }
 
-        private byte[] CompressString(string text)
+        private static byte[] CompressString(string text)
         {
             return FileStorageIO.Compress(System.Text.Encoding.UTF8.GetBytes(text));
         }
 
-        private string DecompressString(byte[] compressed)
+        private static string DecompressString(byte[] compressed)
         {
             return FileStorageIO.DecodeJson(FileStorageIO.Decompress(compressed));
         }

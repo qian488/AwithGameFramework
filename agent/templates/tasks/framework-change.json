@@ -14,14 +14,14 @@
     "src/AGENTS.md",
     "src/AwithGameFrame.Gameplay/Runtime/Settings",
     "tests/AGENTS.md",
-    "tests/AwithGameFrame.Core.Tests/UserSettingsTests.cs",
-    "tests/AwithGameFrame.Core.Tests/UserSettingsRulesTests.cs",
+    "tests/AwithGameFrame.Gameplay.Tests/UserSettingsTests.cs",
+    "tests/AwithGameFrame.Gameplay.Tests/UserSettingsRulesTests.cs",
     "docs/guides/functional-core.md"
   ],
   "writePaths": [
     "src/AwithGameFrame.Gameplay/Runtime/Settings",
-    "tests/AwithGameFrame.Core.Tests/UserSettingsTests.cs",
-    "tests/AwithGameFrame.Core.Tests/UserSettingsRulesTests.cs",
+    "tests/AwithGameFrame.Gameplay.Tests/UserSettingsTests.cs",
+    "tests/AwithGameFrame.Gameplay.Tests/UserSettingsRulesTests.cs",
     "docs"
   ],
   "protectedPaths": [

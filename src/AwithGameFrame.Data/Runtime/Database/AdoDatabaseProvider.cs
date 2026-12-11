@@ -339,6 +339,10 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
-        public void Dispose() { Complete(commit: false); }
+        public void Dispose()
+        {
+            Complete(commit: false);
+            GC.SuppressFinalize(this);
+        }
     }
 }

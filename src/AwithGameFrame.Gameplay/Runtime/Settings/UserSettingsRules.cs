@@ -18,7 +18,7 @@ namespace AwithGameFrame.Gameplay.Settings
                 defaults.BusVolumes.Add("music", 1);
             }
             foreach (string bus in defaults.BusVolumes.Keys)
-                if (!defaults.BusMuted.ContainsKey(bus)) defaults.BusMuted.Add(bus, false);
+                defaults.BusMuted.TryAdd(bus, false);
             foreach (string bus in defaults.BusMuted.Keys)
                 if (!defaults.BusVolumes.ContainsKey(bus))
                     throw new ArgumentException("A muted settings bus must have a configured volume.", nameof(source));
@@ -237,7 +237,7 @@ namespace AwithGameFrame.Gameplay.Settings
         }
 
         private static void Name(string value)
-        { if (string.IsNullOrWhiteSpace(value) || value.IndexOf('\0') >= 0) throw new ArgumentException("Settings names cannot be empty or contain NUL."); }
+        { if (string.IsNullOrWhiteSpace(value) || value.Contains('\0')) throw new ArgumentException("Settings names cannot be empty or contain NUL."); }
 
         private static void Volume(float value)
         { if (float.IsNaN(value) || float.IsInfinity(value) || value < 0 || value > 1) throw new ArgumentOutOfRangeException(nameof(value), "Volume must be finite in [0, 1]."); }

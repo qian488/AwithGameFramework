@@ -1,3 +1,4 @@
+using AwithGameFrame.Core.Replay;
 using Test.Application.Protocol;
 
 namespace Test.Application.Combat.Pvp
@@ -6,31 +7,33 @@ namespace Test.Application.Combat.Pvp
     {
         private const string RulesVersion = "rain-pass-pvp-1";
         private readonly RainPassPvpNetworkMatch match = new RainPassPvpNetworkMatch();
-        private readonly string initialHash;
+        private readonly DeterministicTickVerifier verifier;
 
-        public RainPassReplayVerifier() => initialHash = match.Snapshot.StateHash;
+        public RainPassReplayVerifier()
+        {
+            var initial = match.Snapshot;
+            RulesFingerprint = DeterministicDigest.CombineFingerprint(RulesVersion, initial.StateHash);
+            verifier = new DeterministicTickVerifier(initial.Tick, initial.StateHash);
+        }
 
-        public string RulesFingerprint => RulesVersion + ":" + initialHash;
+        public string RulesFingerprint { get; }
         public PvpNetworkSnapshot Snapshot => match.Snapshot;
 
         public RainPassReplayDifference CheckNext(PvpSimulationFrame frame)
         {
-            int nextTick = Snapshot.Tick + 1;
-            if (frame == null || frame.Tick != nextTick)
-                return Difference("NonContinuousTick", nextTick, frame, Snapshot);
-            if (frame.Controls?.Length != 2 || frame.Controls[0] == null || frame.Controls[1] == null)
-                return Difference("InvalidControls", nextTick, frame, Snapshot);
-
-            var actual = match.Advance(PvpFrameSync.Decode(nextTick, 0, frame.Controls[0]),
-                PvpFrameSync.Decode(nextTick, 1, frame.Controls[1])).Snapshot;
-            if (actual.Tick != nextTick || actual.StateHash != frame.StateHash)
-                return Difference("StateMismatch", nextTick, frame, actual);
-            return null;
+            var divergence = verifier.VerifyNextTick(frame?.Tick, frame?.StateHash, nextTick =>
+            {
+                if (frame?.Controls?.Length != 2 || frame.Controls[0] == null || frame.Controls[1] == null)
+                    return (false, null, "InvalidControls");
+                var actual = match.Advance(PvpFrameSync.Decode(nextTick, 0, frame.Controls[0]),
+                    PvpFrameSync.Decode(nextTick, 1, frame.Controls[1])).Snapshot;
+                if (actual.Tick != nextTick) return (false, actual.StateHash, "StateMismatch");
+                return (true, actual.StateHash, null);
+            });
+            return divergence == null ? null : new RainPassReplayDifference(
+                divergence.Reason, divergence.ExpectedTick, divergence.RecordedTick, divergence.SimulatedTick,
+                divergence.ExpectedHash, divergence.ActualHash, frame?.Controls);
         }
-
-        private static RainPassReplayDifference Difference(string reason, int tick, PvpSimulationFrame frame,
-            PvpNetworkSnapshot actual) => new RainPassReplayDifference(reason, tick, frame?.Tick, actual.Tick,
-                frame?.StateHash, actual.StateHash, frame?.Controls);
     }
 
     public sealed class RainPassReplayDifference

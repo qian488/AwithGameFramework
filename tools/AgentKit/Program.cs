@@ -135,12 +135,16 @@ public static class Program
                 }).ToList() : new();
                 string runsPath = Path.Combine(directory, "runs");
                 var results = Directory.Exists(runsPath) ? Directory.EnumerateFiles(runsPath, "*.json").Select(TaskFiles.Load<ToolResult>).ToList() : new();
-                Print(new { task.Id, events = events.Count,
+                Print(new
+                {
+                    task.Id,
+                    events = events.Count,
                     counts = events.GroupBy(e => e.GetProperty("kind").GetString()!).ToDictionary(g => g.Key, g => g.Count()),
                     tools = results.GroupBy(r => r.Status).ToDictionary(g => g.Key, g => g.Count()),
                     totalToolSeconds = results.Sum(r => r.DurationSeconds),
                     unfinished = results.Where(r => r.Status == "running").Select(r => new { r.PlanId, r.Tool, r.StartedUtc }),
-                    latest = events.TakeLast(10) }); return 0;
+                    latest = events.TakeLast(10)
+                }); return 0;
             default: throw new ArgumentException("Unknown command: " + command);
         }
     }

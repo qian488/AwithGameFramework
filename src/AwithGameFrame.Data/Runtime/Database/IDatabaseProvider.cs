@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Threading.Tasks;
-using AwithGameFrame.Core.Logging;
 
 namespace AwithGameFrame.Foundation.DataPersistence
 {
@@ -15,30 +14,30 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// 数据库类型
         /// </summary>
         DatabaseType DatabaseType { get; }
-        
+
         /// <summary>
         /// 是否已连接
         /// </summary>
         bool IsConnected { get; }
-        
+
         /// <summary>
         /// 连接字符串
         /// </summary>
         string ConnectionString { get; }
-        
+
         /// <summary>
         /// 初始化数据库连接
         /// </summary>
         /// <param name="connectionString">连接字符串</param>
         /// <returns>初始化结果</returns>
         Task<DataOperationResult> InitializeAsync(string connectionString);
-        
+
         /// <summary>
         /// 关闭数据库连接
         /// </summary>
         /// <returns>关闭结果</returns>
         Task<DataOperationResult> CloseAsync();
-        
+
         /// <summary>
         /// 执行SQL命令
         /// </summary>
@@ -46,7 +45,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <param name="parameters">参数</param>
         /// <returns>执行结果</returns>
         Task<DataOperationResult> ExecuteAsync(string sql, Dictionary<string, object> parameters = null);
-        
+
         /// <summary>
         /// 查询数据
         /// </summary>
@@ -55,7 +54,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <param name="parameters">参数</param>
         /// <returns>查询结果</returns>
         Task<(List<T> data, DataOperationResult result)> QueryAsync<T>(string sql, Dictionary<string, object> parameters = null);
-        
+
         /// <summary>
         /// 查询单条数据
         /// </summary>
@@ -64,20 +63,20 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <param name="parameters">参数</param>
         /// <returns>查询结果</returns>
         Task<(T data, DataOperationResult result)> QuerySingleAsync<T>(string sql, Dictionary<string, object> parameters = null);
-        
+
         /// <summary>
         /// 开始事务
         /// </summary>
         /// <returns>事务对象</returns>
         Task<IDatabaseTransaction> BeginTransactionAsync();
-        
+
         /// <summary>
         /// 检查表是否存在
         /// </summary>
         /// <param name="tableName">表名</param>
         /// <returns>是否存在</returns>
         Task<bool> TableExistsAsync(string tableName);
-        
+
         /// <summary>
         /// 创建表
         /// </summary>
@@ -85,7 +84,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <param name="columns">列定义</param>
         /// <returns>创建结果</returns>
         Task<DataOperationResult> CreateTableAsync(string tableName, Dictionary<string, string> columns);
-        
+
         /// <summary>
         /// 删除表
         /// </summary>
@@ -93,7 +92,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <returns>删除结果</returns>
         Task<DataOperationResult> DropTableAsync(string tableName);
     }
-    
+
     /// <summary>
     /// 数据库事务接口
     /// </summary>
@@ -104,13 +103,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// </summary>
         /// <returns>提交结果</returns>
         Task<DataOperationResult> CommitAsync();
-        
+
         /// <summary>
         /// 回滚事务
         /// </summary>
         /// <returns>回滚结果</returns>
         Task<DataOperationResult> RollbackAsync();
-        
+
         /// <summary>
         /// 执行SQL命令
         /// </summary>
@@ -119,7 +118,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         /// <returns>执行结果</returns>
         Task<DataOperationResult> ExecuteAsync(string sql, Dictionary<string, object> parameters = null);
     }
-    
+
     /// <summary>
     /// 数据库类型枚举
     /// </summary>

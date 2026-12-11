@@ -18,7 +18,7 @@
 | 资源与内容 | 资源 scope/共享加载/取消清理、有限空闲 LRU/预加载；AssetBundle/PCK 构建、发布、HTTP 校验下载/续传与原子版本激活 |
 | 可选网络 | HTTP 错误/超时/取消、正文大小限制与会话隔离；WebSocket 心跳/有限重连/显式连续推送恢复契约，localhost 真实连接测试 |
 | 适配与演示 | Unity 与 Godot .NET 实例宿主、按需集成、两端和 Headless 共用的完整交互应用 |
-| 可维护性 | 纯设置与布局规则、命令式应用服务、依赖边界检查、包元数据/GUID 检查、生成结果检查与结构化生命周期诊断 |
+| 可维护性 | 纯设置与布局规则、命令式应用服务、依赖边界检查、包元数据/GUID 检查、生成结果检查、结构化生命周期诊断、`.editorconfig`/PublicAPI/覆盖率 CI 门禁、按模块拆分的独立测试集、`DurableSubmissionSync` 持久提交协调与 `DeterministicTickVerifier` 确定性回放基座 |
 
 Godot 宿主实现每树退出协调和启动期暂停回放。存储实例捕获配置，视图和场景服务负责原生对象清理。
 

@@ -225,12 +225,26 @@ public sealed class TicketBoard
         return task;
     }
 
-    private object View() => new { Spec.Id, Spec.Brief, BriefHash, Spec.DecisionSource,
+    private object View() => new
+    {
+        Spec.Id,
+        Spec.Brief,
+        BriefHash,
+        Spec.DecisionSource,
         tickets = Spec.Tickets.OrderBy(ticket => ticket.Priority).ThenBy(ticket => ticket.Id, StringComparer.Ordinal).Select(ticket => new
         {
-            ticket.Id, ticket.Scope.Objective, ticket.Owner, ticket.Priority, ticket.ExternalRef, ticket.DependsOn, ticket.Scope.Acceptance,
-            ticket.Scope.RequiredChecks, status = Status(ticket), state = State[ticket.Id]
-        }).ToArray() };
+            ticket.Id,
+            ticket.Scope.Objective,
+            ticket.Owner,
+            ticket.Priority,
+            ticket.ExternalRef,
+            ticket.DependsOn,
+            ticket.Scope.Acceptance,
+            ticket.Scope.RequiredChecks,
+            status = Status(ticket),
+            state = State[ticket.Id]
+        }).ToArray()
+    };
 
     private object CompareTracker(Workspace workspace, string snapshotPath)
     {
@@ -238,14 +252,19 @@ public sealed class TicketBoard
         if (issues.Any(issue => issue == null || string.IsNullOrWhiteSpace(issue.Url) || issue.State is not ("OPEN" or "CLOSED")))
             throw new InvalidDataException("Use a GitHub issue export with url, title and OPEN/CLOSED state.");
         var byUrl = issues.ToDictionary(issue => issue.Url, StringComparer.Ordinal);
-        return new { Spec.Id, snapshot = snapshotPath, tickets = Spec.Tickets.Select(ticket =>
+        return new
+        {
+            Spec.Id,
+            snapshot = snapshotPath,
+            tickets = Spec.Tickets.Select(ticket =>
         {
             var status = Status(ticket);
             var issue = ticket.ExternalRef == null ? null : byUrl.GetValueOrDefault(ticket.ExternalRef);
             var comparison = string.IsNullOrWhiteSpace(ticket.ExternalRef) ? "unlinked" : issue == null ? "missing" :
                 (status == "accepted") == (issue.State == "CLOSED") ? "aligned" : "review-state-difference";
             return new { ticket.Id, ticket.ExternalRef, localStatus = status, issue, comparison };
-        }).ToArray() };
+        }).ToArray()
+        };
     }
 
     private sealed class TrackerIssue

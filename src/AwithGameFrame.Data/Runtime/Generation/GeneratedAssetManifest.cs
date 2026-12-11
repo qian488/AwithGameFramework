@@ -27,7 +27,7 @@ namespace AwithGameFrame.Data.Generation
         internal static void ValidatePath(string path)
         {
             if (string.IsNullOrWhiteSpace(path) || path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|', '\0' }) >= 0 ||
-                path.Split('/').Any(part => part.Length == 0 || part == "." || part == ".." || part.EndsWith(" ", StringComparison.Ordinal) || part.EndsWith(".", StringComparison.Ordinal)))
+                path.Split('/').Any(part => part.Length == 0 || part == "." || part == ".." || part.EndsWith(' ') || part.EndsWith('.')))
                 throw new ArgumentException("Expected a portable relative output path.", nameof(path));
         }
 

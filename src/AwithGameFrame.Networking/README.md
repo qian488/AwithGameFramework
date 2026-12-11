@@ -57,8 +57,10 @@ powershell -File tools/generate-protocol.ps1 -Check
 
 `SequencedReceiptLedger<TReceipt>` 面向单个写入者拥有的追加式回执流。宿主从已保存的回执构建实例，提供回执键和原子保存整批快照的回调。`CommitAsync` 串行提交，复用相同请求的原回执，报告同键异内容冲突，并给新回执分配从 1 开始的提交序号。保存成功后才更新 `Snapshot`。保存回调应在持久化提交完成后返回成功，并在抛出时保留旧快照。调用方把回执视为不可变，并负责存储实例的独占写入和保留策略。Test 的委托和远征成绩通过此接口接入版本化文件存档。 [Test.Server 使用说明](../../games/Test/server/Test.Server/README.md)
 
+`DurableSubmissionSync` 封装基于 `RealtimeClient` 的“周期性检查待提交数据 → 重建/重启会话并显式上报前次会话异常 → 在线发送 → 通过 `InvokeOnDispatcherAsync` 将回执提交调度回宿主线程 → 安全停机清理”的通用协调逻辑，供持久提交队列复用。
+
 此包不提供推送 ACK 或服务器进程。HttpClient/ClientWebSocket 在具体引擎、AOT 和目标平台上的支持由宿主验证；浏览器平台可以替换 transport，不能把包的可编译性当作已验证所有平台联网。忽略取消的业务回调可能保留自身副作用，项目应合作取消或幂等；客户端只保护后续交付和游标提交。
 
 ```powershell
-dotnet test tests/AwithGameFrame.Core.Tests/AwithGameFrame.Core.Tests.csproj --filter "FullyQualifiedName~NetworkingTests|FullyQualifiedName~RealtimeTests|FullyQualifiedName~WebSocketTransportTests|FullyQualifiedName~ContentUpdateTests"
+dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj --filter "FullyQualifiedName~NetworkingTests|FullyQualifiedName~RealtimeTests|FullyQualifiedName~WebSocketTransportTests|FullyQualifiedName~ContentUpdateTests|FullyQualifiedName~DurableSubmissionSyncTests"
 ```

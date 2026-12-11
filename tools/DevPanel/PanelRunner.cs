@@ -91,7 +91,7 @@ internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> log
             string fullPath = Path.Combine(catalog.Root, relativeLog);
             Directory.CreateDirectory(Path.GetDirectoryName(fullPath)!);
             log = new StreamWriter(new FileStream(fullPath, FileMode.CreateNew, FileAccess.Write, FileShare.Read))
-                { AutoFlush = true };
+            { AutoFlush = true };
             lock (gate)
                 run.LogPath = relativeLog;
             Write($"> {run.Command}{Environment.NewLine}");
@@ -122,7 +122,7 @@ internal sealed class PanelRunner(PanelCatalog catalog, ILogger<PanelRunner> log
                 if (started && !process.HasExited)
                 {
                     process.Kill(entireProcessTree: true);
-                    await process.WaitForExitAsync();
+                    await process.WaitForExitAsync(CancellationToken.None);
                 }
             }
             catch (Exception error) when (error is Win32Exception or InvalidOperationException)

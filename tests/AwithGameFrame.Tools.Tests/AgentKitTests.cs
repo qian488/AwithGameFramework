@@ -33,9 +33,16 @@ namespace AwithGameFrame.Core.Tests
             WriteCapabilities();
             Git("add", "."); Git("commit", "-m", "initial");
             workspace = new Workspace(root);
-            task = new TaskSpec { Id = "test", Objective = "Exercise an isolated agent task", ReadPaths = new[] { "README.md" },
-                WritePaths = new[] { "work" }, AllowedTools = new[] { "probe" }, RequiredChecks = new[] { "probe" },
-                Acceptance = new[] { "A human checks the result" } };
+            task = new TaskSpec
+            {
+                Id = "test",
+                Objective = "Exercise an isolated agent task",
+                ReadPaths = new[] { "README.md" },
+                WritePaths = new[] { "work" },
+                AllowedTools = new[] { "probe" },
+                RequiredChecks = new[] { "probe" },
+                Acceptance = new[] { "A human checks the result" }
+            };
             TaskFiles.Save(Path.Combine(root, "template.json"), task);
             string path = TaskFiles.Create(workspace, "template.json", "test", null);
             directory = Path.GetDirectoryName(workspace.Resolve(path))!;
@@ -83,7 +90,11 @@ namespace AwithGameFrame.Core.Tests
             var board = TicketBoard.Import(workspace, specPath);
             TicketResult Run(string command, string id) => TicketBoard.Execute(new Workspace(root), command, board.Spec.Id, option => option switch
             {
-                "ticket" => id, "owner" => "Fixture owner", "priority" => "1", "note" => "Synthetic triage", "snapshot" => "artifacts/tracker.json",
+                "ticket" => id,
+                "owner" => "Fixture owner",
+                "priority" => "1",
+                "note" => "Synthetic triage",
+                "snapshot" => "artifacts/tracker.json",
                 _ => throw new ArgumentException(option)
             });
             Assert.Throws<InvalidOperationException>(() => Run("ticket-start", "first"));
@@ -470,9 +481,12 @@ namespace AwithGameFrame.Core.Tests
 
         private void WriteCatalog(bool approval, string executable = "dotnet", string[] arguments = null, int seconds = 30)
         {
-            TaskFiles.Save(Path.Combine(root, "agent", "tools.json"), new ToolCatalog { Tools = new[] {
+            TaskFiles.Save(Path.Combine(root, "agent", "tools.json"), new ToolCatalog
+            {
+                Tools = new[] {
                 new ToolRecipe { Id = "probe", Executable = executable, Arguments = arguments ?? new[] { "--version" },
-                    TimeoutSeconds = seconds, RequiresApproval = approval } } });
+                    TimeoutSeconds = seconds, RequiresApproval = approval } }
+            });
         }
 
         private void WriteCapabilities()

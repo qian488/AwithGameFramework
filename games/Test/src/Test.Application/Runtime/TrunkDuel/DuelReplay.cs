@@ -1,8 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Security.Cryptography;
-using System.Text;
+using AwithGameFrame.Core.Replay;
 using Newtonsoft.Json;
 using Test.Domain.TrunkDuel;
 
@@ -52,12 +51,8 @@ namespace Test.Application.TrunkDuel
         public IReadOnlyList<DuelReplayFrame> Frames { get; }
         public int Version { get; }
 
-        public static string Fingerprint(DuelRules rules)
-        {
-            string json = JsonConvert.SerializeObject(rules);
-            using var hash = SHA256.Create();
-            return Convert.ToBase64String(hash.ComputeHash(Encoding.UTF8.GetBytes(json)));
-        }
+        public static string Fingerprint(DuelRules rules) =>
+            DeterministicDigest.Sha256Base64(JsonConvert.SerializeObject(rules));
 
         public void Verify(DuelRules rules)
         {
@@ -69,22 +64,27 @@ namespace Test.Application.TrunkDuel
             session.TrySetRoster(0, Rosters[0]);
             session.TrySetRoster(1, Rosters[1]);
             session.Start();
-            int tick = 0;
+            var verifier = new DeterministicTickVerifier(0, string.Empty);
             int limit = (int)Math.Min(int.MaxValue, (long)rules.MaxRounds * ((long)rules.PrepareTicks + rules.BattleTicks + 15));
             for (int index = 0; index < Frames.Count; index++)
             {
                 var frame = Frames[index];
-                if (frame.Tick < tick || frame.Tick > limit)
-                    throw new InvalidOperationException($"Invalid M001 replay tick at frame {index}.");
-                while (tick < frame.Tick)
+                string expectedSnapshot = JsonConvert.SerializeObject(frame.Match);
+                var divergence = verifier.VerifySparseTick(frame.Tick, limit, expectedSnapshot, session.Step, () =>
                 {
-                    session.Step();
-                    tick++;
+                    if (frame.Kind != 0 && !session.Apply(frame.Seat, new DuelCommand(frame.Kind, frame.Source, frame.Target)))
+                        return (false, null, "CommandRejected");
+                    return (true, JsonConvert.SerializeObject(session.Capture()), null);
+                });
+                if (divergence != null)
+                {
+                    throw divergence.Reason switch
+                    {
+                        "TickOutOfRange" => new InvalidOperationException($"Invalid M001 replay tick at frame {index}."),
+                        "CommandRejected" => new InvalidOperationException($"M001 replay command rejected at frame {index}, tick {verifier.CurrentTick}."),
+                        _ => new InvalidOperationException($"M001 replay diverged at frame {index}, tick {verifier.CurrentTick}.")
+                    };
                 }
-                if (frame.Kind != 0 && !session.Apply(frame.Seat, new DuelCommand(frame.Kind, frame.Source, frame.Target)))
-                    throw new InvalidOperationException($"M001 replay command rejected at frame {index}, tick {tick}.");
-                if (JsonConvert.SerializeObject(session.Capture()) != JsonConvert.SerializeObject(frame.Match))
-                    throw new InvalidOperationException($"M001 replay diverged at frame {index}, tick {tick}.");
             }
             if (session.Phase != DuelPhase.Finished || session.ForfeitedSeat >= 0)
                 throw new InvalidOperationException("The M001 replay has no completed competitive result.");

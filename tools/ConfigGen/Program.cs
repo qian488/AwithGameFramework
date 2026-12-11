@@ -56,8 +56,7 @@ namespace AwithGameFrame.Tools.Configuration
                     if (root.TryGetProperty(extension, out var definitions) && definitions.GetArrayLength() != 0)
                         hashInput += "|" + extension + "=" + Canonical(definitions);
                 string hash;
-                using (var sha = SHA256.Create())
-                    hash = BitConverter.ToString(sha.ComputeHash(Encoding.UTF8.GetBytes(hashInput))).Replace("-", "").ToLowerInvariant();
+                hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(hashInput))).ToLowerInvariant();
                 foreach (var definition in model.Enums.Values) outputs.Add(definition.Name + ".cs", model.EmitEnum(definition));
                 foreach (var definition in model.Structures.Values) outputs.Add(definition.Name + ".cs", model.EmitClass(definition, null));
                 foreach (var table in model.Tables)

@@ -49,10 +49,16 @@ namespace AwithGameFrame.Data.Diagnostics
                 {
                     writer.WriteLine(JsonConvert.SerializeObject(new
                     {
-                        hostId = value.HostId, phase = value.Phase.ToString(), status = value.Status.ToString(),
-                        moduleId = value.ModuleId, elapsedSeconds = value.ElapsedSeconds, timestampUtc = value.TimestampUtc,
-                        state = value.State.ToString(), isRollback = value.IsRollback,
-                        errorType = value.Error?.GetType().FullName, errorMessage = value.Error?.Message
+                        hostId = value.HostId,
+                        phase = value.Phase.ToString(),
+                        status = value.Status.ToString(),
+                        moduleId = value.ModuleId,
+                        elapsedSeconds = value.ElapsedSeconds,
+                        timestampUtc = value.TimestampUtc,
+                        state = value.State.ToString(),
+                        isRollback = value.IsRollback,
+                        errorType = value.Error?.GetType().FullName,
+                        errorMessage = value.Error?.Message
                     }, Formatting.None));
                 }
                 catch (Exception error) { lastError = error; }

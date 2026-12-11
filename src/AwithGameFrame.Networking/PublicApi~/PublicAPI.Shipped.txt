@@ -1,0 +1,199 @@
+AwithGameFrame.Networking.Content.ContentFile
+AwithGameFrame.Networking.Content.ContentFile.ContentFile(string key, string path, long size, string sha256) -> void
+AwithGameFrame.Networking.Content.ContentFile.Key.get -> string
+AwithGameFrame.Networking.Content.ContentFile.Path.get -> string
+AwithGameFrame.Networking.Content.ContentFile.Sha256.get -> string
+AwithGameFrame.Networking.Content.ContentFile.Size.get -> long
+AwithGameFrame.Networking.Content.ContentManifest
+AwithGameFrame.Networking.Content.ContentManifest.ContentManifest(string version, System.Collections.Generic.IEnumerable<AwithGameFrame.Networking.Content.ContentFile> files) -> void
+AwithGameFrame.Networking.Content.ContentManifest.Files.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.Content.ContentFile>
+AwithGameFrame.Networking.Content.ContentManifest.Fingerprint.get -> string
+AwithGameFrame.Networking.Content.ContentManifest.ToJson() -> byte[]
+AwithGameFrame.Networking.Content.ContentManifest.TotalBytes.get -> long
+AwithGameFrame.Networking.Content.ContentManifest.Version.get -> string
+AwithGameFrame.Networking.Content.ContentSnapshot
+AwithGameFrame.Networking.Content.ContentSnapshot.Directory.get -> string
+AwithGameFrame.Networking.Content.ContentSnapshot.Fingerprint.get -> string
+AwithGameFrame.Networking.Content.ContentSnapshot.GetPath(string key) -> string
+AwithGameFrame.Networking.Content.ContentSnapshot.Manifest.get -> AwithGameFrame.Networking.Content.ContentManifest
+AwithGameFrame.Networking.Content.ContentSnapshot.OpenRead(string key) -> System.IO.Stream
+AwithGameFrame.Networking.Content.ContentUpdateService
+AwithGameFrame.Networking.Content.ContentUpdateService.ContentUpdateService(string rootDirectory, System.Net.Http.HttpMessageHandler handler = null, System.TimeSpan? downloadTimeout = null) -> void
+AwithGameFrame.Networking.Content.ContentUpdateService.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Networking.Content.ContentUpdateService.OpenCurrent() -> AwithGameFrame.Networking.Content.ContentSnapshot
+AwithGameFrame.Networking.Content.ContentUpdateService.OpenInstalled(string fingerprint) -> AwithGameFrame.Networking.Content.ContentSnapshot
+AwithGameFrame.Networking.Content.ContentUpdateService.PruneVersionsAsync(System.Collections.Generic.IEnumerable<string> pinnedFingerprints = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<string>>
+AwithGameFrame.Networking.Content.ContentUpdateService.RollbackAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.Content.ContentSnapshot>
+AwithGameFrame.Networking.Content.ContentUpdateService.UpdateAsync(AwithGameFrame.Networking.Content.ContentManifest manifest, System.Uri baseUri, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.Content.ContentSnapshot>
+AwithGameFrame.Networking.Content.ContentUpdateService.UpdateSignedAsync(System.Uri baseUri, System.Security.Cryptography.RSA trustedPublicKey, string expectedFingerprint = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.Content.ContentSnapshot>
+AwithGameFrame.Networking.DataContractJsonProtocolCodec
+AwithGameFrame.Networking.DataContractJsonProtocolCodec.ContentType.get -> string
+AwithGameFrame.Networking.DataContractJsonProtocolCodec.DataContractJsonProtocolCodec() -> void
+AwithGameFrame.Networking.DataContractJsonProtocolCodec.Decode<T>(byte[] response) -> AwithGameFrame.Networking.ProtocolEnvelope<T>
+AwithGameFrame.Networking.DataContractJsonProtocolCodec.Encode<T>(T request) -> byte[]
+AwithGameFrame.Networking.EmptyRequest
+AwithGameFrame.Networking.EmptyRequest.EmptyRequest() -> void
+AwithGameFrame.Networking.HttpClientTransport
+AwithGameFrame.Networking.HttpClientTransport.Dispose() -> void
+AwithGameFrame.Networking.HttpClientTransport.HttpClientTransport() -> void
+AwithGameFrame.Networking.HttpClientTransport.HttpClientTransport(int maxResponseBodyBytes) -> void
+AwithGameFrame.Networking.HttpClientTransport.HttpClientTransport(System.Net.Http.HttpMessageHandler handler, bool disposeHandler = true) -> void
+AwithGameFrame.Networking.HttpClientTransport.HttpClientTransport(System.Net.Http.HttpMessageHandler handler, int maxResponseBodyBytes, bool disposeHandler = true) -> void
+AwithGameFrame.Networking.HttpClientTransport.MaxResponseBodyBytes.get -> int
+AwithGameFrame.Networking.HttpClientTransport.SendAsync(AwithGameFrame.Networking.TransportRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.TransportResponse>
+AwithGameFrame.Networking.IHttpTransport
+AwithGameFrame.Networking.IHttpTransport.SendAsync(AwithGameFrame.Networking.TransportRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.TransportResponse>
+AwithGameFrame.Networking.IProtocolClient
+AwithGameFrame.Networking.IProtocolClient.BeginSession(System.Collections.Generic.IReadOnlyDictionary<string, string> headers = null) -> long
+AwithGameFrame.Networking.IProtocolClient.IsCurrentEpoch(long sessionEpoch) -> bool
+AwithGameFrame.Networking.IProtocolClient.SendAsync<TRequest, TResponse>(AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse> endpoint, TRequest request, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.NetworkResult<TResponse>>
+AwithGameFrame.Networking.IProtocolClient.SessionEpoch.get -> long
+AwithGameFrame.Networking.IProtocolCodec
+AwithGameFrame.Networking.IProtocolCodec.ContentType.get -> string
+AwithGameFrame.Networking.IProtocolCodec.Decode<T>(byte[] response) -> AwithGameFrame.Networking.ProtocolEnvelope<T>
+AwithGameFrame.Networking.IProtocolCodec.Encode<T>(T request) -> byte[]
+AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.CallerCancelled = 2 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.ClientDisposed = 4 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.EncodingError = 7 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.HttpError = 6 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.InvalidResponse = 8 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.NetworkError = 5 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.None = 0 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.SessionChanged = 3 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkFailure.Timeout = 1 -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkResult<T>
+AwithGameFrame.Networking.NetworkResult<T>.BusinessStatus.get -> int?
+AwithGameFrame.Networking.NetworkResult<T>.Data.get -> T
+AwithGameFrame.Networking.NetworkResult<T>.Failure.get -> AwithGameFrame.Networking.NetworkFailure
+AwithGameFrame.Networking.NetworkResult<T>.HttpStatusCode.get -> int?
+AwithGameFrame.Networking.NetworkResult<T>.IsSuccess.get -> bool
+AwithGameFrame.Networking.NetworkResult<T>.Message.get -> string
+AwithGameFrame.Networking.NetworkResult<T>.SessionEpoch.get -> long
+AwithGameFrame.Networking.ProtocolClient
+AwithGameFrame.Networking.ProtocolClient.BeginSession(System.Collections.Generic.IReadOnlyDictionary<string, string> headers = null) -> long
+AwithGameFrame.Networking.ProtocolClient.Dispose() -> void
+AwithGameFrame.Networking.ProtocolClient.IsCurrentEpoch(long sessionEpoch) -> bool
+AwithGameFrame.Networking.ProtocolClient.ProtocolClient(System.Uri baseUri, AwithGameFrame.Networking.IHttpTransport transport, AwithGameFrame.Networking.IProtocolCodec codec, System.TimeSpan? defaultTimeout = null) -> void
+AwithGameFrame.Networking.ProtocolClient.SendAsync<TRequest, TResponse>(AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse> endpoint, TRequest request, System.TimeSpan? timeout = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.NetworkResult<TResponse>>
+AwithGameFrame.Networking.ProtocolClient.SessionEpoch.get -> long
+AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse>
+AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse>.HasRequestBody.get -> bool
+AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse>.Method.get -> System.Net.Http.HttpMethod
+AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse>.ProtocolEndpoint(System.Net.Http.HttpMethod method, string relativePath, bool hasRequestBody = true) -> void
+AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse>.RelativePath.get -> string
+AwithGameFrame.Networking.ProtocolEnvelope<T>
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Data.get -> T
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Data.set -> void
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Message.get -> string
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Message.set -> void
+AwithGameFrame.Networking.ProtocolEnvelope<T>.ProtocolEnvelope() -> void
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Status.get -> int
+AwithGameFrame.Networking.ProtocolEnvelope<T>.Status.set -> void
+AwithGameFrame.Networking.Realtime.BinaryRealtimeCodec
+AwithGameFrame.Networking.Realtime.BinaryRealtimeCodec.BinaryRealtimeCodec() -> void
+AwithGameFrame.Networking.Realtime.BinaryRealtimeCodec.Decode(byte[] message) -> AwithGameFrame.Networking.Realtime.RealtimeMessage
+AwithGameFrame.Networking.Realtime.BinaryRealtimeCodec.Encode(AwithGameFrame.Networking.Realtime.RealtimeMessage message) -> byte[]
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.ClientWebSocketTransport(int maxMessageBytes = 1048576) -> void
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.CloseAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.ConnectAsync(System.Uri uri, System.Collections.Generic.IReadOnlyDictionary<string, string> headers, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.ReceiveAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]>
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransport.SendAsync(byte[] message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransportFactory
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransportFactory.ClientWebSocketTransportFactory() -> void
+AwithGameFrame.Networking.Realtime.ClientWebSocketTransportFactory.Create(int maxMessageBytes) -> AwithGameFrame.Networking.Realtime.IWebSocketTransport
+AwithGameFrame.Networking.Realtime.IPushRecovery
+AwithGameFrame.Networking.Realtime.IPushRecovery.RecoverAsync(long afterSequence, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.Realtime.PushRecoveryBatch>
+AwithGameFrame.Networking.Realtime.IRealtimeCodec
+AwithGameFrame.Networking.Realtime.IRealtimeCodec.Decode(byte[] message) -> AwithGameFrame.Networking.Realtime.RealtimeMessage
+AwithGameFrame.Networking.Realtime.IRealtimeCodec.Encode(AwithGameFrame.Networking.Realtime.RealtimeMessage message) -> byte[]
+AwithGameFrame.Networking.Realtime.IWebSocketTransport
+AwithGameFrame.Networking.Realtime.IWebSocketTransport.CloseAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.IWebSocketTransport.ConnectAsync(System.Uri uri, System.Collections.Generic.IReadOnlyDictionary<string, string> headers, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.IWebSocketTransport.ReceiveAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<byte[]>
+AwithGameFrame.Networking.Realtime.IWebSocketTransport.SendAsync(byte[] message, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.IWebSocketTransportFactory
+AwithGameFrame.Networking.Realtime.IWebSocketTransportFactory.Create(int maxMessageBytes) -> AwithGameFrame.Networking.Realtime.IWebSocketTransport
+AwithGameFrame.Networking.Realtime.PushApplicationException
+AwithGameFrame.Networking.Realtime.PushApplicationException.PushApplicationException(long sequence, System.Exception innerException) -> void
+AwithGameFrame.Networking.Realtime.PushApplicationException.Sequence.get -> long
+AwithGameFrame.Networking.Realtime.PushRecoveryBatch
+AwithGameFrame.Networking.Realtime.PushRecoveryBatch.Pushes.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.Realtime.RealtimePush>
+AwithGameFrame.Networking.Realtime.PushRecoveryBatch.PushRecoveryBatch(long throughSequence, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.Realtime.RealtimePush> pushes) -> void
+AwithGameFrame.Networking.Realtime.PushRecoveryBatch.ThroughSequence.get -> long
+AwithGameFrame.Networking.Realtime.PushRecoveryException
+AwithGameFrame.Networking.Realtime.PushRecoveryException.PushRecoveryException(string message, System.Exception innerException = null) -> void
+AwithGameFrame.Networking.Realtime.RealtimeClient
+AwithGameFrame.Networking.Realtime.RealtimeClient.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Networking.Realtime.RealtimeClient.IsConnected.get -> bool
+AwithGameFrame.Networking.Realtime.RealtimeClient.LastAppliedSequence.get -> long
+AwithGameFrame.Networking.Realtime.RealtimeClient.RealtimeClient(System.Uri uri, AwithGameFrame.Networking.Realtime.IWebSocketTransportFactory factory, AwithGameFrame.Networking.Realtime.IRealtimeCodec codec, AwithGameFrame.Networking.Realtime.IPushRecovery recovery, AwithGameFrame.Networking.Realtime.RealtimeOptions options = null) -> void
+AwithGameFrame.Networking.Realtime.RealtimeClient.RunSessionAsync(long lastAppliedSequence, System.Func<AwithGameFrame.Networking.Realtime.RealtimePush, System.Threading.CancellationToken, System.Threading.Tasks.Task> applyPushAsync, System.Collections.Generic.IReadOnlyDictionary<string, string> headers = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.RealtimeClient.SendAsync(byte[] payload, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.RealtimeClient.SessionEpoch.get -> long
+AwithGameFrame.Networking.Realtime.RealtimeClient.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.RealtimeDisconnectedException
+AwithGameFrame.Networking.Realtime.RealtimeDisconnectedException.RealtimeDisconnectedException(string message, System.Exception innerException = null) -> void
+AwithGameFrame.Networking.Realtime.RealtimeMessage
+AwithGameFrame.Networking.Realtime.RealtimeMessage.HeartbeatId.get -> long
+AwithGameFrame.Networking.Realtime.RealtimeMessage.Kind.get -> AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeMessage.Payload.get -> byte[]
+AwithGameFrame.Networking.Realtime.RealtimeMessage.RealtimeMessage(AwithGameFrame.Networking.Realtime.RealtimeMessageKind kind, byte[] payload = null, long sequence = 0, long heartbeatId = 0) -> void
+AwithGameFrame.Networking.Realtime.RealtimeMessage.Sequence.get -> long
+AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeMessageKind.Business = 1 -> AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeMessageKind.Ping = 3 -> AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeMessageKind.Pong = 4 -> AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeMessageKind.Push = 2 -> AwithGameFrame.Networking.Realtime.RealtimeMessageKind
+AwithGameFrame.Networking.Realtime.RealtimeOptions
+AwithGameFrame.Networking.Realtime.RealtimeOptions.CloseTimeout.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.ConnectTimeout.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.GetReconnectDelay(int retryNumber) -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.HeartbeatInterval.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.HeartbeatTimeout.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.InitialReconnectDelay.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.MaxMessageBytes.get -> int
+AwithGameFrame.Networking.Realtime.RealtimeOptions.MaxPendingPushes.get -> int
+AwithGameFrame.Networking.Realtime.RealtimeOptions.MaxReconnectAttempts.get -> int
+AwithGameFrame.Networking.Realtime.RealtimeOptions.MaxReconnectDelay.get -> System.TimeSpan
+AwithGameFrame.Networking.Realtime.RealtimeOptions.RealtimeOptions(int maxMessageBytes = 1048576, int maxReconnectAttempts = 3, System.TimeSpan? initialReconnectDelay = null, System.TimeSpan? maxReconnectDelay = null, System.TimeSpan? connectTimeout = null, System.TimeSpan? heartbeatInterval = null, System.TimeSpan? heartbeatTimeout = null, System.TimeSpan? closeTimeout = null, int maxPendingPushes = 256) -> void
+AwithGameFrame.Networking.Realtime.RealtimeProtocolException
+AwithGameFrame.Networking.Realtime.RealtimeProtocolException.RealtimeProtocolException(string message, System.Exception innerException = null) -> void
+AwithGameFrame.Networking.Realtime.RealtimePush
+AwithGameFrame.Networking.Realtime.RealtimePush.Payload.get -> byte[]
+AwithGameFrame.Networking.Realtime.RealtimePush.RealtimePush(long sequence, byte[] payload) -> void
+AwithGameFrame.Networking.Realtime.RealtimePush.Sequence.get -> long
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection.Abort() -> void
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection.RealtimeServerConnection(System.Net.WebSockets.WebSocket socket, AwithGameFrame.Networking.Realtime.IRealtimeCodec codec, int maxPendingBatches = 64, int maxMessageBytes = 1048576, int maxMessagesPerBatch = 256, int? maxOutgoingMessageBytes = null, int maxPendingBytes = 8388608) -> void
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection.RunAsync(System.Func<byte[], System.Threading.CancellationToken, System.Threading.Tasks.Task> onCommand, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection.TrySend(AwithGameFrame.Networking.Realtime.RealtimeMessage message) -> bool
+AwithGameFrame.Networking.Realtime.RealtimeServerConnection.TrySendBatch(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.Realtime.RealtimeMessage> messages) -> bool
+AwithGameFrame.Networking.Realtime.RealtimeServerSession
+AwithGameFrame.Networking.ReceiptCommitStatus
+AwithGameFrame.Networking.ReceiptCommitStatus.Committed = 0 -> AwithGameFrame.Networking.ReceiptCommitStatus
+AwithGameFrame.Networking.ReceiptCommitStatus.Conflict = 2 -> AwithGameFrame.Networking.ReceiptCommitStatus
+AwithGameFrame.Networking.ReceiptCommitStatus.Duplicate = 1 -> AwithGameFrame.Networking.ReceiptCommitStatus
+AwithGameFrame.Networking.SequencedReceiptLedger<TReceipt>
+AwithGameFrame.Networking.SequencedReceiptLedger<TReceipt>.CommitAsync(string key, System.Func<TReceipt, bool> matchesRequest, System.Func<long, TReceipt> createReceipt, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<(AwithGameFrame.Networking.ReceiptCommitStatus Status, TReceipt Receipt)>
+AwithGameFrame.Networking.SequencedReceiptLedger<TReceipt>.SequencedReceiptLedger(System.Collections.Generic.IEnumerable<TReceipt> receipts, System.Func<TReceipt, string> getKey, System.Func<System.Collections.Generic.IReadOnlyList<TReceipt>, System.Threading.CancellationToken, System.Threading.Tasks.Task> persistAsync) -> void
+AwithGameFrame.Networking.SequencedReceiptLedger<TReceipt>.Snapshot.get -> System.Collections.Generic.IReadOnlyList<TReceipt>
+AwithGameFrame.Networking.TransportRequest
+AwithGameFrame.Networking.TransportRequest.Body.get -> byte[]
+AwithGameFrame.Networking.TransportRequest.ContentType.get -> string
+AwithGameFrame.Networking.TransportRequest.Headers.get -> System.Collections.Generic.IReadOnlyDictionary<string, string>
+AwithGameFrame.Networking.TransportRequest.Method.get -> System.Net.Http.HttpMethod
+AwithGameFrame.Networking.TransportRequest.TransportRequest(System.Uri uri, System.Net.Http.HttpMethod method, byte[] body = null, string contentType = null, System.Collections.Generic.IReadOnlyDictionary<string, string> headers = null) -> void
+AwithGameFrame.Networking.TransportRequest.Uri.get -> System.Uri
+AwithGameFrame.Networking.TransportResponse
+AwithGameFrame.Networking.TransportResponse.Body.get -> byte[]
+AwithGameFrame.Networking.TransportResponse.IsSuccessStatusCode.get -> bool
+AwithGameFrame.Networking.TransportResponse.StatusCode.get -> int
+AwithGameFrame.Networking.TransportResponse.TransportResponse(int statusCode, byte[] body) -> void
+const AwithGameFrame.Networking.HttpClientTransport.DefaultMaxResponseBodyBytes = 16777216 -> int
+const AwithGameFrame.Networking.Realtime.BinaryRealtimeCodec.HeaderSize = 26 -> int
+static AwithGameFrame.Networking.Content.ContentManifest.FromJson(byte[] bytes) -> AwithGameFrame.Networking.Content.ContentManifest
+static AwithGameFrame.Networking.Content.ContentManifest.FromSignedJson(byte[] bytes, byte[] signature, System.Security.Cryptography.RSA publicKey) -> AwithGameFrame.Networking.Content.ContentManifest
+static AwithGameFrame.Networking.Realtime.RealtimeServerSession.RunAsync(System.Net.WebSockets.WebSocket socket, AwithGameFrame.Networking.Realtime.IRealtimeCodec codec, System.Func<byte[], System.Threading.CancellationToken, System.Threading.Tasks.Task<AwithGameFrame.Networking.Realtime.RealtimePush>> onCommand, System.Threading.CancellationToken cancellationToken, int maxMessageBytes = 1048576) -> System.Threading.Tasks.Task

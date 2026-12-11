@@ -1,5 +1,3 @@
-using System;
-
 namespace AwithGameFrame.Gameplay.Input
 {
     /// <summary>Runs before gameplay publication. Return true to consume the action; callbacks run on the input thread.</summary>

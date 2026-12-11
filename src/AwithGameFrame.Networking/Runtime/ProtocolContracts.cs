@@ -56,7 +56,7 @@ namespace AwithGameFrame.Networking
             Method = method ?? throw new ArgumentNullException(nameof(method));
             if (string.IsNullOrWhiteSpace(relativePath) || !Uri.TryCreate(relativePath, UriKind.Relative, out _) ||
                 relativePath != relativePath.Trim() ||
-                relativePath.StartsWith("//", StringComparison.Ordinal) || relativePath.IndexOf('\\') >= 0 || relativePath.IndexOf('#') >= 0)
+                relativePath.StartsWith("//", StringComparison.Ordinal) || relativePath.Contains('\\') || relativePath.Contains('#'))
                 throw new ArgumentException("A relative HTTP route without a fragment is required.", nameof(relativePath));
             RelativePath = relativePath;
             HasRequestBody = hasRequestBody;

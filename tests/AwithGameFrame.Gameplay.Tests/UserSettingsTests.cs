@@ -320,7 +320,8 @@ namespace AwithGameFrame.Core.Tests
             Assert.That(rig.Host.Services.Get<UserSettingsService>(), Is.SameAs(rig.Settings));
             rig.Settings.SetLanguage("fr"); rig.Settings.Rebind("game", "jump", "key/j");
             bool dependenciesAlive = false;
-            store.Saving = _ => {
+            store.Saving = _ =>
+            {
                 dependenciesAlive = rig.Localization.GetText("greeting") == "Bonjour" && rig.Audio.HasBus("sfx") && rig.Input.CaptureBindings().Count == 2;
                 return Task.CompletedTask;
             };
@@ -352,7 +353,8 @@ namespace AwithGameFrame.Core.Tests
             {
                 var json = new JsonSerializer(); var old = new VersionedSaveService<SettingsV1>(directory, json, 1);
                 old.SaveAsync(0, new SettingsV1 { Locale = "fr", Volume = .4f }).GetAwaiter().GetResult();
-                var migration = new SaveMigration(1, 2, async (bytes, token) => {
+                var migration = new SaveMigration(1, 2, async (bytes, token) =>
+                {
                     var data = await json.DeserializeAsync<SettingsV1>(bytes);
                     return await json.SerializeAsync(new UserSettingsData { Language = data.Locale, MasterVolume = data.Volume });
                 });

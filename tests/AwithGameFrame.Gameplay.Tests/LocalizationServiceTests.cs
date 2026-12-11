@@ -59,7 +59,8 @@ namespace AwithGameFrame.Core.Tests
             using var firstBinding = one.BindText("greeting", value => firstText = value);
             using var secondBinding = two.BindText("greeting", value => secondText = value);
             one.SwitchLanguage("fr-CA");
-            Assert.Multiple(() => {
+            Assert.Multiple(() =>
+            {
                 Assert.That(one.GetText("regional"), Is.EqualTo("Quebec"));
                 Assert.That(one.GetText("parent"), Is.EqualTo("Parent"));
                 Assert.That(one.GetText("only-default"), Is.EqualTo("Fallback"));
@@ -122,7 +123,8 @@ namespace AwithGameFrame.Core.Tests
             using var service = new LocalizationService(host.Context);
             service.ReplaceDatasets(new[] { SettingsHostTest.Dataset("en", "format", "en {0:0.0}"), SettingsHostTest.Dataset("fr", "format", "fr {0:0.0}") });
             using var reading = new CancellationTokenSource();
-            var reader = Task.Run(() => {
+            var reader = Task.Run(() =>
+            {
                 while (!reading.IsCancellationRequested)
                 {
                     string text = service.GetFormat("format", 12.5);
@@ -137,14 +139,14 @@ namespace AwithGameFrame.Core.Tests
         public void AsyncModulePublishesOnHostThreadAndDisposesItsBindings()
         {
             var host = new GameHost(); var service = new LocalizationService(host.Context);
-            int hostThread = Thread.CurrentThread.ManagedThreadId, observedThread = 0, updates = 0;
+            int hostThread = Environment.CurrentManagedThreadId, observedThread = 0, updates = 0;
             var pending = new TaskCompletionSource<IEnumerable<LocalizationDataset>>(TaskCreationOptions.RunContinuationsAsynchronously);
             host.AddModule(new LocalizationModule(service, _ => pending.Task));
             var startup = host.StartAsync();
             Task.Run(() => pending.SetResult(new[] { SettingsHostTest.Dataset("en", "x", "ready") })).GetAwaiter().GetResult();
             SettingsHostTest.Wait(startup, host);
             Assert.That(host.Services.Get<LocalizationService>(), Is.SameAs(service));
-            using var binding = service.BindText("x", _ => { observedThread = Thread.CurrentThread.ManagedThreadId; updates++; });
+            using var binding = service.BindText("x", _ => { observedThread = Environment.CurrentManagedThreadId; updates++; });
             Assert.That(observedThread, Is.EqualTo(hostThread));
             SettingsHostTest.Wait(host.StopAsync(), host);
             Assert.That(updates, Is.EqualTo(1));

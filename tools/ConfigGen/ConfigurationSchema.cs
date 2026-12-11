@@ -163,15 +163,15 @@ namespace AwithGameFrame.Tools.Configuration
                 valid = value.ValueKind == JsonValueKind.String ? enumeration.Values.ContainsKey(value.GetString())
                     : IsInt(value) && enumeration.Values.ContainsValue(value.GetInt32());
             else switch (type.Name)
-            {
-                case "int": valid = IsInt(value); break;
-                case "long": valid = value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _); break;
-                case "float": valid = value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out var f) && float.IsFinite(f); break;
-                case "double": valid = value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var d) && double.IsFinite(d); break;
-                case "bool": valid = value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False; break;
-                case "string": valid = value.ValueKind == JsonValueKind.String; break;
-                default: valid = false; break;
-            }
+                {
+                    case "int": valid = IsInt(value); break;
+                    case "long": valid = value.ValueKind == JsonValueKind.Number && value.TryGetInt64(out _); break;
+                    case "float": valid = value.ValueKind == JsonValueKind.Number && value.TryGetSingle(out var f) && float.IsFinite(f); break;
+                    case "double": valid = value.ValueKind == JsonValueKind.Number && value.TryGetDouble(out var d) && double.IsFinite(d); break;
+                    case "bool": valid = value.ValueKind == JsonValueKind.True || value.ValueKind == JsonValueKind.False; break;
+                    case "string": valid = value.ValueKind == JsonValueKind.String; break;
+                    default: valid = false; break;
+                }
             if (!valid) throw new InvalidDataException(path + " has an invalid or null " + type.Name + " value.");
         }
 

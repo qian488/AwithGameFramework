@@ -82,7 +82,9 @@ namespace AwithGameFrame.Networking
         public HttpClientTransport(HttpMessageHandler handler, bool disposeHandler = true)
             : this(handler, DefaultMaxResponseBodyBytes, disposeHandler) { }
 
+        /// <param name="handler">The HTTP message handler used to send requests.</param>
         /// <param name="maxResponseBodyBytes">Nonnegative response limit. Zero permits only empty bodies.</param>
+        /// <param name="disposeHandler">True to dispose <paramref name="handler"/> when this transport is disposed.</param>
         public HttpClientTransport(HttpMessageHandler handler, int maxResponseBodyBytes, bool disposeHandler = true)
         {
             if (maxResponseBodyBytes < 0) throw new ArgumentOutOfRangeException(nameof(maxResponseBodyBytes));

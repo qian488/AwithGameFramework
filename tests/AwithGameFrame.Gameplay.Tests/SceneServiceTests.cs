@@ -66,11 +66,14 @@ namespace AwithGameFrame.Core.Tests
             var host = new GameHost(); var store = new ResourceStore(new Loader());
             using var cancel = new CancellationTokenSource();
             string nativeActive = null;
-            var backend = new Backend { Load = (key, _, _) => Task.FromResult<ISceneInstance>(new Scene
+            var backend = new Backend
             {
-                Key = key,
-                Activate = () => { nativeActive = key; if (key == "cancelled") cancel.Cancel(); return Task.CompletedTask; }
-            }) };
+                Load = (key, _, _) => Task.FromResult<ISceneInstance>(new Scene
+                {
+                    Key = key,
+                    Activate = () => { nativeActive = key; if (key == "cancelled") cancel.Cancel(); return Task.CompletedTask; }
+                })
+            };
             var service = new SceneService(host.Context, backend, store);
             var original = await service.LoadAsync("original");
             Assert.CatchAsync<OperationCanceledException>(() => service.LoadAsync("cancelled", cancellationToken: cancel.Token));
@@ -84,11 +87,14 @@ namespace AwithGameFrame.Core.Tests
         public async Task FailedActivationDisposesNativeBeforeSceneAssets()
         {
             var events = new List<string>(); var host = new GameHost(); var store = new ResourceStore(new Loader { Released = _ => events.Add("asset") });
-            var service = new SceneService(host.Context, new Backend { Load = async (_, scope, token) =>
+            var service = new SceneService(host.Context, new Backend
+            {
+                Load = async (_, scope, token) =>
             {
                 await scope.LoadAsync<string>("owned", token);
                 return new Scene { Key = "bad", Events = events, Activate = () => throw new FormatException("activate") };
-            } }, store);
+            }
+            }, store);
             Assert.ThrowsAsync<FormatException>(() => service.LoadAsync("bad"));
             Assert.That(events, Is.EqualTo(new[] { "activate:bad", "unload:bad", "asset" }));
             Assert.That(service.Loaded, Is.Empty);

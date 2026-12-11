@@ -1,5 +1,3 @@
-using System;
-
 namespace AwithGameFrame.Foundation.DataPersistence
 {
     /// <summary>
@@ -140,13 +138,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
     {
         /// <summary>开发环境</summary>
         Development,
-        
+
         /// <summary>调试环境</summary>
         Debug,
-        
+
         /// <summary>发布环境</summary>
         Release,
-        
+
         /// <summary>生产环境</summary>
         Production
     }
@@ -158,10 +156,10 @@ namespace AwithGameFrame.Foundation.DataPersistence
     {
         /// <summary>无加密</summary>
         None,
-        
+
         /// <summary>XOR加密</summary>
         XOR,
-        
+
         /// <summary>AES-256加密</summary>
         AES256
     }
@@ -173,16 +171,16 @@ namespace AwithGameFrame.Foundation.DataPersistence
     {
         /// <summary>无云存储</summary>
         None,
-        
+
         /// <summary>自建服务器</summary>
         Custom,
-        
+
         /// <summary>Amazon S3</summary>
         AmazonS3,
-        
+
         /// <summary>阿里云OSS</summary>
         AliyunOSS,
-        
+
         /// <summary>腾讯云COS</summary>
         TencentCOS
     }

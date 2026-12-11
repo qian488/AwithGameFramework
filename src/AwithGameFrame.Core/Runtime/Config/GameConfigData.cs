@@ -13,12 +13,12 @@ namespace AwithGameFrame.Core.Config
         /// 配置ID
         /// </summary>
         public int id;
-        
+
         /// <summary>
         /// 配置名称
         /// </summary>
         public string name;
-        
+
         /// <summary>
         /// 验证配置数据
         /// </summary>
@@ -28,7 +28,7 @@ namespace AwithGameFrame.Core.Config
             return id > 0 && !string.IsNullOrEmpty(name);
         }
     }
-    
+
     /// <summary>
     /// 角色配置数据示例
     /// </summary>
@@ -39,13 +39,13 @@ namespace AwithGameFrame.Core.Config
         public float attack;
         public float speed;
         public float defense;
-        
+
         public override bool Validate()
         {
             return base.Validate() && health > 0 && attack >= 0 && speed > 0 && defense >= 0;
         }
     }
-    
+
     /// <summary>
     /// 武器配置数据示例
     /// </summary>
@@ -54,7 +54,7 @@ namespace AwithGameFrame.Core.Config
     {
         public int damage;
         public float attackSpeed;
-        
+
         public override bool Validate()
         {
             return base.Validate() && damage > 0 && attackSpeed > 0;

@@ -1,0 +1,299 @@
+AwithGameFrame.Core.Config.CharacterConfig
+AwithGameFrame.Core.Config.CharacterConfig.attack -> float
+AwithGameFrame.Core.Config.CharacterConfig.CharacterConfig() -> void
+AwithGameFrame.Core.Config.CharacterConfig.defense -> float
+AwithGameFrame.Core.Config.CharacterConfig.health -> float
+AwithGameFrame.Core.Config.CharacterConfig.speed -> float
+AwithGameFrame.Core.Config.GameConfigData
+AwithGameFrame.Core.Config.GameConfigData.GameConfigData() -> void
+AwithGameFrame.Core.Config.GameConfigData.id -> int
+AwithGameFrame.Core.Config.GameConfigData.name -> string
+AwithGameFrame.Core.Config.WeaponConfig
+AwithGameFrame.Core.Config.WeaponConfig.attackSpeed -> float
+AwithGameFrame.Core.Config.WeaponConfig.damage -> int
+AwithGameFrame.Core.Config.WeaponConfig.WeaponConfig() -> void
+AwithGameFrame.Core.Events.EventBus
+AwithGameFrame.Core.Events.EventBus.CreateScope(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> AwithGameFrame.Core.Events.EventScope
+AwithGameFrame.Core.Events.EventBus.Dispose() -> void
+AwithGameFrame.Core.Events.EventBus.EventBus() -> void
+AwithGameFrame.Core.Events.EventBus.IsDisposed.get -> bool
+AwithGameFrame.Core.Events.EventBus.Publish<T>(T message) -> AwithGameFrame.Core.Events.EventDispatchResult
+AwithGameFrame.Core.Events.EventBus.Subscribe<T>(System.Action<T> listener, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.IDisposable
+AwithGameFrame.Core.Events.EventBus.SubscriptionCount.get -> int
+AwithGameFrame.Core.Events.EventDispatchResult
+AwithGameFrame.Core.Events.EventDispatchResult.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Exception>
+AwithGameFrame.Core.Events.EventDispatchResult.InvocationCount.get -> int
+AwithGameFrame.Core.Events.EventDispatchResult.IsSuccess.get -> bool
+AwithGameFrame.Core.Events.EventDispatchResult.ThrowIfFailed() -> void
+AwithGameFrame.Core.Events.EventScope
+AwithGameFrame.Core.Events.EventScope.Dispose() -> void
+AwithGameFrame.Core.Events.EventScope.IsDisposed.get -> bool
+AwithGameFrame.Core.Events.EventScope.Subscribe<T>(System.Action<T> listener, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.IDisposable
+AwithGameFrame.Core.Events.EventScope.SubscriptionCount.get -> int
+AwithGameFrame.Core.Flow.FlowMachine
+AwithGameFrame.Core.Flow.FlowMachine.Current.get -> AwithGameFrame.Core.Flow.IGameFlow
+AwithGameFrame.Core.Flow.FlowMachine.FlowMachine(AwithGameFrame.Core.Hosting.GameContext context) -> void
+AwithGameFrame.Core.Flow.FlowMachine.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Flow.FlowMachine.SwitchAsync(AwithGameFrame.Core.Flow.IGameFlow next, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Flow.FlowMachine.Tick(double deltaSeconds) -> void
+AwithGameFrame.Core.Flow.FlowModule
+AwithGameFrame.Core.Flow.FlowModule.FlowModule(AwithGameFrame.Core.Flow.FlowMachine machine, AwithGameFrame.Core.Flow.IGameFlow initialFlow = null, string id = "flow", System.Collections.Generic.IReadOnlyCollection<string> dependencies = null) -> void
+AwithGameFrame.Core.Flow.GameFlow
+AwithGameFrame.Core.Flow.GameFlow.GameFlow() -> void
+AwithGameFrame.Core.Flow.IGameFlow
+AwithGameFrame.Core.Flow.IGameFlow.EnterAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Flow.IGameFlow.ExitAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Flow.IGameFlow.Id.get -> string
+AwithGameFrame.Core.Flow.IGameTickFlow
+AwithGameFrame.Core.Flow.IGameTickFlow.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+AwithGameFrame.Core.GameConstants
+AwithGameFrame.Core.Hosting.GameContext
+AwithGameFrame.Core.Hosting.GameContext.Clock.get -> AwithGameFrame.Core.Timing.GameClock
+AwithGameFrame.Core.Hosting.GameContext.Dispatcher.get -> AwithGameFrame.Core.Hosting.MainThreadDispatcher
+AwithGameFrame.Core.Hosting.GameContext.Events.get -> AwithGameFrame.Core.Events.EventBus
+AwithGameFrame.Core.Hosting.GameContext.LifetimeToken.get -> System.Threading.CancellationToken
+AwithGameFrame.Core.Hosting.GameContext.Services.get -> AwithGameFrame.Core.Hosting.GameServices
+AwithGameFrame.Core.Hosting.GameContext.Timers.get -> AwithGameFrame.Core.Timing.TimerScheduler
+AwithGameFrame.Core.Hosting.GameHost
+AwithGameFrame.Core.Hosting.GameHost.AddModule(AwithGameFrame.Core.Hosting.IGameModule module) -> void
+AwithGameFrame.Core.Hosting.GameHost.Clock.get -> AwithGameFrame.Core.Timing.GameClock
+AwithGameFrame.Core.Hosting.GameHost.Context.get -> AwithGameFrame.Core.Hosting.GameContext
+AwithGameFrame.Core.Hosting.GameHost.Dispatcher.get -> AwithGameFrame.Core.Hosting.MainThreadDispatcher
+AwithGameFrame.Core.Hosting.GameHost.Events.get -> AwithGameFrame.Core.Events.EventBus
+AwithGameFrame.Core.Hosting.GameHost.GameHost(int dispatchBudgetPerTick = 64, int dispatcherCapacity = 4096, int timerCallbackBudgetPerTick = 64) -> void
+AwithGameFrame.Core.Hosting.GameHost.Id.get -> string
+AwithGameFrame.Core.Hosting.GameHost.Lifecycle -> System.Action<AwithGameFrame.Core.Hosting.HostEvent>
+AwithGameFrame.Core.Hosting.GameHost.PauseAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.GameHost.ResumeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.GameHost.Services.get -> AwithGameFrame.Core.Hosting.GameServices
+AwithGameFrame.Core.Hosting.GameHost.StartAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.GameHost.State.get -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHost.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.GameHost.Tick(double deltaSeconds) -> void
+AwithGameFrame.Core.Hosting.GameHost.Timers.get -> AwithGameFrame.Core.Timing.TimerScheduler
+AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Created = 0 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Faulted = 8 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Paused = 4 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Pausing = 3 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Resuming = 5 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Running = 2 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Starting = 1 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Stopped = 7 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameHostState.Stopping = 6 -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.GameModule
+AwithGameFrame.Core.Hosting.GameModule.GameModule() -> void
+AwithGameFrame.Core.Hosting.GameServices
+AwithGameFrame.Core.Hosting.GameServices.GameServices() -> void
+AwithGameFrame.Core.Hosting.GameServices.Get<T>() -> T
+AwithGameFrame.Core.Hosting.GameServices.Register<T>(T service) -> void
+AwithGameFrame.Core.Hosting.GameServices.TryGet<T>(out T service) -> bool
+AwithGameFrame.Core.Hosting.HostEvent
+AwithGameFrame.Core.Hosting.HostEvent.ElapsedSeconds.get -> double
+AwithGameFrame.Core.Hosting.HostEvent.Error.get -> System.Exception
+AwithGameFrame.Core.Hosting.HostEvent.HostId.get -> string
+AwithGameFrame.Core.Hosting.HostEvent.IsRollback.get -> bool
+AwithGameFrame.Core.Hosting.HostEvent.ModuleId.get -> string
+AwithGameFrame.Core.Hosting.HostEvent.Phase.get -> AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.HostEvent.State.get -> AwithGameFrame.Core.Hosting.GameHostState
+AwithGameFrame.Core.Hosting.HostEvent.Status.get -> AwithGameFrame.Core.Hosting.HostEventStatus
+AwithGameFrame.Core.Hosting.HostEvent.TimestampUtc.get -> System.DateTimeOffset
+AwithGameFrame.Core.Hosting.HostEventStatus
+AwithGameFrame.Core.Hosting.HostEventStatus.Completed = 1 -> AwithGameFrame.Core.Hosting.HostEventStatus
+AwithGameFrame.Core.Hosting.HostEventStatus.Failed = 2 -> AwithGameFrame.Core.Hosting.HostEventStatus
+AwithGameFrame.Core.Hosting.HostEventStatus.Started = 0 -> AwithGameFrame.Core.Hosting.HostEventStatus
+AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.HostPhase.Pause = 1 -> AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.HostPhase.Resume = 2 -> AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.HostPhase.Start = 0 -> AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.HostPhase.Stop = 3 -> AwithGameFrame.Core.Hosting.HostPhase
+AwithGameFrame.Core.Hosting.IGameMaintenanceModule
+AwithGameFrame.Core.Hosting.IGameMaintenanceModule.Maintain(AwithGameFrame.Core.Hosting.GameContext context) -> void
+AwithGameFrame.Core.Hosting.IGameModule
+AwithGameFrame.Core.Hosting.IGameModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+AwithGameFrame.Core.Hosting.IGameModule.Id.get -> string
+AwithGameFrame.Core.Hosting.IGameModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.IGameModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.IGamePauseModule
+AwithGameFrame.Core.Hosting.IGamePauseModule.PauseAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.IGamePauseModule.ResumeAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.IGameTickModule
+AwithGameFrame.Core.Hosting.IGameTickModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+AwithGameFrame.Core.Hosting.MainThreadDispatcher
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.CancelPending() -> void
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.CheckAccess.get -> bool
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.Dispose() -> void
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.InvokeAsync(System.Action action, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.MainThreadDispatcher(int capacity = 4096) -> void
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.PendingCount.get -> int
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.RunPending(int budget) -> int
+AwithGameFrame.Core.ILogger
+AwithGameFrame.Core.ILogger.GetLogLevel() -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.ILogger.Log(AwithGameFrame.Core.Logging.LogLevel level, string category, string message) -> void
+AwithGameFrame.Core.ILogger.LogException(AwithGameFrame.Core.Logging.LogLevel level, string category, string message, System.Exception exception) -> void
+AwithGameFrame.Core.ILogger.SetLogLevel(AwithGameFrame.Core.Logging.LogLevel level) -> void
+AwithGameFrame.Core.Logging.FrameworkLogger
+AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Audio = 2 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Config = 8 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Core = 0 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.DataPersistence = 9 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Event = 10 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Input = 3 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Network = 4 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Performance = 5 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Pool = 7 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Provider = 13 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Resource = 6 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Scene = 11 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.UI = 1 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LogCategory.Utils = 12 -> AwithGameFrame.Core.Logging.LogCategory
+AwithGameFrame.Core.Logging.LoggingHost
+AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Debug = 1 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Error = 4 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Fatal = 5 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Info = 2 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Trace = 0 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Logging.LogLevel.Warn = 3 -> AwithGameFrame.Core.Logging.LogLevel
+AwithGameFrame.Core.Pooling.ObjectPool<T>
+AwithGameFrame.Core.Pooling.ObjectPool<T>.Capacity.get -> int
+AwithGameFrame.Core.Pooling.ObjectPool<T>.CountAll.get -> int
+AwithGameFrame.Core.Pooling.ObjectPool<T>.CountAvailable.get -> int
+AwithGameFrame.Core.Pooling.ObjectPool<T>.CountRented.get -> int
+AwithGameFrame.Core.Pooling.ObjectPool<T>.Dispose() -> void
+AwithGameFrame.Core.Pooling.ObjectPool<T>.IsDisposed.get -> bool
+AwithGameFrame.Core.Pooling.ObjectPool<T>.ObjectPool(System.Func<T> factory, int capacity = 128, System.Action<T> onRent = null, System.Action<T> onReturn = null, System.Action<T> destroy = null) -> void
+AwithGameFrame.Core.Pooling.ObjectPool<T>.Prewarm(int availableCount) -> void
+AwithGameFrame.Core.Pooling.ObjectPool<T>.Rent() -> T
+AwithGameFrame.Core.Pooling.ObjectPool<T>.RentLease() -> AwithGameFrame.Core.Pooling.PoolLease<T>
+AwithGameFrame.Core.Pooling.ObjectPool<T>.Return(T value) -> void
+AwithGameFrame.Core.Pooling.PoolLease<T>
+AwithGameFrame.Core.Pooling.PoolLease<T>.Dispose() -> void
+AwithGameFrame.Core.Pooling.PoolLease<T>.Value.get -> T
+AwithGameFrame.Core.Resources.FileResourceLoader
+AwithGameFrame.Core.Resources.FileResourceLoader.FileResourceLoader(System.Func<string, string> resolvePath, long maxFileBytes = 67108864) -> void
+AwithGameFrame.Core.Resources.FileResourceLoader.LoadAsync(string key, System.Type resourceType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Core.Resources.LoadedResource>
+AwithGameFrame.Core.Resources.IResourceLoader
+AwithGameFrame.Core.Resources.IResourceLoader.LoadAsync(string key, System.Type resourceType, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Core.Resources.LoadedResource>
+AwithGameFrame.Core.Resources.LoadedResource
+AwithGameFrame.Core.Resources.LoadedResource.EstimatedSizeBytes.get -> long
+AwithGameFrame.Core.Resources.LoadedResource.LoadedResource(object value, System.Func<System.Threading.Tasks.Task> releaseAsync, long estimatedSizeBytes = 0) -> void
+AwithGameFrame.Core.Resources.LoadedResource.Value.get -> object
+AwithGameFrame.Core.Resources.ResourceCacheOptions
+AwithGameFrame.Core.Resources.ResourceCacheOptions.MaxBytes.get -> long
+AwithGameFrame.Core.Resources.ResourceCacheOptions.MaxEntries.get -> int
+AwithGameFrame.Core.Resources.ResourceCacheOptions.ResourceCacheOptions(long maxBytes, int maxEntries = 128) -> void
+AwithGameFrame.Core.Resources.ResourceCacheSnapshot
+AwithGameFrame.Core.Resources.ResourceCacheSnapshot.Entries.get -> int
+AwithGameFrame.Core.Resources.ResourceCacheSnapshot.EstimatedBytes.get -> long
+AwithGameFrame.Core.Resources.ResourceCacheSnapshot.ResourceCacheSnapshot() -> void
+AwithGameFrame.Core.Resources.ResourceLease<T>
+AwithGameFrame.Core.Resources.ResourceLease<T>.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Core.Resources.ResourceLease<T>.Key.get -> string
+AwithGameFrame.Core.Resources.ResourceLease<T>.Value.get -> T
+AwithGameFrame.Core.Resources.ResourceModule
+AwithGameFrame.Core.Resources.ResourceModule.ResourceModule(AwithGameFrame.Core.Resources.ResourceStore store, string id = "resources", System.Collections.Generic.IReadOnlyCollection<string> dependencies = null) -> void
+AwithGameFrame.Core.Resources.ResourceModule.Store.get -> AwithGameFrame.Core.Resources.ResourceStore
+AwithGameFrame.Core.Resources.ResourceScope
+AwithGameFrame.Core.Resources.ResourceScope.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Core.Resources.ResourceScope.LoadAsync<T>(string key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Core.Resources.ResourceLease<T>>
+AwithGameFrame.Core.Resources.ResourceScope.ResourceScope(AwithGameFrame.Core.Resources.ResourceStore store) -> void
+AwithGameFrame.Core.Resources.ResourceStore
+AwithGameFrame.Core.Resources.ResourceStore.Cache.get -> AwithGameFrame.Core.Resources.ResourceCacheSnapshot
+AwithGameFrame.Core.Resources.ResourceStore.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Core.Resources.ResourceStore.LoadAsync<T>(string key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Core.Resources.ResourceLease<T>>
+AwithGameFrame.Core.Resources.ResourceStore.PreloadAsync<T>(string key, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Resources.ResourceStore.ResourceStore(AwithGameFrame.Core.Resources.IResourceLoader loader, AwithGameFrame.Core.Hosting.MainThreadDispatcher dispatcher = null, AwithGameFrame.Core.Resources.ResourceCacheOptions cacheOptions = null) -> void
+AwithGameFrame.Core.Resources.ResourceStore.TrimCacheAsync(long targetBytes = 0) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.StringHelper
+AwithGameFrame.Core.Timing.GameClock
+AwithGameFrame.Core.Timing.GameClock.ScaledDeltaTime.get -> double
+AwithGameFrame.Core.Timing.GameClock.ScaledTime.get -> double
+AwithGameFrame.Core.Timing.GameClock.TimeScale.get -> double
+AwithGameFrame.Core.Timing.GameClock.TimeScale.set -> void
+AwithGameFrame.Core.Timing.GameClock.UnscaledDeltaTime.get -> double
+AwithGameFrame.Core.Timing.GameClock.UnscaledTime.get -> double
+AwithGameFrame.Core.Timing.GameTimeDomain
+AwithGameFrame.Core.Timing.GameTimeDomain.Scaled = 0 -> AwithGameFrame.Core.Timing.GameTimeDomain
+AwithGameFrame.Core.Timing.GameTimeDomain.Unscaled = 1 -> AwithGameFrame.Core.Timing.GameTimeDomain
+AwithGameFrame.Core.Timing.TimerHandle
+AwithGameFrame.Core.Timing.TimerHandle.Cancel() -> bool
+AwithGameFrame.Core.Timing.TimerHandle.Completion.get -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Timing.TimerHandle.Dispose() -> void
+AwithGameFrame.Core.Timing.TimerHandle.IsCompleted.get -> bool
+AwithGameFrame.Core.Timing.TimerScheduler
+AwithGameFrame.Core.Timing.TimerScheduler.CallbackBudgetPerTick.get -> int
+AwithGameFrame.Core.Timing.TimerScheduler.DelayAsync(double delaySeconds, AwithGameFrame.Core.Timing.GameTimeDomain domain = AwithGameFrame.Core.Timing.GameTimeDomain.Scaled, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Core.Timing.TimerScheduler.Dispose() -> void
+AwithGameFrame.Core.Timing.TimerScheduler.IsDisposed.get -> bool
+AwithGameFrame.Core.Timing.TimerScheduler.PendingCount.get -> int
+AwithGameFrame.Core.Timing.TimerScheduler.Repeat(double intervalSeconds, System.Action callback, AwithGameFrame.Core.Timing.GameTimeDomain domain = AwithGameFrame.Core.Timing.GameTimeDomain.Scaled, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> AwithGameFrame.Core.Timing.TimerHandle
+AwithGameFrame.Core.Timing.TimerScheduler.Schedule(double delaySeconds, System.Action callback, AwithGameFrame.Core.Timing.GameTimeDomain domain = AwithGameFrame.Core.Timing.GameTimeDomain.Scaled, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> AwithGameFrame.Core.Timing.TimerHandle
+const AwithGameFrame.Core.GameConstants.DEFAULT_PANEL_DELAY = 3 -> int
+const AwithGameFrame.Core.GameConstants.DEFAULT_UI_SCALE = 2 -> float
+const AwithGameFrame.Core.GameConstants.MUSIC_BGM_PATH = "Music/BGM/" -> string
+const AwithGameFrame.Core.GameConstants.MUSIC_SFX_PATH = "Music/SFX/" -> string
+const AwithGameFrame.Core.GameConstants.MUSIC_VOICE_PATH = "Music/Voice/" -> string
+const AwithGameFrame.Core.GameConstants.TEST_CUBE_PATH = "Test/Cube" -> string
+const AwithGameFrame.Core.GameConstants.TEST_SPHERE_PATH = "Test/Sphere" -> string
+const AwithGameFrame.Core.GameConstants.UI_BUTTON_QUIT = "ButtonQuit" -> string
+const AwithGameFrame.Core.GameConstants.UI_BUTTON_START = "ButtonStart" -> string
+const AwithGameFrame.Core.GameConstants.UI_CANVAS_PATH = "UI/Canvas" -> string
+const AwithGameFrame.Core.GameConstants.UI_EVENTSYSTEM_PATH = "UI/EventSystem" -> string
+const AwithGameFrame.Core.GameConstants.UI_PANEL_TEST = "testpanel" -> string
+override AwithGameFrame.Core.Config.CharacterConfig.Validate() -> bool
+override AwithGameFrame.Core.Config.WeaponConfig.Validate() -> bool
+override AwithGameFrame.Core.Flow.FlowModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Core.Flow.FlowModule.Id.get -> string
+override AwithGameFrame.Core.Flow.FlowModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Core.Flow.FlowModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Core.Flow.FlowModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+override AwithGameFrame.Core.Resources.ResourceModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Core.Resources.ResourceModule.Id.get -> string
+override AwithGameFrame.Core.Resources.ResourceModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Core.Resources.ResourceModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+static AwithGameFrame.Core.Logging.FrameworkLogger.Debug(string message, AwithGameFrame.Core.Logging.LogCategory category = AwithGameFrame.Core.Logging.LogCategory.Core) -> void
+static AwithGameFrame.Core.Logging.FrameworkLogger.Error(string message, AwithGameFrame.Core.Logging.LogCategory category = AwithGameFrame.Core.Logging.LogCategory.Core) -> void
+static AwithGameFrame.Core.Logging.FrameworkLogger.Info(string message, AwithGameFrame.Core.Logging.LogCategory category = AwithGameFrame.Core.Logging.LogCategory.Core) -> void
+static AwithGameFrame.Core.Logging.FrameworkLogger.LogException(string message, System.Exception exception) -> void
+static AwithGameFrame.Core.Logging.FrameworkLogger.Warn(string message, AwithGameFrame.Core.Logging.LogCategory category = AwithGameFrame.Core.Logging.LogCategory.Core) -> void
+static AwithGameFrame.Core.Logging.LoggingHost.Output.get -> System.Action<AwithGameFrame.Core.Logging.LogLevel, string, object>
+static AwithGameFrame.Core.Logging.LoggingHost.Output.set -> void
+static AwithGameFrame.Core.StringHelper.Concat(params object[] values) -> string
+static AwithGameFrame.Core.StringHelper.Concat(string separator, params object[] values) -> string
+static AwithGameFrame.Core.StringHelper.Contains(string str, string value) -> bool
+static AwithGameFrame.Core.StringHelper.EndsWith(string str, string value) -> bool
+static AwithGameFrame.Core.StringHelper.Format(string format, params object[] args) -> string
+static AwithGameFrame.Core.StringHelper.IndexOf(string str, string value) -> int
+static AwithGameFrame.Core.StringHelper.IsNullOrEmpty(string str) -> bool
+static AwithGameFrame.Core.StringHelper.IsNullOrWhiteSpace(string str) -> bool
+static AwithGameFrame.Core.StringHelper.Join(string separator, params object[] values) -> string
+static AwithGameFrame.Core.StringHelper.Join(string separator, params string[] values) -> string
+static AwithGameFrame.Core.StringHelper.LastIndexOf(string str, string value) -> int
+static AwithGameFrame.Core.StringHelper.Length(string str) -> int
+static AwithGameFrame.Core.StringHelper.Replace(string str, string oldValue, string newValue) -> string
+static AwithGameFrame.Core.StringHelper.SafeString(string str) -> string
+static AwithGameFrame.Core.StringHelper.SafeString(string str, string defaultValue) -> string
+static AwithGameFrame.Core.StringHelper.Split(string str, string separator) -> string[]
+static AwithGameFrame.Core.StringHelper.Split(string str, string separator, System.StringSplitOptions options) -> string[]
+static AwithGameFrame.Core.StringHelper.StartsWith(string str, string value) -> bool
+static AwithGameFrame.Core.StringHelper.Substring(string str, int startIndex) -> string
+static AwithGameFrame.Core.StringHelper.Substring(string str, int startIndex, int length) -> string
+static AwithGameFrame.Core.StringHelper.ToLower(string str) -> string
+static AwithGameFrame.Core.StringHelper.ToUpper(string str) -> string
+static AwithGameFrame.Core.StringHelper.Trim(string str) -> string
+static AwithGameFrame.Core.StringHelper.TrimEnd(string str) -> string
+static AwithGameFrame.Core.StringHelper.TrimStart(string str) -> string
+virtual AwithGameFrame.Core.Config.GameConfigData.Validate() -> bool
+virtual AwithGameFrame.Core.Flow.GameFlow.EnterAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Flow.GameFlow.ExitAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Flow.GameFlow.Id.get -> string
+virtual AwithGameFrame.Core.Flow.GameFlow.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+virtual AwithGameFrame.Core.Hosting.GameModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+virtual AwithGameFrame.Core.Hosting.GameModule.Id.get -> string
+virtual AwithGameFrame.Core.Hosting.GameModule.PauseAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Hosting.GameModule.ResumeAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Hosting.GameModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Hosting.GameModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+virtual AwithGameFrame.Core.Hosting.GameModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void

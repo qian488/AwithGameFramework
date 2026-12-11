@@ -44,10 +44,13 @@ namespace AwithGameFrame.Core.Tests
             Git("commit", "-m", "initial");
             task = new TaskSpec
             {
-                Id = "catalog-test", Objective = "Check bounded module context",
-                ReadModules = new[] { "gameplay" }, ReadPaths = new[] { "notes.md" },
+                Id = "catalog-test",
+                Objective = "Check bounded module context",
+                ReadModules = new[] { "gameplay" },
+                ReadPaths = new[] { "notes.md" },
                 WritePaths = new[] { "src", "notes.md" },
-                AllowedTools = new[] { "probe" }, RequiredChecks = new[] { "probe" },
+                AllowedTools = new[] { "probe" },
+                RequiredChecks = new[] { "probe" },
                 Acceptance = new[] { "A human reviews selected context" }
             };
         }
@@ -147,8 +150,16 @@ namespace AwithGameFrame.Core.Tests
             Write("src/gameplay/module.json", "invalid JSON unused by a legacy task");
             var legacyShape = new
             {
-                task.SchemaVersion, task.Id, task.Objective, task.ReadPaths, task.WritePaths,
-                task.ProtectedPaths, task.AllowedTools, task.RequiredChecks, task.Acceptance, task.Parameters
+                task.SchemaVersion,
+                task.Id,
+                task.Objective,
+                task.ReadPaths,
+                task.WritePaths,
+                task.ProtectedPaths,
+                task.AllowedTools,
+                task.RequiredChecks,
+                task.Acceptance,
+                task.Parameters
             };
             Assert.That(Evidence.Digest(task), Is.EqualTo(Evidence.Digest(legacyShape)));
             Start();
@@ -269,9 +280,13 @@ namespace AwithGameFrame.Core.Tests
             Write(package + "/README.md", "Package documentation: " + id);
             TaskFiles.Save(workspace.Resolve(package + "/module.json"), new ModuleDescriptor
             {
-                Id = id, Purpose = "Fixture package " + id, SourcePaths = new[] { package + "/Runtime" },
-                EntryPoints = new[] { package + "/Runtime/Entry.cs" }, Readme = package + "/README.md",
-                Dependencies = dependencies, VerificationTools = new[] { "probe" }
+                Id = id,
+                Purpose = "Fixture package " + id,
+                SourcePaths = new[] { package + "/Runtime" },
+                EntryPoints = new[] { package + "/Runtime/Entry.cs" },
+                Readme = package + "/README.md",
+                Dependencies = dependencies,
+                VerificationTools = new[] { "probe" }
             });
         }
 

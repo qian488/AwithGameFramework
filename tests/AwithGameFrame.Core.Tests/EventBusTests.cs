@@ -140,11 +140,11 @@ namespace AwithGameFrame.Core.Tests
             var threads = new ConcurrentDictionary<int, int>();
             bus.Subscribe<int>(expectedThread =>
             {
-                int actual = Thread.CurrentThread.ManagedThreadId;
+                int actual = Environment.CurrentManagedThreadId;
                 if (actual != expectedThread) throw new InvalidOperationException("Unexpected thread switch.");
                 threads.AddOrUpdate(actual, 1, (_, count) => count + 1);
             });
-            Parallel.For(0, 200, _ => bus.Publish(Thread.CurrentThread.ManagedThreadId).ThrowIfFailed());
+            Parallel.For(0, 200, _ => bus.Publish(Environment.CurrentManagedThreadId).ThrowIfFailed());
             int total = 0;
             foreach (var count in threads.Values) total += count;
             Assert.That(total, Is.EqualTo(200));

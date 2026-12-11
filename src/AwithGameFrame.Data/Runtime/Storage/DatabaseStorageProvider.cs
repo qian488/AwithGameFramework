@@ -88,7 +88,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
                 // 构建连接字符串
                 var connectionString = BuildConnectionString(config);
-                
+
                 // 初始化数据库连接
                 var result = await _databaseProvider.InitializeAsync(connectionString);
                 if (result != DataOperationResult.Success)
@@ -250,12 +250,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 if (!_isInitialized)
                 {
-                    return new string[0];
+                    return Array.Empty<string>();
                 }
 
                 var sql = $"SELECT key FROM {_tableName}";
                 var (results, dataResult) = await _databaseProvider.QueryAsync<string>(sql);
-                
+
                 if (dataResult == DataOperationResult.Success)
                 {
                     return results.ToArray();
@@ -263,13 +263,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 else
                 {
                     FrameworkLogger.Error($"获取所有键失败: {dataResult}", LogCategory.Core);
-                    return new string[0];
+                    return Array.Empty<string>();
                 }
             }
             catch (Exception ex)
             {
                 FrameworkLogger.Error($"获取所有键异常: {ex.Message}", LogCategory.Core);
-                return new string[0];
+                return Array.Empty<string>();
             }
         }
 
@@ -284,7 +284,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
                 var sql = $"DELETE FROM {_tableName}";
                 var result = await _databaseProvider.ExecuteAsync(sql);
-                
+
                 if (result == DataOperationResult.Success)
                 {
                     FrameworkLogger.Info("数据库清空成功", LogCategory.Core);
@@ -314,10 +314,10 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
                 var countSql = $"SELECT COUNT(*) FROM {_tableName}";
                 var sizeSql = $"SELECT SUM(LENGTH(data)) FROM {_tableName}";
-                
+
                 var (count, countResult) = await _databaseProvider.QuerySingleAsync<int>(countSql);
                 var (size, sizeResult) = await _databaseProvider.QuerySingleAsync<long>(sizeSql);
-                
+
                 if (countResult == DataOperationResult.Success && sizeResult == DataOperationResult.Success)
                 {
                     return new StorageStatistics
@@ -347,7 +347,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 // 序列化数据为字节数组
                 var serializer = new CompressedJsonSerializer();
                 var bytes = await serializer.SerializeAsync(data);
-                
+
                 // 调用字节数组保存方法
                 return await SaveAsync(key, bytes);
             }
@@ -372,7 +372,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 // 反序列化数据
                 var serializer = new CompressedJsonSerializer();
                 var data = await serializer.DeserializeAsync<T>(bytes);
-                
+
                 return (data, DataOperationResult.Success);
             }
             catch (Exception ex)
@@ -388,10 +388,15 @@ namespace AwithGameFrame.Foundation.DataPersistence
             // Preserve the nonblocking synchronous entry point. DisposeAsync joins the
             // same close task when the caller needs confirmation that cleanup finished.
             _ = ObserveCloseAsync(BeginClose());
+            GC.SuppressFinalize(this);
         }
 
         /// <summary>Join the current driver shutdown and propagate its failure.</summary>
-        public ValueTask DisposeAsync() => new ValueTask(BeginClose());
+        public ValueTask DisposeAsync()
+        {
+            GC.SuppressFinalize(this);
+            return new ValueTask(BeginClose());
+        }
 
         private Task BeginClose()
         {

@@ -35,12 +35,12 @@ namespace AwithGameFrame.Core.Hosting
         public int PendingCount { get { lock (_sync) return _queue.Count; } }
 
         public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
-            => Enqueue(action, cancellationToken, false);
+            => Enqueue(action, false, cancellationToken);
 
         // Cleanup must survive session cancellation and a full application queue, or native resources can leak.
-        internal Task InvokeCleanupAsync(Action action) => Enqueue(action, CancellationToken.None, true);
+        internal Task InvokeCleanupAsync(Action action) => Enqueue(action, true, CancellationToken.None);
 
-        private Task Enqueue(Action action, CancellationToken cancellationToken, bool cleanup)
+        private Task Enqueue(Action action, bool cleanup, CancellationToken cancellationToken)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
             if (cancellationToken.IsCancellationRequested) return Task.FromCanceled(cancellationToken);

@@ -11,6 +11,7 @@
 | 发布类型事件并绑定订阅作用域 | [Events](Runtime/Events/README.md) |
 | 驱动游戏时钟与调度定时器 | [Timing](Runtime/Timing/README.md) |
 | 借还普通 C# 对象 | [Pooling](Runtime/Pooling/README.md) |
+| 确定性回放日志、摘要与分歧校验 | `Runtime/Replay/DeterministicReplay.cs` |
 | 共享资源加载与维护租约、有限缓存 | `Runtime/Resources`，见下文资源租约 |
 
 修改前先在 `Runtime/` 查找对应模块；验证命令：
@@ -88,3 +89,7 @@ UseAsset(lease.Value);
 ## 日志输出
 
 `LoggingHost.Output` 接收日志级别、消息和可选宿主上下文。回调在调用线程同步执行，默认写入标准输出或标准错误。 [日志接入](Runtime/Logging/README.md)
+
+## 确定性回放校验
+
+`AwithGameFrame.Core.Replay` 提供纯 BCL 的确定性摘要与回放步进校验基座：`DeterministicDigest` 计算规则指纹与 SHA-256 摘要；`ReplayLog<TFrame>` 维护有界帧日志与格式/规则元数据；`DeterministicTickVerifier` 同时支持逐 Tick 连续校验（`VerifyNextTick`）与稀疏指令 Tick 快进校验（`VerifySparseTick`），并在首次分歧时返回结构化的 `ReplayDivergence`。游戏业务规则和状态哈希由各自领域/应用层提供。

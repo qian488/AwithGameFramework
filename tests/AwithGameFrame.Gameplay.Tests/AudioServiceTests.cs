@@ -109,11 +109,14 @@ namespace AwithGameFrame.Core.Tests
             var loader = new Loader();
             await using var resources = new ResourceStore(loader);
             var pending = new TaskCompletionSource<IAudioVoice>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var backend = new Backend { Create = async (key, scope, token) =>
+            var backend = new Backend
             {
-                await scope.LoadAsync<Asset>(key); // Deliberately ignores caller cancellation.
+                Create = async (key, scope, token) =>
+            {
+                await scope.LoadAsync<Asset>(key, CancellationToken.None); // Deliberately ignores caller cancellation.
                 return await pending.Task;
-            } };
+            }
+            };
             await using var audio = new AudioService(resources, backend, 1);
             using var cancellation = new CancellationTokenSource();
             var play = audio.PlayAsync(new AudioRequest("clip"), cancellation.Token);
@@ -249,11 +252,14 @@ namespace AwithGameFrame.Core.Tests
         {
             var loader = new Loader();
             await using var resources = new ResourceStore(loader);
-            var backend = new Backend { Create = async (key, scope, token) =>
+            var backend = new Backend
+            {
+                Create = async (key, scope, token) =>
             {
                 await scope.LoadAsync<Asset>(key, token);
                 throw new FormatException("create");
-            } };
+            }
+            };
             await using var audio = new AudioService(resources, backend, 1);
             Assert.That(await Capture(audio.PlayAsync(new AudioRequest("bad"))), Is.TypeOf<FormatException>());
             Assert.That(loader.Releases, Is.EqualTo(1));
@@ -291,11 +297,14 @@ namespace AwithGameFrame.Core.Tests
             await using var resources = new ResourceStore(new Loader());
             AudioService audio = null;
             Exception reentry = null;
-            var backend = new Backend { Create = (_, _, _) =>
+            var backend = new Backend
+            {
+                Create = (_, _, _) =>
             {
                 try { audio.SetMasterVolume(0.5f); } catch (Exception error) { reentry = error; }
                 return Task.FromResult<IAudioVoice>(new Voice());
-            } };
+            }
+            };
             await using (audio = new AudioService(resources, backend))
             {
                 await using var handle = await audio.PlayAsync(new AudioRequest("clip"));
@@ -354,12 +363,15 @@ namespace AwithGameFrame.Core.Tests
         {
             var host = new GameHost();
             var backend = new Backend();
-            var loader = new Loader { Release = () =>
+            var loader = new Loader
+            {
+                Release = () =>
             {
                 Assert.That(backend.Voices[0].Stops, Is.EqualTo(1));
                 Assert.That(backend.Voices[0].Disposals, Is.EqualTo(1));
                 return Task.CompletedTask;
-            } };
+            }
+            };
             var resources = new ResourceStore(loader);
             var audio = new AudioService(resources, backend);
             host.AddModule(new AudioModule(audio));
@@ -423,11 +435,14 @@ namespace AwithGameFrame.Core.Tests
         public void AsyncNativeDisposalRetainsResourceAndCapacityUntilNativeOwnershipHasEnded() => Run(async () =>
         {
             var voice = new AsyncVoice();
-            var loader = new Loader { Release = () =>
+            var loader = new Loader
+            {
+                Release = () =>
             {
                 Assert.That(voice.Disposals, Is.EqualTo(1));
                 return Task.CompletedTask;
-            } };
+            }
+            };
             await using var resources = new ResourceStore(loader);
             var backend = new Backend { Create = async (key, scope, token) => { await scope.LoadAsync<Asset>(key, token); return voice; } };
             await using var audio = new AudioService(resources, backend, maxConcurrent: 1);

@@ -1,10 +1,10 @@
 using System;
 using System.IO;
 using System.IO.Compression;
-using System.Text;
 using System.Runtime.CompilerServices;
+using System.Text;
 
-[assembly: InternalsVisibleTo("AwithGameFrame.Core.Tests")]
+[assembly: InternalsVisibleTo("AwithGameFrame.Data.Tests")]
 
 namespace AwithGameFrame.Foundation.DataPersistence
 {

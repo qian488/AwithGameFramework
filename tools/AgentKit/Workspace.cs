@@ -1,8 +1,4 @@
-using System;
-using System.Collections.Generic;
 using System.Diagnostics;
-using System.IO;
-using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -119,7 +115,7 @@ public sealed class Workspace
     {
         if (string.IsNullOrWhiteSpace(relative)) throw new ArgumentException("A nonempty repository-relative path is required.", nameof(relative));
         string path = relative.Replace('\\', '/');
-        if (Path.IsPathRooted(relative) || path.StartsWith('/') || path.Contains(':') || path.IndexOf('\0') >= 0)
+        if (Path.IsPathRooted(relative) || path.StartsWith('/') || path.Contains(':') || path.Contains('\0'))
             throw new ArgumentException("Only repository-relative paths are allowed: " + relative, nameof(relative));
         path = path.TrimEnd('/');
         string[] parts = path.Split('/');

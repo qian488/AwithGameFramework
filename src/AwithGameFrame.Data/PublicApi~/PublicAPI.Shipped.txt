@@ -1,0 +1,330 @@
+AwithGameFrame.Data.Configuration.ConfigTable<T>
+AwithGameFrame.Data.Configuration.ConfigTable<T>.ContainsId(int id) -> bool
+AwithGameFrame.Data.Configuration.ConfigTable<T>.ContentHash.get -> string
+AwithGameFrame.Data.Configuration.ConfigTable<T>.Count.get -> int
+AwithGameFrame.Data.Configuration.ConfigTable<T>.Rows.get -> System.Collections.Generic.IReadOnlyList<T>
+AwithGameFrame.Data.Configuration.ConfigTable<T>.SchemaHash.get -> string
+AwithGameFrame.Data.Configuration.ConfigTable<T>.this[int id].get -> T
+AwithGameFrame.Data.Configuration.ConfigTable<T>.TryGet(int id, out T row) -> bool
+AwithGameFrame.Data.Configuration.ConfigTable<T>.ValidateReferences<TTarget>(AwithGameFrame.Data.Configuration.ConfigTable<TTarget> target, System.Func<T, int> getReferenceId, string referenceName, bool allowZero = false) -> void
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>.ConfigTableDocument() -> void
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>.Rows.get -> System.Collections.Generic.List<T>
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>.Rows.set -> void
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>.SchemaHash.get -> string
+AwithGameFrame.Data.Configuration.ConfigTableDocument<T>.SchemaHash.set -> void
+AwithGameFrame.Data.Configuration.ConfigurationValidationException
+AwithGameFrame.Data.Configuration.ConfigurationValidationException.ConfigurationValidationException(string message) -> void
+AwithGameFrame.Data.Configuration.ConfigurationValidationException.ConfigurationValidationException(string message, System.Exception innerException) -> void
+AwithGameFrame.Data.Diagnostics.HostEventJournal
+AwithGameFrame.Data.Diagnostics.HostEventJournal.Attach(AwithGameFrame.Core.Hosting.GameHost host) -> void
+AwithGameFrame.Data.Diagnostics.HostEventJournal.Dispose() -> void
+AwithGameFrame.Data.Diagnostics.HostEventJournal.HostEventJournal(string path, params AwithGameFrame.Core.Hosting.GameHost[] hosts) -> void
+AwithGameFrame.Data.Diagnostics.HostEventJournal.LastError.get -> System.Exception
+AwithGameFrame.Data.Generation.GeneratedAssetManifest
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.Fingerprint.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.GeneratedAssetManifest(string generatorId, string generatorVersion, string inputHash, int? seed, System.Collections.Generic.IEnumerable<AwithGameFrame.Data.Generation.GeneratedAssetOutput> outputs) -> void
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.GeneratorId.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.GeneratorVersion.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.InputHash.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.Matches(string generatorId, string generatorVersion, string inputHash, int? seed, System.Collections.Generic.IEnumerable<AwithGameFrame.Data.Generation.GeneratedAssetOutput> outputs) -> bool
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.Outputs.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Data.Generation.GeneratedAssetOutput>
+AwithGameFrame.Data.Generation.GeneratedAssetManifest.Seed.get -> int?
+AwithGameFrame.Data.Generation.GeneratedAssetOutput
+AwithGameFrame.Data.Generation.GeneratedAssetOutput.GeneratedAssetOutput(string path, long size, string sha256) -> void
+AwithGameFrame.Data.Generation.GeneratedAssetOutput.Path.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetOutput.Sha256.get -> string
+AwithGameFrame.Data.Generation.GeneratedAssetOutput.Size.get -> long
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.AdoDatabaseProvider(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType, System.Func<string, System.Data.IDbConnection> connectionFactory) -> void
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.BeginTransactionAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.CloseAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.ConnectionString.get -> string
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.CreateTableAsync(string tableName, System.Collections.Generic.Dictionary<string, string> columns) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.DatabaseType.get -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.DropTableAsync(string tableName) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.ExecuteAsync(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.InitializeAsync(string connectionString) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.IsConnected.get -> bool
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.QueryAsync<T>(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<(System.Collections.Generic.List<T> data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.QuerySingleAsync<T>(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.AdoDatabaseProvider.TableExistsAsync(string tableName) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.BackupStrategy.Cloud = 2 -> AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.BackupStrategy.Hybrid = 3 -> AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.BackupStrategy.Local = 1 -> AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.BackupStrategy.None = 0 -> AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.BinaryFileStorage() -> void
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.ClearAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.DeleteAsync(string key) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.Dispose() -> void
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.ExistsAsync(string key) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.GetAllKeysAsync() -> System.Threading.Tasks.Task<string[]>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.GetStatisticsAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.StorageStatistics>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.InitializeAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.InitializeAsync(object config) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.IsInitialized.get -> bool
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.LoadAsync(string key) -> System.Threading.Tasks.Task<(byte[] data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.LoadAsync<T>(string key) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.SaveAsync(string key, byte[] data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.SaveAsync<T>(string key, T data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.BinaryFileStorage.StorageType.get -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType.AliyunOSS = 3 -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType.AmazonS3 = 2 -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType.Custom = 1 -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType.None = 0 -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CloudStorageType.TencentCOS = 4 -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.CompressedJsonSerializer(AwithGameFrame.Foundation.DataPersistence.SerializationConfig config = null) -> void
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.DeserializeAsync<T>(byte[] data) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.DeserializeFromStringAsync<T>(string data) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.Format.get -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.GetSerializedSizeAsync<T>(T obj) -> System.Threading.Tasks.Task<int>
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.IsValidData(byte[] data) -> bool
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.SerializeAsync<T>(T obj) -> System.Threading.Tasks.Task<byte[]>
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.SerializeToStringAsync<T>(T obj) -> System.Threading.Tasks.Task<string>
+AwithGameFrame.Foundation.DataPersistence.CompressedJsonSerializer.SupportsCompression.get -> bool
+AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm.Deflate = 2 -> AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm.GZip = 1 -> AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm.LZ4 = 3 -> AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm.None = 0 -> AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.DatabaseFactory
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.ClearAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.DatabaseStorageProvider(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType, string tableName = "game_data") -> void
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.DatabaseType.get -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.DeleteAsync(string key) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.Dispose() -> void
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.ExistsAsync(string key) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.GetAllKeysAsync() -> System.Threading.Tasks.Task<string[]>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.GetStatisticsAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.StorageStatistics>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.InitializeAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.InitializeAsync(AwithGameFrame.Foundation.DataPersistence.StorageConfig config) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.InitializeAsync(object config) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.IsInitialized.get -> bool
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.LoadAsync(string key) -> System.Threading.Tasks.Task<(byte[] data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.LoadAsync<T>(string key) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.Name.get -> string
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.SaveAsync(string key, byte[] data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.SaveAsync<T>(string key, T data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.DatabaseStorageProvider.StorageType.get -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.MongoDB = 3 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.MySQL = 1 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.PostgreSQL = 2 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.Redis = 4 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.SQLite = 0 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DatabaseType.SQLServer = 5 -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.CompressionError = 10 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.Corrupted = 4 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.EncryptionError = 9 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.Failed = 1 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.InsufficientSpace = 6 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.InvalidData = 8 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.NetworkError = 5 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.NotFound = 2 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.NotImplemented = 12 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.NotInitialized = 13 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.OtherError = 7 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.PartialSuccess = 11 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.Success = 0 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.Unauthorized = 3 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataOperationResult.UnsupportedStorageType = 14 -> AwithGameFrame.Foundation.DataPersistence.DataOperationResult
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.BackupIntervalMinutes -> int
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.BackupPath -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.BinaryDataRootPath -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CloudAccessKey -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CloudBucketName -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CloudEndpoint -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CloudSecretKey -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CloudStorageType -> AwithGameFrame.Foundation.DataPersistence.CloudStorageType
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CompressionAlgorithm -> AwithGameFrame.Foundation.DataPersistence.CompressionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.CompressionLevel -> int
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DatabaseName -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DataPersistenceConfig() -> void
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DataRootPath -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DefaultBackupStrategy -> AwithGameFrame.Foundation.DataPersistence.BackupStrategy
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DefaultSecurityLevel -> AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.DefaultSerializationFormat -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableAutoBackup -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableCompression -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableDataValidation -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableEncryption -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableIntegrityCheck -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnableKeyDerivation -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EnablePerformanceMonitoring -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EncryptionAlgorithm -> AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.EncryptionKey -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.FileExtension -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.KeyDerivationIterations -> int
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.KeyLength -> int
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.KeyPrefix -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.MaxBackupCount -> int
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.PreferredSerializationFormat -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.PrettyPrint -> bool
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.SerializationConfig -> AwithGameFrame.Foundation.DataPersistence.SerializationConfig
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.StorageConfigs -> System.Collections.Generic.Dictionary<AwithGameFrame.Foundation.DataPersistence.StorageType, object>
+AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.TempPath -> string
+AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset
+AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset.Debug = 1 -> AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset
+AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset.Development = 0 -> AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset
+AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset.Production = 3 -> AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset
+AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset.Release = 2 -> AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset
+AwithGameFrame.Foundation.DataPersistence.DataVersion
+AwithGameFrame.Foundation.DataPersistence.DataVersion.Current = 120 -> AwithGameFrame.Foundation.DataPersistence.DataVersion
+AwithGameFrame.Foundation.DataPersistence.DataVersion.V1_0 = 100 -> AwithGameFrame.Foundation.DataPersistence.DataVersion
+AwithGameFrame.Foundation.DataPersistence.DataVersion.V1_1 = 110 -> AwithGameFrame.Foundation.DataPersistence.DataVersion
+AwithGameFrame.Foundation.DataPersistence.DataVersion.V1_2 = 120 -> AwithGameFrame.Foundation.DataPersistence.DataVersion
+AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm.AES256 = 2 -> AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm.None = 0 -> AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm.XOR = 1 -> AwithGameFrame.Foundation.DataPersistence.EncryptionAlgorithm
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.BeginTransactionAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.CloseAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.ConnectionString.get -> string
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.CreateTableAsync(string tableName, System.Collections.Generic.Dictionary<string, string> columns) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.DatabaseType.get -> AwithGameFrame.Foundation.DataPersistence.DatabaseType
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.DropTableAsync(string tableName) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.ExecuteAsync(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.InitializeAsync(string connectionString) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.IsConnected.get -> bool
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.QueryAsync<T>(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<(System.Collections.Generic.List<T> data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.QuerySingleAsync<T>(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider.TableExistsAsync(string tableName) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction
+AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction.CommitAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction.ExecuteAsync(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IDatabaseTransaction.RollbackAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.ISerializer
+AwithGameFrame.Foundation.DataPersistence.ISerializer.DeserializeAsync<T>(byte[] data) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.ISerializer.DeserializeFromStringAsync<T>(string json) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.ISerializer.Format.get -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.ISerializer.GetSerializedSizeAsync<T>(T obj) -> System.Threading.Tasks.Task<int>
+AwithGameFrame.Foundation.DataPersistence.ISerializer.IsValidData(byte[] data) -> bool
+AwithGameFrame.Foundation.DataPersistence.ISerializer.SerializeAsync<T>(T obj) -> System.Threading.Tasks.Task<byte[]>
+AwithGameFrame.Foundation.DataPersistence.ISerializer.SerializeToStringAsync<T>(T obj) -> System.Threading.Tasks.Task<string>
+AwithGameFrame.Foundation.DataPersistence.ISerializer.SupportsCompression.get -> bool
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.ClearAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.DeleteAsync(string key) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.Dispose() -> void
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.ExistsAsync(string key) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.GetAllKeysAsync() -> System.Threading.Tasks.Task<string[]>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.GetStatisticsAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.StorageStatistics>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.InitializeAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.InitializeAsync(object config) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.IsInitialized.get -> bool
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.LoadAsync(string key) -> System.Threading.Tasks.Task<(byte[] data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.LoadAsync<T>(string key) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.SaveAsync(string key, byte[] data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.SaveAsync<T>(string key, T data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.IStorageProvider.StorageType.get -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.ClearAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.DeleteAsync(string key) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.Dispose() -> void
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.ExistsAsync(string key) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.GetAllKeysAsync() -> System.Threading.Tasks.Task<string[]>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.GetStatisticsAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.StorageStatistics>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.InitializeAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.InitializeAsync(object config) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.IsInitialized.get -> bool
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.JsonFileStorage() -> void
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.LoadAsync(string key) -> System.Threading.Tasks.Task<(byte[] data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.LoadAsync<T>(string key) -> System.Threading.Tasks.Task<(T data, AwithGameFrame.Foundation.DataPersistence.DataOperationResult result)>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.SaveAsync(string key, byte[] data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.SaveAsync<T>(string key, T data) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.JsonFileStorage.StorageType.get -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.DeserializeAsync<T>(byte[] data) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.DeserializeFromStringAsync<T>(string json) -> System.Threading.Tasks.Task<T>
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.Format.get -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.GetSerializedSizeAsync<T>(T obj) -> System.Threading.Tasks.Task<int>
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.IsValidData(byte[] data) -> bool
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.JsonSerializer(AwithGameFrame.Foundation.DataPersistence.SerializationConfig config = null) -> void
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.SerializeAsync<T>(T obj) -> System.Threading.Tasks.Task<byte[]>
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.SerializeToStringAsync<T>(T obj) -> System.Threading.Tasks.Task<string>
+AwithGameFrame.Foundation.DataPersistence.JsonSerializer.SupportsCompression.get -> bool
+AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.SecurityLevel.Advanced = 2 -> AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.SecurityLevel.Basic = 1 -> AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.SecurityLevel.Military = 3 -> AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.SecurityLevel.None = 0 -> AwithGameFrame.Foundation.DataPersistence.SecurityLevel
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.CompressionLevel -> int
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.DateFormat -> string
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.EnableCompression -> bool
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.IgnoreNullValues -> bool
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.IncludeTypeInfo -> bool
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.PrettyPrint -> bool
+AwithGameFrame.Foundation.DataPersistence.SerializationConfig.SerializationConfig() -> void
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat.Binary = 3 -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat.Json = 0 -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat.MessagePack = 1 -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat.Protobuf = 4 -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializationFormat.Unity = 2 -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat
+AwithGameFrame.Foundation.DataPersistence.SerializerFactory
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction.CommitAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction.Dispose() -> void
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction.ExecuteAsync(string sql, System.Collections.Generic.Dictionary<string, object> parameters = null) -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction.RollbackAsync() -> System.Threading.Tasks.Task<AwithGameFrame.Foundation.DataPersistence.DataOperationResult>
+AwithGameFrame.Foundation.DataPersistence.SQLiteTransaction.SQLiteTransaction(System.Data.IDbTransaction transaction) -> void
+AwithGameFrame.Foundation.DataPersistence.StorageConfig
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.batchSize -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.commandTimeout -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.connectionTimeout -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.createBackup -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databaseHost -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databaseName -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databasePassword -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databasePath -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databasePort -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.databaseUser -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.enableAsyncOperations -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.enableCompression -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.enableEncryption -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.encryptionKey -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.fileExtension -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.keyPrefix -> string
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.maxBackupCount -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.maxCacheSize -> int
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.StorageConfig() -> void
+AwithGameFrame.Foundation.DataPersistence.StorageConfig.storagePath -> string
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.AvailableSpace -> long
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.IsHealthy -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.ItemCount -> int
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.LastAccessTime -> System.DateTime
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.LastModifiedTime -> System.DateTime
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.StorageStatistics() -> void
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.StorageType -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageStatistics.TotalSize -> long
+AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageType.BinaryFile = 2 -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageType.Cloud = 4 -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageType.Database = 3 -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageType.JsonFile = 1 -> AwithGameFrame.Foundation.DataPersistence.StorageType
+AwithGameFrame.Foundation.DataPersistence.StorageType.PlayerPrefs = 0 -> AwithGameFrame.Foundation.DataPersistence.StorageType
+static AwithGameFrame.Data.Configuration.ConfigTable<T>.LoadAsync(byte[] data, AwithGameFrame.Foundation.DataPersistence.ISerializer serializer, string expectedSchemaHash, System.Func<T, int> getId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Data.Configuration.ConfigTable<T>>
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.CreateProvider(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType) -> AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.GetSupportedDatabaseTypes() -> AwithGameFrame.Foundation.DataPersistence.DatabaseType[]
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.Initialize() -> void
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.IsDatabaseTypeSupported(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType) -> bool
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.RegisterProvider(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType, System.Func<AwithGameFrame.Foundation.DataPersistence.IDatabaseProvider> factory) -> void
+static AwithGameFrame.Foundation.DataPersistence.DatabaseFactory.RegisterProvider(AwithGameFrame.Foundation.DataPersistence.DatabaseType databaseType, System.Type providerType) -> void
+static AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig.GetPreset(AwithGameFrame.Foundation.DataPersistence.DataPersistencePreset preset) -> AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig
+static AwithGameFrame.Foundation.DataPersistence.SerializerFactory.CreateDefaultSerializer(AwithGameFrame.Foundation.DataPersistence.SerializationConfig config = null) -> AwithGameFrame.Foundation.DataPersistence.ISerializer
+static AwithGameFrame.Foundation.DataPersistence.SerializerFactory.CreateSerializer(AwithGameFrame.Foundation.DataPersistence.SerializationFormat format, AwithGameFrame.Foundation.DataPersistence.SerializationConfig config = null) -> AwithGameFrame.Foundation.DataPersistence.ISerializer
+static AwithGameFrame.Foundation.DataPersistence.SerializerFactory.GetSupportedFormats() -> AwithGameFrame.Foundation.DataPersistence.SerializationFormat[]
+static AwithGameFrame.Foundation.DataPersistence.SerializerFactory.IsFormatSupported(AwithGameFrame.Foundation.DataPersistence.SerializationFormat format) -> bool
+static AwithGameFrame.Foundation.DataPersistence.SerializerFactory.RegisterSerializer(AwithGameFrame.Foundation.DataPersistence.SerializationFormat format, System.Func<AwithGameFrame.Foundation.DataPersistence.SerializationConfig, AwithGameFrame.Foundation.DataPersistence.ISerializer> factory) -> void
+static AwithGameFrame.Foundation.DataPersistence.StorageConfig.Default.get -> AwithGameFrame.Foundation.DataPersistence.StorageConfig

@@ -221,9 +221,14 @@ namespace AwithGameFrame.Tests
 
         private static TaskSpec Spec() => new TaskSpec
         {
-            Id = "template", Objective = "Validate task changes", ReadPaths = new[] { "owned" },
-            AllowedTools = new[] { "probe" }, RequiredChecks = new[] { "probe" },
-            WritePaths = new[] { "owned" }, ProtectedPaths = new[] { "protected.txt" }, Acceptance = new[] { "Changes stay in scope" }
+            Id = "template",
+            Objective = "Validate task changes",
+            ReadPaths = new[] { "owned" },
+            AllowedTools = new[] { "probe" },
+            RequiredChecks = new[] { "probe" },
+            WritePaths = new[] { "owned" },
+            ProtectedPaths = new[] { "protected.txt" },
+            Acceptance = new[] { "Changes stay in scope" }
         };
 
         private string WriteTemplate()
@@ -254,9 +259,13 @@ namespace AwithGameFrame.Tests
         {
             var start = new ProcessStartInfo("git")
             {
-                WorkingDirectory = repository, UseShellExecute = false,
-                RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = input != null,
-                StandardOutputEncoding = new UTF8Encoding(false), StandardErrorEncoding = new UTF8Encoding(false)
+                WorkingDirectory = repository,
+                UseShellExecute = false,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                RedirectStandardInput = input != null,
+                StandardOutputEncoding = new UTF8Encoding(false),
+                StandardErrorEncoding = new UTF8Encoding(false)
             };
             foreach (string argument in arguments) start.ArgumentList.Add(argument);
             using var process = Process.Start(start);

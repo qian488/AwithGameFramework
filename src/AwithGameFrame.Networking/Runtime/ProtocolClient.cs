@@ -107,8 +107,9 @@ namespace AwithGameFrame.Networking
                     if (interrupted != null) return interrupted;
                     if (response == null) return new NetworkResult<TResponse>(NetworkFailure.InvalidResponse, call.Epoch, message: "The transport returned no response.");
                     if (!response.IsSuccessStatusCode)
-                        return FinalizeResult(call, cancellationToken, timer.Token,
-                            new NetworkResult<TResponse>(NetworkFailure.HttpError, call.Epoch, response.StatusCode, message: "HTTP request failed."));
+                        return FinalizeResult(call,
+                            new NetworkResult<TResponse>(NetworkFailure.HttpError, call.Epoch, response.StatusCode, message: "HTTP request failed."),
+                            cancellationToken, timer.Token);
                     ProtocolEnvelope<TResponse> envelope;
                     try
                     {
@@ -117,12 +118,14 @@ namespace AwithGameFrame.Networking
                     }
                     catch (Exception error)
                     {
-                        return FinalizeResult(call, cancellationToken, timer.Token,
-                            new NetworkResult<TResponse>(NetworkFailure.InvalidResponse, call.Epoch, response.StatusCode, message: error.Message));
+                        return FinalizeResult(call,
+                            new NetworkResult<TResponse>(NetworkFailure.InvalidResponse, call.Epoch, response.StatusCode, message: error.Message),
+                            cancellationToken, timer.Token);
                     }
-                    return FinalizeResult(call, cancellationToken, timer.Token,
+                    return FinalizeResult(call,
                         new NetworkResult<TResponse>(NetworkFailure.None, call.Epoch, response.StatusCode, envelope.Status,
-                            envelope.Message, envelope.Status == 0 ? envelope.Data : default));
+                            envelope.Message, envelope.Status == 0 ? envelope.Data : default),
+                        cancellationToken, timer.Token);
                 }
                 finally
                 {
@@ -132,7 +135,7 @@ namespace AwithGameFrame.Networking
             }
         }
 
-        private NetworkResult<T> FinalizeResult<T>(PendingRequest call, CancellationToken callerToken, CancellationToken timeoutToken, NetworkResult<T> result)
+        private NetworkResult<T> FinalizeResult<T>(PendingRequest call, NetworkResult<T> result, CancellationToken callerToken, CancellationToken timeoutToken)
         {
             lock (sync) return Interruption<T>(call, callerToken, timeoutToken) ?? result;
         }

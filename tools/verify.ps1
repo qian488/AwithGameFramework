@@ -2,7 +2,9 @@
 param(
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
-    [switch]$StaticOnly
+    [switch]$StaticOnly,
+    [switch]$CheckFormat,
+    [switch]$CollectCoverage
 )
 
 $ErrorActionPreference = 'Stop'
@@ -302,9 +304,43 @@ foreach ($packagePath in (@($sourceFiles | Where-Object { $_.Name -eq 'package.j
     }
 }
 
+Write-Host 'Checking game Domain purity and game Unity metadata...'
+$domainProjects = @(Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'games') -Recurse -Filter '*.Domain.csproj' -File) +
+    @(Get-Item -LiteralPath (Join-Path $repositoryRoot 'templates/game-workspace/src/__GAME__.Domain/__GAME__.Domain.csproj'))
+$forbiddenDomainCodePattern = '\b(UnityEngine|UnityEditor|UniTask|Cysharp\.Threading\.Tasks|Godot|System\.Net|System\.IO)\b'
+foreach ($domainProject in $domainProjects) {
+    if ($domainProject.FullName -match '[\\/](bin|obj)[\\/]') { continue }
+    [xml]$domainXml = Get-Content -LiteralPath $domainProject.FullName -Raw
+    foreach ($ref in $domainXml.SelectNodes("//*[local-name()='ProjectReference' or local-name()='Reference' or local-name()='PackageReference']")) {
+        $include = $ref.GetAttribute('Include')
+        if ($include -match 'AwithGameFrame\.|Unity|Godot|UniTask|Cysharp') {
+            throw "Domain project must depend on BCL only: $($domainProject.FullName) -> $include"
+        }
+    }
+    $domainRuntime = Join-Path $domainProject.DirectoryName 'Runtime'
+    if (Test-Path -LiteralPath $domainRuntime -PathType Container) {
+        foreach ($source in Get-ChildItem -LiteralPath $domainRuntime -Recurse -Filter '*.cs' -File) {
+            $code = [regex]::Replace([IO.File]::ReadAllText($source.FullName), $nonCodePattern, ' ')
+            if ($code -match $forbiddenDomainCodePattern) {
+                throw "Forbidden host or engine dependency in Domain source: $($source.FullName)"
+            }
+        }
+    }
+}
+. (Join-Path $PSScriptRoot 'verify-game-unity-metadata.ps1')
+foreach ($gameDirectory in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'games') -Directory) {
+    $gameAssets = Join-Path $gameDirectory.FullName 'client/Unity/Assets'
+    if (Test-Path -LiteralPath $gameAssets -PathType Container) {
+        Assert-GameUnityMetadata -AssetsPath $gameAssets
+    }
+}
+
 if (-not (Test-Path -LiteralPath $solutionPath -PathType Leaf)) { throw "Missing solution: $solutionPath" }
 if ($StaticOnly) {
-    Write-Host 'Documentation, portable dependency contracts, Unity metadata and package paths passed. Build, generators, tests and runtime checks were not run.'
+    if ($CheckFormat) {
+        Invoke-DotNet -Arguments @('format', $solutionPath, '--verify-no-changes', '--severity', 'warn')
+    }
+    Write-Host 'Documentation, portable dependency contracts, Domain purity, Unity metadata and package paths passed. Build, generators, tests and runtime checks were not run.'
     return
 }
 Push-Location $repositoryRoot
@@ -315,13 +351,48 @@ try {
             (Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/copies.json'))) {
             & (Join-Path $PSScriptRoot 'game.ps1') config -Name $gameDirectory.Name -Check
         }
+        $hasProtoSchema = Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'protocol/schema.json') -PathType Leaf
+        $hasProtobuf = Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'protocol/protobuf/buf.yaml') -PathType Leaf
+        if ($hasProtoSchema -and (-not $hasProtobuf -or ((Get-Command 'buf' -ErrorAction SilentlyContinue) -and (Get-Command 'protoc' -ErrorAction SilentlyContinue)))) {
+            & (Join-Path $PSScriptRoot 'game.ps1') protocol -Name $gameDirectory.Name -Check
+        } elseif ($hasProtobuf -and (Get-Command 'buf' -ErrorAction SilentlyContinue) -and (Get-Command 'protoc' -ErrorAction SilentlyContinue)) {
+            & (Join-Path $PSScriptRoot 'game.ps1') protocol -Name $gameDirectory.Name -Check
+        }
     }
     & (Join-Path $PSScriptRoot 'generate-protocol.ps1') -Check
+    if ($CheckFormat) {
+        Invoke-DotNet -Arguments @('format', $solutionPath, '--verify-no-changes', '--severity', 'warn')
+    }
     Invoke-DotNet -Arguments @('build', $solutionPath, '--configuration', $Configuration, '--nologo')
     Assert-UnityImportMetadata -PackageRoots $packageRoots -SampleAssetsRoot (Join-Path $repositoryRoot 'samples/Unity/Assets')
     Invoke-DotNet -Arguments @('run', '--project', (Join-Path $repositoryRoot 'tools/AgentKit/AwithGameFrame.AgentKit.csproj'), '--configuration', $Configuration, '--no-build', '--no-restore', '--', 'contracts')
-    Invoke-DotNet -Arguments @('test', $solutionPath, '--configuration', $Configuration, '--no-build', '--no-restore', '--nologo', '--logger', 'trx;LogFileName=framework.trx', '--results-directory', (Join-Path $repositoryRoot 'artifacts/TestResults'))
-    Invoke-DotNet -Arguments @('test', (Join-Path $repositoryRoot 'templates/portable-feature/Tests~/AwithGameFrame.FeatureTemplate.Tests.csproj'), '--configuration', $Configuration, '--nologo', '--logger', 'trx;LogFileName=template.trx', '--results-directory', (Join-Path $repositoryRoot 'artifacts/TestResults'))
+    $resultsDirectory = Join-Path $repositoryRoot 'artifacts/TestResults'
+    $testProjects = @(
+        @{ Name = 'core'; Path = 'tests/AwithGameFrame.Core.Tests/AwithGameFrame.Core.Tests.csproj' },
+        @{ Name = 'data'; Path = 'tests/AwithGameFrame.Data.Tests/AwithGameFrame.Data.Tests.csproj' },
+        @{ Name = 'gameplay'; Path = 'tests/AwithGameFrame.Gameplay.Tests/AwithGameFrame.Gameplay.Tests.csproj' },
+        @{ Name = 'networking'; Path = 'tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj' },
+        @{ Name = 'tools'; Path = 'tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj' }
+    )
+    if ($CollectCoverage -and (Test-Path -LiteralPath $resultsDirectory)) {
+        Get-ChildItem -LiteralPath $resultsDirectory -Recurse -Filter 'coverage.cobertura.xml' -File | Remove-Item -Force
+    }
+    foreach ($testProject in $testProjects) {
+        $testArgs = @(
+            'test', (Join-Path $repositoryRoot $testProject.Path),
+            '--configuration', $Configuration, '--no-build', '--no-restore', '--nologo',
+            '--logger', "trx;LogFileName=$($testProject.Name).trx",
+            '--results-directory', $resultsDirectory
+        )
+        if ($CollectCoverage -and $testProject.Name -ne 'tools') {
+            $testArgs += @('--collect', 'XPlat Code Coverage')
+        }
+        Invoke-DotNet -Arguments $testArgs
+    }
+    if ($CollectCoverage) {
+        & (Join-Path $PSScriptRoot 'verify-coverage.ps1') -ResultsDirectory $resultsDirectory
+    }
+    Invoke-DotNet -Arguments @('test', (Join-Path $repositoryRoot 'templates/portable-feature/Tests~/AwithGameFrame.FeatureTemplate.Tests.csproj'), '--configuration', $Configuration, '--nologo', '--logger', 'trx;LogFileName=template.trx', '--results-directory', $resultsDirectory)
     Invoke-DotNet -Arguments @('run', '--project', (Join-Path $repositoryRoot 'samples/Headless/AwithGameFrame.Headless.csproj'), '--configuration', $Configuration, '--no-build', '--no-restore')
 } finally {
     Pop-Location

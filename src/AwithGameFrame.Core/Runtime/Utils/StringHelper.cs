@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.Text;
 
 namespace AwithGameFrame.Core
@@ -58,7 +59,7 @@ namespace AwithGameFrame.Core
         /// <returns>格式化后的字符串</returns>
         public static string Format(string format, params object[] args)
         {
-            return string.Format(format, args);
+            return string.Format(CultureInfo.CurrentCulture, format, args);
         }
 
         /// <summary>
@@ -92,8 +93,8 @@ namespace AwithGameFrame.Core
         public static string[] Split(string str, string separator)
         {
             if (string.IsNullOrEmpty(str))
-                return new string[0];
-            
+                return Array.Empty<string>();
+
             return str.Split(new string[] { separator }, StringSplitOptions.None);
         }
 
@@ -107,8 +108,8 @@ namespace AwithGameFrame.Core
         public static string[] Split(string str, string separator, StringSplitOptions options)
         {
             if (string.IsNullOrEmpty(str))
-                return new string[0];
-            
+                return Array.Empty<string>();
+
             return str.Split(new string[] { separator }, options);
         }
 
@@ -123,7 +124,7 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             return str.Replace(oldValue, newValue);
         }
 
@@ -136,8 +137,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
-            return str.ToLower();
+
+            return str.ToLower(CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -149,8 +150,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
-            return str.ToUpper();
+
+            return str.ToUpper(CultureInfo.CurrentCulture);
         }
 
         /// <summary>
@@ -162,7 +163,7 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             return str.Trim();
         }
 
@@ -175,7 +176,7 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             return str.TrimStart();
         }
 
@@ -188,7 +189,7 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             return str.TrimEnd();
         }
 
@@ -202,8 +203,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str) || string.IsNullOrEmpty(value))
                 return false;
-            
-            return str.StartsWith(value);
+
+            return str.StartsWith(value, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -216,8 +217,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str) || string.IsNullOrEmpty(value))
                 return false;
-            
-            return str.EndsWith(value);
+
+            return str.EndsWith(value, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -230,7 +231,7 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str) || string.IsNullOrEmpty(value))
                 return false;
-            
+
             return str.Contains(value);
         }
 
@@ -255,13 +256,13 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             if (startIndex < 0 || startIndex >= str.Length)
                 return string.Empty;
-            
+
             if (length <= 0 || startIndex + length > str.Length)
                 return str.Substring(startIndex);
-            
+
             return str.Substring(startIndex, length);
         }
 
@@ -275,10 +276,10 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str))
                 return str;
-            
+
             if (startIndex < 0 || startIndex >= str.Length)
                 return string.Empty;
-            
+
             return str.Substring(startIndex);
         }
 
@@ -292,8 +293,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str) || string.IsNullOrEmpty(value))
                 return -1;
-            
-            return str.IndexOf(value);
+
+            return str.IndexOf(value, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -306,8 +307,8 @@ namespace AwithGameFrame.Core
         {
             if (string.IsNullOrEmpty(str) || string.IsNullOrEmpty(value))
                 return -1;
-            
-            return str.LastIndexOf(value);
+
+            return str.LastIndexOf(value, StringComparison.Ordinal);
         }
 
         /// <summary>
@@ -319,7 +320,7 @@ namespace AwithGameFrame.Core
         {
             if (values == null || values.Length == 0)
                 return string.Empty;
-            
+
             var sb = new StringBuilder();
             foreach (var value in values)
             {
@@ -338,7 +339,7 @@ namespace AwithGameFrame.Core
         {
             if (values == null || values.Length == 0)
                 return string.Empty;
-            
+
             var sb = new StringBuilder();
             for (int i = 0; i < values.Length; i++)
             {

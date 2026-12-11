@@ -14,37 +14,37 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>默认序列化格式</summary>
         public SerializationFormat DefaultSerializationFormat = SerializationFormat.Json;
-        
+
         /// <summary>旧安全策略选项；内置文件存储要求 None。</summary>
         public SecurityLevel DefaultSecurityLevel = SecurityLevel.None;
-        
+
         /// <summary>旧备份策略选项；内置文件存储要求 None。</summary>
         public BackupStrategy DefaultBackupStrategy = BackupStrategy.None;
-        
+
         /// <summary>数据根目录</summary>
         public string DataRootPath = "Data";
 
         /// <summary>二进制目录；默认使用 DataRootPath/BinaryData，宿主可以指定已有目录。</summary>
         public string BinaryDataRootPath;
-        
+
         /// <summary>备份目录</summary>
         public string BackupPath = "Backup";
-        
+
         /// <summary>临时目录</summary>
         public string TempPath = "Temp";
-        
+
         /// <summary>数据库名称</summary>
         public string DatabaseName = "GameData.db";
-        
+
         /// <summary>文件扩展名</summary>
         public string FileExtension = ".json";
-        
+
         /// <summary>键前缀</summary>
         public string KeyPrefix = "";
-        
+
         /// <summary>旧 XOR 混淆密钥，不提供密码学保密性。</summary>
         public string EncryptionKey = "DefaultEncryptionKey123456789012345678901234567890";
-        
+
         /// <summary>JSON 选项；文件压缩使用外层 EnableCompression，禁止内层再次请求压缩。</summary>
         public SerializationConfig SerializationConfig = new SerializationConfig();
         /// <summary>首选序列化格式</summary>
@@ -56,19 +56,19 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>保留旧选项；内置文件存储未实现，启用时拒绝初始化。</summary>
         public bool EnableAutoBackup = false;
-        
+
         /// <summary>内置文件存储始终验证键与格式，要求为 true。</summary>
         public bool EnableDataValidation = true;
-        
+
         /// <summary>保留旧选项；内置文件存储未实现，启用时拒绝初始化。</summary>
         public bool EnablePerformanceMonitoring = false;
-        
+
         /// <summary>是否启用压缩</summary>
         public bool EnableCompression = false;
-        
+
         /// <summary>JSON格式化输出</summary>
         public bool PrettyPrint = true;
-        
+
         /// <summary>是否启用加密</summary>
         public bool EnableEncryption = false;
 
@@ -78,7 +78,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>备份间隔（分钟）</summary>
         public int BackupIntervalMinutes = 30;
-        
+
         /// <summary>最大备份数量</summary>
         public int MaxBackupCount = 10;
 
@@ -88,7 +88,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>压缩算法</summary>
         public CompressionAlgorithm CompressionAlgorithm = CompressionAlgorithm.GZip;
-        
+
         /// <summary>兼容级别；内置 GZip 仅接受 6，使用运行时的 Optimal 策略。</summary>
         public int CompressionLevel = 6;
 
@@ -98,16 +98,16 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>内置文件存储仅支持旧 XOR 混淆；启用 AES256 会明确拒绝。</summary>
         public EncryptionAlgorithm EncryptionAlgorithm = EncryptionAlgorithm.XOR;
-        
+
         /// <summary>XOR 不使用密码学密钥位数；启用 XOR 时要求为 0。</summary>
         public int KeyLength = 0;
-        
+
         /// <summary>内置文件存储不提供密钥派生；启用 XOR 时要求为 false。</summary>
         public bool EnableKeyDerivation = false;
-        
+
         /// <summary>密钥派生迭代次数</summary>
         public int KeyDerivationIterations = 10000;
-        
+
         /// <summary>保留旧选项；文件存储未实现可配置完整性策略，启用时拒绝初始化。</summary>
         public bool EnableIntegrityCheck = false;
 
@@ -117,16 +117,16 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         /// <summary>云存储类型</summary>
         public CloudStorageType CloudStorageType = CloudStorageType.None;
-        
+
         /// <summary>云存储端点</summary>
         public string CloudEndpoint = "";
-        
+
         /// <summary>云存储访问密钥</summary>
         public string CloudAccessKey = "";
-        
+
         /// <summary>云存储密钥</summary>
         public string CloudSecretKey = "";
-        
+
         /// <summary>云存储桶名称</summary>
         public string CloudBucketName = "";
 
@@ -149,7 +149,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         public static DataPersistenceConfig GetPreset(DataPersistencePreset preset)
         {
             var config = new DataPersistenceConfig();
-            
+
             switch (preset)
             {
                 case DataPersistencePreset.Development:
@@ -157,14 +157,14 @@ namespace AwithGameFrame.Foundation.DataPersistence
                     config.EnableCompression = false;
                     config.EnableDataValidation = true;
                     break;
-                    
+
                 case DataPersistencePreset.Debug:
                     config.EnableEncryption = true;
                     config.EnableCompression = false;
                     config.EnableDataValidation = true;
                     config.EncryptionAlgorithm = EncryptionAlgorithm.XOR;
                     break;
-                    
+
                 case DataPersistencePreset.Release:
                     config.EnableEncryption = false;
                     config.EnableCompression = true;
@@ -173,7 +173,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                     config.EncryptionAlgorithm = EncryptionAlgorithm.None;
                     config.CompressionAlgorithm = CompressionAlgorithm.GZip;
                     break;
-                    
+
                 case DataPersistencePreset.Production:
                     config.EnableEncryption = false;
                     config.EnableCompression = true;
@@ -185,7 +185,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
                 default:
                     throw new ArgumentOutOfRangeException(nameof(preset));
             }
-            
+
             return config;
         }
 

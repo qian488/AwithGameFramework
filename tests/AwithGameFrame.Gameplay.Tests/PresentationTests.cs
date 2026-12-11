@@ -66,11 +66,14 @@ namespace AwithGameFrame.Core.Tests
         {
             var events = new List<string>(); var host = new GameHost();
             var store = new ResourceStore(new Loader { Released = _ => events.Add("asset") });
-            var views = new ViewService(host.Context, new Factory { Create = async (_, scope, token) =>
+            var views = new ViewService(host.Context, new Factory
+            {
+                Create = async (_, scope, token) =>
             {
                 await scope.LoadAsync<string>("shared", token);
                 return new View { Dispose = () => events.Add("view") };
-            } }, store);
+            }
+            }, store);
             var scenes = new SceneService(host.Context, new SceneBackend(events), store);
             host.AddModule(new PresentationModule(views));
             host.AddModule(new SceneModule(scenes));
@@ -153,11 +156,14 @@ namespace AwithGameFrame.Core.Tests
         {
             var events = new List<string>();
             var host = new GameHost(); var store = new ResourceStore(new Loader { Released = _ => events.Add("asset") });
-            var factory = new Factory { Create = async (_, scope, token) =>
+            var factory = new Factory
+            {
+                Create = async (_, scope, token) =>
             {
                 await scope.LoadAsync<string>("asset", token);
                 return new View { Show = _ => throw new FormatException("show"), Hide = () => throw new Exception("hide"), Dispose = () => events.Add("view") };
-            } };
+            }
+            };
             var service = new ViewService(host.Context, factory, store);
             var error = Assert.ThrowsAsync<AggregateException>(() => service.OpenAsync(new ViewRequest("bad")));
             Assert.That(error.InnerExceptions[0], Is.TypeOf<FormatException>());

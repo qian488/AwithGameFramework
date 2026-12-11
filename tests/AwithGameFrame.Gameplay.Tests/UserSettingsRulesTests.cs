@@ -157,7 +157,9 @@ namespace AwithGameFrame.Core.Tests
             var defaults = ConfiguredSettings();
             var saved = new UserSettingsData
             {
-                Language = "fr-ca", MasterVolume = .3f, MasterMuted = true,
+                Language = "fr-ca",
+                MasterVolume = .3f,
+                MasterMuted = true,
                 BusVolumes = new Dictionary<string, float> { ["sfx"] = .2f },
                 BusMuted = new Dictionary<string, bool> { ["sfx"] = true },
                 InputBindings = new List<UserInputBinding> { Binding("jump", "key/j") }
@@ -347,7 +349,8 @@ namespace AwithGameFrame.Core.Tests
 
         private static UserSettingsData ConfiguredSettings() => new UserSettingsData
         {
-            Language = "en", MasterVolume = .9f,
+            Language = "en",
+            MasterVolume = .9f,
             BusVolumes = new Dictionary<string, float> { ["sfx"] = .8f, ["music"] = .6f },
             BusMuted = new Dictionary<string, bool> { ["sfx"] = false, ["music"] = true },
             InputBindings = new List<UserInputBinding> { Binding("jump", "key/space"), Binding("fire", "key/f") }

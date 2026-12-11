@@ -1,0 +1,71 @@
+root = true
+
+[*]
+charset = utf-8
+indent_style = space
+indent_size = 4
+trim_trailing_whitespace = true
+insert_final_newline = true
+
+[*.{csproj,props,targets,sln,xml}]
+indent_size = 2
+
+[*.{json,yml,yaml}]
+indent_size = 2
+
+[*.sh]
+end_of_line = lf
+
+[.github/**/*.{yml,yaml}]
+end_of_line = lf
+
+[{samples/Shared/Runtime/Generated/*,samples/Protocol/Generated/*,samples/Unity/Assets/Resources/AwithDemo/*.json,samples/Godot/Configuration/*.json}]
+end_of_line = lf
+
+[**/Generated/**]
+generated_code = true
+
+[*.cs]
+# Style and readability
+csharp_new_line_before_open_brace = all
+csharp_indent_case_contents = true
+csharp_indent_switch_labels = true
+dotnet_sort_system_directives_first = true
+
+# Unused usings and redundant code
+dotnet_diagnostic.IDE0005.severity = warning
+
+# Existing public DTOs (Unity JsonUtility / Data contracts) use public fields; keep suppressed.
+dotnet_diagnostic.CA1051.severity = none
+# Existing constants (GameConstants) and NUnit test names use underscores.
+dotnet_diagnostic.CA1707.severity = none
+# Existing namespaces (Samples.Shared) and legacy public identifiers.
+dotnet_diagnostic.CA1716.severity = none
+dotnet_diagnostic.CA1711.severity = none
+dotnet_diagnostic.CA1720.severity = none
+dotnet_diagnostic.CA1725.severity = none
+# Async-stopped lifecycle owners (GameHost, FlowMachine, DemoApplication) release handles in StopAsync.
+dotnet_diagnostic.CA1001.severity = none
+# Existing generic static helper on ConfigTable<T>.
+dotnet_diagnostic.CA1000.severity = none
+# Default field initializers and explicit Stream.ReadAsync overloads preserve netstandard2.1/Mono semantics.
+dotnet_diagnostic.CA1805.severity = none
+dotnet_diagnostic.CA1835.severity = none
+dotnet_diagnostic.CA1859.severity = none
+dotnet_diagnostic.CA1861.severity = none
+
+[src/**/*.cs]
+# Portable packages target netstandard2.1 / C# 9.0 for Unity 2022.3 compatibility.
+csharp_style_namespace_declarations = block_scoped:error
+
+[templates/**/*.cs]
+csharp_style_namespace_declarations = block_scoped:error
+
+[tools/**/*.cs]
+csharp_style_namespace_declarations = file_scoped:silent
+dotnet_diagnostic.CA1848.severity = none
+
+[tests/**/*.cs]
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1844.severity = none
+dotnet_diagnostic.CA2201.severity = none

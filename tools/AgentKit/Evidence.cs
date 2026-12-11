@@ -13,8 +13,13 @@ public static class Evidence
     {
         var context = ContextBundle.ReadFresh(workspace, directory, task);
         var state = workspace.CaptureBaseline();
-        return Digest(new { task, context = context.Digest, state.Head,
-            files = state.Files.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray() });
+        return Digest(new
+        {
+            task,
+            context = context.Digest,
+            state.Head,
+            files = state.Files.OrderBy(p => p.Key, StringComparer.Ordinal).ToArray()
+        });
     }
     public static void Event(string directory, string kind, object data) => File.AppendAllText(
         Path.Combine(directory, "events.jsonl"),

@@ -39,7 +39,7 @@ namespace AwithGameFrame.Gameplay.Input
     /// <summary>Instance input routing on its creating thread. Mutations cannot reenter input publication.</summary>
     public sealed class InputService : IDisposable
     {
-        private readonly int _thread = Thread.CurrentThread.ManagedThreadId;
+        private readonly int _thread = Environment.CurrentManagedThreadId;
         private readonly EventBus _events;
         private readonly List<InputContext> _contexts = new List<InputContext>();
         private readonly HashSet<(string Context, string Action)> _delivered = new HashSet<(string, string)>();
@@ -299,7 +299,7 @@ namespace AwithGameFrame.Gameplay.Input
         private static void ValidateName(string value, string parameter)
         { if (string.IsNullOrWhiteSpace(value)) throw new ArgumentException("Name cannot be empty.", parameter); }
         private void VerifyThread()
-        { if (Thread.CurrentThread.ManagedThreadId != _thread) throw new InvalidOperationException("Input must be used on its creating thread."); }
+        { if (Environment.CurrentManagedThreadId != _thread) throw new InvalidOperationException("Input must be used on its creating thread."); }
         private void VerifyMutation()
         {
             VerifyThread();

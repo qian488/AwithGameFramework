@@ -139,8 +139,11 @@ namespace AwithGameFrame.Core.Tests
         [Test]
         public async Task AFailedBusinessSendIsNeverReplayedAndReconnectRecoversPushes()
         {
-            var first = new FakeTransport { OnSend = message => message.Kind == RealtimeMessageKind.Business ?
-                Task.FromException(new IOException("Delivery is unknown")) : Task.CompletedTask };
+            var first = new FakeTransport
+            {
+                OnSend = message => message.Kind == RealtimeMessageKind.Business ?
+                Task.FromException(new IOException("Delivery is unknown")) : Task.CompletedTask
+            };
             var second = new FakeTransport();
             var factory = new Factory(first, second);
             var recovery = new Recovery((cursor, call) => call == 1 ? Batch(0) : Batch(1, 1));

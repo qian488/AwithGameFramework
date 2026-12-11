@@ -98,11 +98,11 @@ namespace AwithGameFrame.Tests
         }
 
         [Test]
-        public void PreloadRequiresExplicitCachePolicy()
+        public async Task PreloadRequiresExplicitCachePolicy()
         {
             var store = new ResourceStore(new Loader());
             Assert.ThrowsAsync<InvalidOperationException>(async () => await store.PreloadAsync<object>("a"));
-            store.DisposeAsync().GetAwaiter().GetResult();
+            await store.DisposeAsync();
         }
     }
 }

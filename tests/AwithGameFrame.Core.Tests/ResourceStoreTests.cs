@@ -306,7 +306,7 @@ namespace AwithGameFrame.Core.Tests
             host.StopAsync().GetAwaiter().GetResult();
             Assert.That(released, Is.EqualTo(1));
             Assert.Throws<ObjectDisposedException>(() => { _ = lease.Value; });
-            lease.DisposeAsync().GetAwaiter().GetResult();
+            lease.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
 
         [Test]

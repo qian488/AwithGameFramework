@@ -98,10 +98,14 @@ public static class ToolRunner
         })).ToArray();
         var plan = new ExecutionPlan
         {
-            Id = id ?? Guid.NewGuid().ToString("N"), Tool = toolId,
+            Id = id ?? Guid.NewGuid().ToString("N"),
+            Tool = toolId,
             Executable = recipe.Executable == "$powershell" ? (OperatingSystem.IsWindows() ? "powershell.exe" : "pwsh") : "dotnet",
-            Arguments = arguments, WorkingDirectory = workspace.Root, RequiresApproval = recipe.RequiresApproval,
-            TimeoutSeconds = recipe.TimeoutSeconds, StateDigest = Evidence.State(workspace, task, directory),
+            Arguments = arguments,
+            WorkingDirectory = workspace.Root,
+            RequiresApproval = recipe.RequiresApproval,
+            TimeoutSeconds = recipe.TimeoutSeconds,
+            StateDigest = Evidence.State(workspace, task, directory),
             RecipeDigest = RecipeDigest(workspace, recipe)
         };
         plan.Digest = PlanDigest(plan);
@@ -110,13 +114,21 @@ public static class ToolRunner
 
     public static string PlanDigest(ExecutionPlan plan) => Evidence.Digest(new
     {
-        plan.Id, plan.Tool, plan.Executable, plan.Arguments, plan.WorkingDirectory, plan.RequiresApproval,
-        plan.TimeoutSeconds, plan.StateDigest, plan.RecipeDigest
+        plan.Id,
+        plan.Tool,
+        plan.Executable,
+        plan.Arguments,
+        plan.WorkingDirectory,
+        plan.RequiresApproval,
+        plan.TimeoutSeconds,
+        plan.StateDigest,
+        plan.RecipeDigest
     });
 
     public static string RecipeDigest(Workspace workspace, ToolRecipe recipe) => Evidence.Digest(new
     {
-        catalog = Workspace.HashFile(workspace.Resolve(CatalogPath, true)), recipe,
+        catalog = Workspace.HashFile(workspace.Resolve(CatalogPath, true)),
+        recipe,
         inputs = recipe.Inputs.Select(path => new { path, hash = Workspace.HashFile(workspace.Resolve(path, true)) }).ToArray()
     });
 
@@ -124,8 +136,14 @@ public static class ToolRunner
     {
         if (string.IsNullOrWhiteSpace(by) || string.IsNullOrWhiteSpace(reason) || (decision != "approve" && decision != "deny"))
             throw new ArgumentException("Approval requires --by, --reason and --decision approve|deny.");
-        var approval = new Approval { PlanDigest = plan.Digest, Decision = decision, By = by, Reason = reason,
-            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1) };
+        var approval = new Approval
+        {
+            PlanDigest = plan.Digest,
+            Decision = decision,
+            By = by,
+            Reason = reason,
+            ExpiresUtc = DateTimeOffset.UtcNow.AddHours(1)
+        };
         TaskFiles.Save(Path.Combine(directory, "plans", plan.Id + ".approval.json"), approval);
         Evidence.Event(directory, "approval", approval);
     }
@@ -139,8 +157,14 @@ public static class ToolRunner
         Directory.CreateDirectory(resultsDirectory);
         string resultPath = Path.Combine(resultsDirectory, plan.Id + ".json");
         if (File.Exists(resultPath)) throw new InvalidOperationException("Plan already consumed; create a new plan for each run.");
-        var result = new ToolResult { PlanId = plan.Id, Tool = plan.Tool, StateDigest = plan.StateDigest,
-            RecipeDigest = plan.RecipeDigest, StartedUtc = DateTimeOffset.UtcNow };
+        var result = new ToolResult
+        {
+            PlanId = plan.Id,
+            Tool = plan.Tool,
+            StateDigest = plan.StateDigest,
+            RecipeDigest = plan.RecipeDigest,
+            StartedUtc = DateTimeOffset.UtcNow
+        };
         if (plan.RequiresApproval)
         {
             string approvalPath = Path.Combine(directory, "plans", plan.Id + ".approval.json");
@@ -160,8 +184,11 @@ public static class ToolRunner
         string stderr = Path.Combine(resultsDirectory, plan.Id + ".stderr.log");
         Workspace.RejectLinks(stdout);
         Workspace.RejectLinks(stderr);
-        using var process = new Process { StartInfo = new ProcessStartInfo(plan.Executable)
-            { WorkingDirectory = workspace.Root, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true } };
+        using var process = new Process
+        {
+            StartInfo = new ProcessStartInfo(plan.Executable)
+            { WorkingDirectory = workspace.Root, UseShellExecute = false, RedirectStandardOutput = true, RedirectStandardError = true, CreateNoWindow = true }
+        };
         foreach (string argument in plan.Arguments) process.StartInfo.ArgumentList.Add(argument);
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(plan.TimeoutSeconds));
         using var linked = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken, timeout.Token);
@@ -222,7 +249,7 @@ public static class ToolRunner
         while ((count = await reader.ReadAsync(buffer.AsMemory(), token)) != 0)
         {
             int writing = Math.Min(count, Math.Max(0, 1048576 - kept));
-            if (writing > 0) { await writer.WriteAsync(buffer.AsMemory(0, writing)); kept += writing; }
+            if (writing > 0) { await writer.WriteAsync(buffer.AsMemory(0, writing), token); kept += writing; }
             if (writing != count) truncated = true;
         }
         return truncated;

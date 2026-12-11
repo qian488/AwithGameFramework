@@ -96,7 +96,7 @@ namespace AwithGameFrame.Tools.Configuration
                 if (name == null || !Identifier.IsMatch(name) || !names.Add(name) || !generatedNames.Add(name + "Request") || !generatedNames.Add(name + "Response"))
                     throw new InvalidDataException("Invalid or duplicate endpoint name.");
                 if (!new[] { "GET", "POST", "PUT", "PATCH", "DELETE" }.Contains(method) || string.IsNullOrWhiteSpace(path) ||
-                    path.StartsWith("/") || path.Contains("..") || path.Contains(":") || path.Contains("\\") || path.Contains("#") || path.Any(char.IsControl))
+                    path.StartsWith('/') || path.Contains("..", StringComparison.Ordinal) || path.Contains(':') || path.Contains('\\') || path.Contains('#') || path.Any(char.IsControl))
                     throw new InvalidDataException("Invalid endpoint method/path: " + name);
                 foreach (var side in new[] { "request", "response" })
                 {

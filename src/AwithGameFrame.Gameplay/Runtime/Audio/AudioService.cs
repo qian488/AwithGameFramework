@@ -68,7 +68,7 @@ namespace AwithGameFrame.Gameplay.Audio
             internal bool IsPaused => UserPaused || HostPaused;
         }
 
-        private readonly int _thread = Thread.CurrentThread.ManagedThreadId;
+        private readonly int _thread = Environment.CurrentManagedThreadId;
         private readonly ResourceStore _resources;
         private readonly IAudioBackend _backend;
         private readonly int _capacity;
@@ -130,7 +130,8 @@ namespace AwithGameFrame.Gameplay.Audio
                 throw new InvalidOperationException("Audio concurrency limit reached, including pending loads and cleanup.");
             var playback = new Playback
             {
-                Request = request, Volume = request.Volume,
+                Request = request,
+                Volume = request.Volume,
                 Scope = new ResourceScope(_resources),
                 Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             };
@@ -342,7 +343,7 @@ namespace AwithGameFrame.Gameplay.Audio
             }
         }
 
-        private async Task ObserveBackgroundAsync(Task task)
+        private static async Task ObserveBackgroundAsync(Task task)
         {
             try { await task; }
             catch { /* Cleanup records background failures before its Task completes. */ }
@@ -397,7 +398,7 @@ namespace AwithGameFrame.Gameplay.Audio
         private void VerifyPlayback(Playback playback)
         { VerifyOpen(); if (playback.Cleanup != null || !_playbacks.Contains(playback)) throw new ObjectDisposedException(nameof(AudioHandle)); }
         private void VerifyThread()
-        { if (Thread.CurrentThread.ManagedThreadId != _thread) throw new InvalidOperationException("Audio calls and continuations must remain on the creating thread."); }
+        { if (Environment.CurrentManagedThreadId != _thread) throw new InvalidOperationException("Audio calls and continuations must remain on the creating thread."); }
         private void VerifyOpen()
         {
             VerifyThread();

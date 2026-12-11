@@ -43,7 +43,8 @@ namespace AwithGameFrame.Core.Tests
             public Task<LoadedResource> LoadAsync(string key, Type type, CancellationToken token)
             {
                 fixture.Loaded++;
-                return Task.FromResult(new LoadedResource(key, () => {
+                return Task.FromResult(new LoadedResource(key, () =>
+                {
                     fixture.Released++; fixture.Cleanup.Add("asset:" + key); return Task.CompletedTask;
                 }));
             }

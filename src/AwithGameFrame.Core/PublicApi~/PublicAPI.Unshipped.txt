@@ -1,0 +1,30 @@
+AwithGameFrame.Core.Replay.DeterministicDigest
+AwithGameFrame.Core.Replay.DeterministicTickVerifier
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.CurrentStateHash.get -> string
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.CurrentTick.get -> int
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.DeterministicTickVerifier(int initialTick, string initialStateHash) -> void
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.VerifyNextTick(int? recordedTick, string expectedHash, System.Func<int, (bool Valid, string StateHash, string InvalidReason)> stepAndHash) -> AwithGameFrame.Core.Replay.ReplayDivergence
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.VerifySparseTick(int recordedTick, int maxTick, string expectedHash, System.Action stepOneTick, System.Func<(bool Valid, string StateHash, string InvalidReason)> applyAndHash) -> AwithGameFrame.Core.Replay.ReplayDivergence
+AwithGameFrame.Core.Replay.ReplayDivergence
+AwithGameFrame.Core.Replay.ReplayDivergence.ActualHash.get -> string
+AwithGameFrame.Core.Replay.ReplayDivergence.Detail.get -> string
+AwithGameFrame.Core.Replay.ReplayDivergence.ExpectedHash.get -> string
+AwithGameFrame.Core.Replay.ReplayDivergence.ExpectedTick.get -> int
+AwithGameFrame.Core.Replay.ReplayDivergence.Reason.get -> string
+AwithGameFrame.Core.Replay.ReplayDivergence.RecordedTick.get -> int?
+AwithGameFrame.Core.Replay.ReplayDivergence.ReplayDivergence(string reason, int expectedTick, int? recordedTick, int simulatedTick, string expectedHash, string actualHash, string detail = null) -> void
+AwithGameFrame.Core.Replay.ReplayDivergence.SimulatedTick.get -> int
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.Count.get -> int
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.FormatVersion.get -> int
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.Frames.get -> System.Collections.Generic.IReadOnlyList<TFrame>
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.IsFull.get -> bool
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.MaxFrames.get -> int
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.ReplayLog(int formatVersion, string rulesFingerprint, int maxFrames) -> void
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.RulesFingerprint.get -> string
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.Snapshot() -> System.Collections.Generic.IReadOnlyList<TFrame>
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.TryAppend(TFrame frame) -> bool
+static AwithGameFrame.Core.Replay.DeterministicDigest.CombineFingerprint(string rulesVersion, string stateHash) -> string
+static AwithGameFrame.Core.Replay.DeterministicDigest.Sha256Base64(string utf8Text) -> string
+static AwithGameFrame.Core.Replay.DeterministicDigest.Sha256Hex(byte[] bytes) -> string
+static AwithGameFrame.Core.Replay.DeterministicDigest.Sha256Hex(string utf8Text) -> string

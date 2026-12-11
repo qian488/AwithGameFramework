@@ -5,9 +5,9 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Networking.Content;
@@ -17,6 +17,8 @@ namespace AwithGameFrame.Tools.ContentVerification
     /// <summary>Local HTTP acceptance tool for actual published engine files. Not a production HTTP server.</summary>
     internal static class Program
     {
+        private static readonly JsonSerializerOptions ReportJsonOptions = new JsonSerializerOptions { WriteIndented = true };
+
         private static async Task<int> Main(string[] arguments)
         {
             if (arguments.Length == 3 && arguments[0] == "sign")
@@ -53,7 +55,7 @@ namespace AwithGameFrame.Tools.ContentVerification
             var endpoint = (IPEndPoint)listener.LocalEndpoint;
             var uri = new Uri("http://127.0.0.1:" + endpoint.Port + "/");
             int requests = 0;
-            var server = ServeAsync(listener, root, cancellation.Token, () => Interlocked.Increment(ref requests));
+            var server = ServeAsync(listener, root, () => Interlocked.Increment(ref requests), cancellation.Token);
             try
             {
                 bool signatureVerified = arguments.Length == 4;
@@ -72,9 +74,17 @@ namespace AwithGameFrame.Tools.ContentVerification
                 }
                 var manifest = snapshot.Manifest;
                 CheckCurrent(updater, snapshot);
-                var report = new { version = manifest.Version, fingerprint = manifest.Fingerprint,
-                    directory = snapshot.Directory, files = manifest.Files.Count, requests, signatureVerified, transport = "localhost HTTP" };
-                File.WriteAllText(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }));
+                var report = new
+                {
+                    version = manifest.Version,
+                    fingerprint = manifest.Fingerprint,
+                    directory = snapshot.Directory,
+                    files = manifest.Files.Count,
+                    requests,
+                    signatureVerified,
+                    transport = "localhost HTTP"
+                };
+                File.WriteAllText(reportPath, JsonSerializer.Serialize(report, ReportJsonOptions));
                 Console.WriteLine("CONTENT_HTTP_INSTALL_PASSED files=" + manifest.Files.Count + " requests=" + requests + " directory=" + snapshot.Directory);
                 return 0;
             }
@@ -142,7 +152,7 @@ namespace AwithGameFrame.Tools.ContentVerification
                 cache = observations
             };
             using var reportStream = File.Open(reportPath, FileMode.CreateNew);
-            JsonSerializer.Serialize(reportStream, report, new JsonSerializerOptions { WriteIndented = true });
+            JsonSerializer.Serialize(reportStream, report, ReportJsonOptions);
             Console.WriteLine("CONTENT_REMOTE_INSTALL_PASSED requests=" + observations.Count + " directory=" + first.Directory);
             return 0;
         }
@@ -153,7 +163,7 @@ namespace AwithGameFrame.Tools.ContentVerification
         {
             if (!Uri.TryCreate(value, UriKind.Absolute, out var uri) ||
                 (uri.Scheme != Uri.UriSchemeHttps && (uri.Scheme != Uri.UriSchemeHttp || !uri.IsLoopback)) ||
-                !uri.AbsolutePath.EndsWith("/", StringComparison.Ordinal) || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
+                !uri.AbsolutePath.EndsWith('/') || uri.Query.Length != 0 || uri.Fragment.Length != 0 ||
                 uri.UserInfo.Length != 0)
                 throw new ArgumentException("Expected an HTTPS version directory URI ending in '/', or HTTP on loopback.");
             return uri;
@@ -226,7 +236,7 @@ namespace AwithGameFrame.Tools.ContentVerification
             return path.StartsWith(prefix, comparison);
         }
 
-        private static async Task ServeAsync(TcpListener listener, string root, CancellationToken token, Action served)
+        private static async Task ServeAsync(TcpListener listener, string root, Action served, CancellationToken token)
         {
             while (!token.IsCancellationRequested)
             {

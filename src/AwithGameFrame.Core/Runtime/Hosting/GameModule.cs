@@ -11,8 +11,8 @@ namespace AwithGameFrame.Core.Hosting
 
     public sealed class GameContext
     {
-        internal GameContext(GameServices services, MainThreadDispatcher dispatcher, CancellationToken lifetimeToken,
-            GameClock clock, TimerScheduler timers, EventBus events)
+        internal GameContext(GameServices services, MainThreadDispatcher dispatcher,
+            GameClock clock, TimerScheduler timers, EventBus events, CancellationToken lifetimeToken)
         {
             Services = services;
             Dispatcher = dispatcher;

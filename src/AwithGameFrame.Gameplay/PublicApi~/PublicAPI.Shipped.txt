@@ -1,0 +1,368 @@
+AwithGameFrame.Extensions.GameSave.SaveCorruptedException
+AwithGameFrame.Extensions.GameSave.SaveCorruptedException.SaveCorruptedException(int slotIndex, System.Exception innerException) -> void
+AwithGameFrame.Extensions.GameSave.SaveCorruptedException.SlotIndex.get -> int
+AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>
+AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>.Data.get -> T
+AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>.Metadata.get -> AwithGameFrame.Extensions.GameSave.SaveMetadata
+AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>.Status.get -> AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>.WasMigrated.get -> bool
+AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Extensions.GameSave.SaveLoadStatus.Loaded = 1 -> AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Extensions.GameSave.SaveLoadStatus.NotFound = 0 -> AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Extensions.GameSave.SaveLoadStatus.RecoveredFromBackup = 2 -> AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Extensions.GameSave.SaveMetadata
+AwithGameFrame.Extensions.GameSave.SaveMetadata.Description.get -> string
+AwithGameFrame.Extensions.GameSave.SaveMetadata.SavedAtUtc.get -> System.DateTime
+AwithGameFrame.Extensions.GameSave.SaveMetadata.SchemaVersion.get -> int
+AwithGameFrame.Extensions.GameSave.SaveMetadata.SlotIndex.get -> int
+AwithGameFrame.Extensions.GameSave.SaveMigration
+AwithGameFrame.Extensions.GameSave.SaveMigration.FromVersion.get -> int
+AwithGameFrame.Extensions.GameSave.SaveMigration.SaveMigration(int fromVersion, int toVersion, System.Func<byte[], System.Threading.CancellationToken, System.Threading.Tasks.Task<byte[]>> migrate) -> void
+AwithGameFrame.Extensions.GameSave.SaveMigration.ToVersion.get -> int
+AwithGameFrame.Extensions.GameSave.SaveVersionException
+AwithGameFrame.Extensions.GameSave.SaveVersionException.CurrentVersion.get -> int
+AwithGameFrame.Extensions.GameSave.SaveVersionException.SaveVersionException(int storedVersion, int currentVersion, string message, System.Exception innerException = null) -> void
+AwithGameFrame.Extensions.GameSave.SaveVersionException.StoredVersion.get -> int
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.CurrentVersion.get -> int
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.DeleteAsync(int slotIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.GetFilePath(int slotIndex) -> string
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.ListSlotsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.GameSave.SaveMetadata>>
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.LoadAsync(int slotIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.GameSave.SaveLoadResult<T>>
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.MaxSlots.get -> int
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.RootDirectory.get -> string
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.SaveAsync(int slotIndex, T data, string description = "", System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.GameSave.SaveMetadata>
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.VersionedSaveService(string rootDirectory, AwithGameFrame.Foundation.DataPersistence.ISerializer serializer, int currentVersion, System.Collections.Generic.IEnumerable<AwithGameFrame.Extensions.GameSave.SaveMigration> migrations = null, int maxSlots = 20) -> void
+AwithGameFrame.Extensions.Localization.ILocalizationSource
+AwithGameFrame.Extensions.Localization.ILocalizationSource.Load(string path) -> AwithGameFrame.Extensions.Localization.LocalizationDataset
+AwithGameFrame.Extensions.Localization.ILocalizationSource.LoadAll() -> System.Collections.Generic.IEnumerable<AwithGameFrame.Extensions.Localization.LocalizationDataset>
+AwithGameFrame.Extensions.Localization.LanguageChanged
+AwithGameFrame.Extensions.Localization.LanguageChanged.Language.get -> string
+AwithGameFrame.Extensions.Localization.LanguageChanged.PreviousLanguage.get -> string
+AwithGameFrame.Extensions.Localization.LanguageChanged.Service.get -> AwithGameFrame.Extensions.Localization.LocalizationService
+AwithGameFrame.Extensions.Localization.LocalizationCatalogChanged
+AwithGameFrame.Extensions.Localization.LocalizationCatalogChanged.Service.get -> AwithGameFrame.Extensions.Localization.LocalizationService
+AwithGameFrame.Extensions.Localization.LocalizationDataset
+AwithGameFrame.Extensions.Localization.LocalizationDataset.Entries -> System.Collections.Generic.List<AwithGameFrame.Extensions.Localization.LocalizationEntry>
+AwithGameFrame.Extensions.Localization.LocalizationDataset.LanguageCode -> string
+AwithGameFrame.Extensions.Localization.LocalizationDataset.LocalizationDataset() -> void
+AwithGameFrame.Extensions.Localization.LocalizationEntry
+AwithGameFrame.Extensions.Localization.LocalizationEntry.Key -> string
+AwithGameFrame.Extensions.Localization.LocalizationEntry.LocalizationEntry() -> void
+AwithGameFrame.Extensions.Localization.LocalizationEntry.Value -> string
+AwithGameFrame.Extensions.Localization.LocalizationModule
+AwithGameFrame.Extensions.Localization.LocalizationModule.LocalizationModule(AwithGameFrame.Extensions.Localization.LocalizationService service, System.Func<System.Threading.CancellationToken, System.Threading.Tasks.Task<System.Collections.Generic.IEnumerable<AwithGameFrame.Extensions.Localization.LocalizationDataset>>> loadAsync = null, System.Collections.Generic.IReadOnlyCollection<string> dependencies = null, string id = "localization") -> void
+AwithGameFrame.Extensions.Localization.LocalizationService
+AwithGameFrame.Extensions.Localization.LocalizationService.AvailableLanguages.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Extensions.Localization.LocalizationService.BindText(string key, System.Action<string> setter, string fallback = null) -> System.IDisposable
+AwithGameFrame.Extensions.Localization.LocalizationService.CurrentLanguage.get -> string
+AwithGameFrame.Extensions.Localization.LocalizationService.Dispose() -> void
+AwithGameFrame.Extensions.Localization.LocalizationService.FallbackLanguage.get -> string
+AwithGameFrame.Extensions.Localization.LocalizationService.GetFormat(string key, params object[] args) -> string
+AwithGameFrame.Extensions.Localization.LocalizationService.GetText(string key, string fallback = null) -> string
+AwithGameFrame.Extensions.Localization.LocalizationService.IsLanguageSupported(string languageCode) -> bool
+AwithGameFrame.Extensions.Localization.LocalizationService.IsReady.get -> bool
+AwithGameFrame.Extensions.Localization.LocalizationService.LocalizationService(AwithGameFrame.Core.Hosting.GameContext context, string fallbackLanguage = "en") -> void
+AwithGameFrame.Extensions.Localization.LocalizationService.ReplaceDatasets(System.Collections.Generic.IEnumerable<AwithGameFrame.Extensions.Localization.LocalizationDataset> datasets) -> void
+AwithGameFrame.Extensions.Localization.LocalizationService.SwitchLanguage(string languageCode) -> void
+AwithGameFrame.Extensions.Presentation.IView
+AwithGameFrame.Extensions.Presentation.IView.ApplyState(AwithGameFrame.Extensions.Presentation.ViewState state) -> void
+AwithGameFrame.Extensions.Presentation.IView.HandleInput(AwithGameFrame.Extensions.Presentation.ViewInput input) -> bool
+AwithGameFrame.Extensions.Presentation.IView.HideAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.IView.ShowAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.IViewFactory
+AwithGameFrame.Extensions.Presentation.IViewFactory.CreateAsync(AwithGameFrame.Extensions.Presentation.ViewRequest request, AwithGameFrame.Core.Resources.ResourceScope resources, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.Presentation.IView>
+AwithGameFrame.Extensions.Presentation.NavigationStack
+AwithGameFrame.Extensions.Presentation.NavigationStack.BackAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Extensions.Presentation.NavigationStack.CanGoBack.get -> bool
+AwithGameFrame.Extensions.Presentation.NavigationStack.Current.get -> AwithGameFrame.Core.Flow.IGameFlow
+AwithGameFrame.Extensions.Presentation.NavigationStack.History.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Core.Flow.IGameFlow>
+AwithGameFrame.Extensions.Presentation.NavigationStack.IsStopped.get -> bool
+AwithGameFrame.Extensions.Presentation.NavigationStack.NavigateAsync(AwithGameFrame.Core.Flow.IGameFlow next, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.NavigationStack.NavigationStack(AwithGameFrame.Core.Hosting.GameContext context) -> void
+AwithGameFrame.Extensions.Presentation.NavigationStack.ReplaceAsync(AwithGameFrame.Core.Flow.IGameFlow next, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.NavigationStack.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.NavigationStack.Tick(double deltaSeconds) -> void
+AwithGameFrame.Extensions.Presentation.ObservableValue<T>
+AwithGameFrame.Extensions.Presentation.ObservableValue<T>.ObservableValue(T initialValue = default(T)) -> void
+AwithGameFrame.Extensions.Presentation.ObservableValue<T>.PropertyChanged -> System.ComponentModel.PropertyChangedEventHandler
+AwithGameFrame.Extensions.Presentation.ObservableValue<T>.Value.get -> T
+AwithGameFrame.Extensions.Presentation.ObservableValue<T>.Value.set -> void
+AwithGameFrame.Extensions.Presentation.PresentationModule
+AwithGameFrame.Extensions.Presentation.PresentationModule.PresentationModule(AwithGameFrame.Extensions.Presentation.ViewService service, string id = "presentation", System.Collections.Generic.IReadOnlyCollection<string> dependencies = null) -> void
+AwithGameFrame.Extensions.Presentation.ViewBindingScope
+AwithGameFrame.Extensions.Presentation.ViewBindingScope.Bind<T>(System.ComponentModel.INotifyPropertyChanged source, string propertyName, System.Func<T> getter, System.Action<T> setter) -> System.IDisposable
+AwithGameFrame.Extensions.Presentation.ViewBindingScope.Dispose() -> void
+AwithGameFrame.Extensions.Presentation.ViewBindingScope.ViewBindingScope(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> void
+AwithGameFrame.Extensions.Presentation.ViewFlow
+AwithGameFrame.Extensions.Presentation.ViewFlow.Handle.get -> AwithGameFrame.Extensions.Presentation.ViewHandle
+AwithGameFrame.Extensions.Presentation.ViewFlow.ViewFlow(AwithGameFrame.Extensions.Presentation.ViewService service, AwithGameFrame.Extensions.Presentation.ViewRequest request) -> void
+AwithGameFrame.Extensions.Presentation.ViewHandle
+AwithGameFrame.Extensions.Presentation.ViewHandle.CloseAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.ViewHandle.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Extensions.Presentation.ViewHandle.InstanceId.get -> long
+AwithGameFrame.Extensions.Presentation.ViewHandle.IsFocused.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewHandle.IsOpen.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewHandle.Request.get -> AwithGameFrame.Extensions.Presentation.ViewRequest
+AwithGameFrame.Extensions.Presentation.ViewInput
+AwithGameFrame.Extensions.Presentation.ViewInput.Action.get -> string
+AwithGameFrame.Extensions.Presentation.ViewInput.Payload.get -> object
+AwithGameFrame.Extensions.Presentation.ViewInput.ViewInput() -> void
+AwithGameFrame.Extensions.Presentation.ViewInput.ViewInput(string action, object payload = null) -> void
+AwithGameFrame.Extensions.Presentation.ViewInputRouter
+AwithGameFrame.Extensions.Presentation.ViewInputRouter.Route(AwithGameFrame.Gameplay.Input.InputActionEvent input) -> bool
+AwithGameFrame.Extensions.Presentation.ViewInputRouter.ViewInputRouter(AwithGameFrame.Extensions.Presentation.ViewService views) -> void
+AwithGameFrame.Extensions.Presentation.ViewLayoutEntry
+AwithGameFrame.Extensions.Presentation.ViewLayoutEntry.InstanceId.get -> long
+AwithGameFrame.Extensions.Presentation.ViewLayoutEntry.Request.get -> AwithGameFrame.Extensions.Presentation.ViewRequest
+AwithGameFrame.Extensions.Presentation.ViewLayoutEntry.State.get -> AwithGameFrame.Extensions.Presentation.ViewState
+AwithGameFrame.Extensions.Presentation.ViewLayoutItem
+AwithGameFrame.Extensions.Presentation.ViewLayoutItem.InstanceId.get -> long
+AwithGameFrame.Extensions.Presentation.ViewLayoutItem.Request.get -> AwithGameFrame.Extensions.Presentation.ViewRequest
+AwithGameFrame.Extensions.Presentation.ViewLayoutItem.ViewLayoutItem(long instanceId, AwithGameFrame.Extensions.Presentation.ViewRequest request) -> void
+AwithGameFrame.Extensions.Presentation.ViewLayoutRules
+AwithGameFrame.Extensions.Presentation.ViewRequest
+AwithGameFrame.Extensions.Presentation.ViewRequest.Key.get -> string
+AwithGameFrame.Extensions.Presentation.ViewRequest.Layer.get -> int
+AwithGameFrame.Extensions.Presentation.ViewRequest.Modal.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewRequest.TakesFocus.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewRequest.ViewRequest(string key, int layer = 0, bool modal = false, bool takesFocus = true) -> void
+AwithGameFrame.Extensions.Presentation.ViewService
+AwithGameFrame.Extensions.Presentation.ViewService.CloseAsync(AwithGameFrame.Extensions.Presentation.ViewHandle handle) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.ViewService.Focused.get -> AwithGameFrame.Extensions.Presentation.ViewHandle
+AwithGameFrame.Extensions.Presentation.ViewService.OpenAsync(AwithGameFrame.Extensions.Presentation.ViewRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.Presentation.ViewHandle>
+AwithGameFrame.Extensions.Presentation.ViewService.OpenViews.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.Presentation.ViewHandle>
+AwithGameFrame.Extensions.Presentation.ViewService.RouteInput(AwithGameFrame.Extensions.Presentation.ViewInput input) -> bool
+AwithGameFrame.Extensions.Presentation.ViewService.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.ViewService.ViewService(AwithGameFrame.Core.Hosting.GameContext context, AwithGameFrame.Extensions.Presentation.IViewFactory factory, AwithGameFrame.Core.Resources.ResourceStore resources) -> void
+AwithGameFrame.Extensions.Presentation.ViewState
+AwithGameFrame.Extensions.Presentation.ViewState.IsCovered.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewState.IsFocused.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewState.IsInputEnabled.get -> bool
+AwithGameFrame.Extensions.Presentation.ViewState.Order.get -> int
+AwithGameFrame.Extensions.Presentation.ViewState.ViewState() -> void
+AwithGameFrame.Extensions.Presentation.ViewState.ViewState(int order, bool covered, bool inputEnabled, bool focused) -> void
+AwithGameFrame.Extensions.Scenes.ISceneBackend
+AwithGameFrame.Extensions.Scenes.ISceneBackend.LoadAsync(string key, AwithGameFrame.Core.Resources.ResourceScope resources, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.Scenes.ISceneInstance>
+AwithGameFrame.Extensions.Scenes.ISceneInstance
+AwithGameFrame.Extensions.Scenes.ISceneInstance.ActivateAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Scenes.SceneHandle
+AwithGameFrame.Extensions.Scenes.SceneHandle.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Extensions.Scenes.SceneHandle.InstanceId.get -> long
+AwithGameFrame.Extensions.Scenes.SceneHandle.IsLoaded.get -> bool
+AwithGameFrame.Extensions.Scenes.SceneHandle.Key.get -> string
+AwithGameFrame.Extensions.Scenes.SceneHandle.UnloadAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Scenes.SceneLoadMode
+AwithGameFrame.Extensions.Scenes.SceneLoadMode.Additive = 1 -> AwithGameFrame.Extensions.Scenes.SceneLoadMode
+AwithGameFrame.Extensions.Scenes.SceneLoadMode.Single = 0 -> AwithGameFrame.Extensions.Scenes.SceneLoadMode
+AwithGameFrame.Extensions.Scenes.SceneModule
+AwithGameFrame.Extensions.Scenes.SceneModule.SceneModule(AwithGameFrame.Extensions.Scenes.SceneService service, string id = "scenes", System.Collections.Generic.IReadOnlyCollection<string> dependencies = null) -> void
+AwithGameFrame.Extensions.Scenes.SceneService
+AwithGameFrame.Extensions.Scenes.SceneService.Active.get -> AwithGameFrame.Extensions.Scenes.SceneHandle
+AwithGameFrame.Extensions.Scenes.SceneService.LoadAsync(string key, AwithGameFrame.Extensions.Scenes.SceneLoadMode mode = AwithGameFrame.Extensions.Scenes.SceneLoadMode.Single, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.Scenes.SceneHandle>
+AwithGameFrame.Extensions.Scenes.SceneService.Loaded.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.Scenes.SceneHandle>
+AwithGameFrame.Extensions.Scenes.SceneService.SceneService(AwithGameFrame.Core.Hosting.GameContext context, AwithGameFrame.Extensions.Scenes.ISceneBackend backend, AwithGameFrame.Core.Resources.ResourceStore resources) -> void
+AwithGameFrame.Extensions.Scenes.SceneService.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Scenes.SceneService.UnloadAsync(AwithGameFrame.Extensions.Scenes.SceneHandle handle) -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Audio.AudioHandle
+AwithGameFrame.Gameplay.Audio.AudioHandle.Bus.get -> string
+AwithGameFrame.Gameplay.Audio.AudioHandle.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Gameplay.Audio.AudioHandle.Id.get -> string
+AwithGameFrame.Gameplay.Audio.AudioHandle.Key.get -> string
+AwithGameFrame.Gameplay.Audio.AudioHandle.Pause() -> void
+AwithGameFrame.Gameplay.Audio.AudioHandle.Resume() -> void
+AwithGameFrame.Gameplay.Audio.AudioHandle.SetVolume(float volume) -> void
+AwithGameFrame.Gameplay.Audio.AudioHandle.State.get -> AwithGameFrame.Gameplay.Audio.AudioPlaybackState
+AwithGameFrame.Gameplay.Audio.AudioHandle.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Audio.AudioModule
+AwithGameFrame.Gameplay.Audio.AudioModule.AudioModule(AwithGameFrame.Gameplay.Audio.AudioService audio) -> void
+AwithGameFrame.Gameplay.Audio.AudioModule.AudioModule(AwithGameFrame.Gameplay.Audio.AudioService audio, params string[] dependencies) -> void
+AwithGameFrame.Gameplay.Audio.AudioModule.Maintain(AwithGameFrame.Core.Hosting.GameContext context) -> void
+AwithGameFrame.Gameplay.Audio.AudioPlaybackState
+AwithGameFrame.Gameplay.Audio.AudioPlaybackState.Paused = 1 -> AwithGameFrame.Gameplay.Audio.AudioPlaybackState
+AwithGameFrame.Gameplay.Audio.AudioPlaybackState.Playing = 0 -> AwithGameFrame.Gameplay.Audio.AudioPlaybackState
+AwithGameFrame.Gameplay.Audio.AudioPlaybackState.Stopped = 2 -> AwithGameFrame.Gameplay.Audio.AudioPlaybackState
+AwithGameFrame.Gameplay.Audio.AudioRequest
+AwithGameFrame.Gameplay.Audio.AudioRequest.AudioRequest(string key, string bus = "sfx", float volume = 1, bool loop = false, bool pauseWithHost = true) -> void
+AwithGameFrame.Gameplay.Audio.AudioRequest.Bus.get -> string
+AwithGameFrame.Gameplay.Audio.AudioRequest.Key.get -> string
+AwithGameFrame.Gameplay.Audio.AudioRequest.Loop.get -> bool
+AwithGameFrame.Gameplay.Audio.AudioRequest.PauseWithHost.get -> bool
+AwithGameFrame.Gameplay.Audio.AudioRequest.Volume.get -> float
+AwithGameFrame.Gameplay.Audio.AudioService
+AwithGameFrame.Gameplay.Audio.AudioService.ActiveCount.get -> int
+AwithGameFrame.Gameplay.Audio.AudioService.AudioService(AwithGameFrame.Core.Resources.ResourceStore resources, AwithGameFrame.Gameplay.Audio.IAudioBackend backend, int maxConcurrent = 32) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.ConfigureBus(string name, int maxConcurrent, float volume = 1, bool muted = false) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Gameplay.Audio.AudioService.HasBus(string name) -> bool
+AwithGameFrame.Gameplay.Audio.AudioService.IsPaused.get -> bool
+AwithGameFrame.Gameplay.Audio.AudioService.Pause() -> void
+AwithGameFrame.Gameplay.Audio.AudioService.PlayAsync(AwithGameFrame.Gameplay.Audio.AudioRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Gameplay.Audio.AudioHandle>
+AwithGameFrame.Gameplay.Audio.AudioService.Resume() -> void
+AwithGameFrame.Gameplay.Audio.AudioService.SetBusMuted(string name, bool muted) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.SetBusVolume(string name, float volume) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.SetMasterMuted(bool muted) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.SetMasterVolume(float volume) -> void
+AwithGameFrame.Gameplay.Audio.AudioService.TakeErrors() -> System.Collections.Generic.IReadOnlyList<System.Exception>
+AwithGameFrame.Gameplay.Audio.AudioService.Tick() -> void
+AwithGameFrame.Gameplay.Audio.IAudioBackend
+AwithGameFrame.Gameplay.Audio.IAudioBackend.CreateAsync(string key, AwithGameFrame.Core.Resources.ResourceScope scope, bool loop, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Gameplay.Audio.IAudioVoice>
+AwithGameFrame.Gameplay.Audio.IAudioVoice
+AwithGameFrame.Gameplay.Audio.IAudioVoice.IsPlaying.get -> bool
+AwithGameFrame.Gameplay.Audio.IAudioVoice.Pause() -> void
+AwithGameFrame.Gameplay.Audio.IAudioVoice.Play() -> void
+AwithGameFrame.Gameplay.Audio.IAudioVoice.Resume() -> void
+AwithGameFrame.Gameplay.Audio.IAudioVoice.SetVolume(float volume) -> void
+AwithGameFrame.Gameplay.Audio.IAudioVoice.Stop() -> void
+AwithGameFrame.Gameplay.Input.BindingConflictPolicy
+AwithGameFrame.Gameplay.Input.BindingConflictPolicy.Reject = 0 -> AwithGameFrame.Gameplay.Input.BindingConflictPolicy
+AwithGameFrame.Gameplay.Input.BindingConflictPolicy.ReplaceExisting = 1 -> AwithGameFrame.Gameplay.Input.BindingConflictPolicy
+AwithGameFrame.Gameplay.Input.IInputBackend
+AwithGameFrame.Gameplay.Input.IInputBackend.IsFocused.get -> bool
+AwithGameFrame.Gameplay.Input.IInputBackend.ReadControl(string control) -> float
+AwithGameFrame.Gameplay.Input.IInputRouter
+AwithGameFrame.Gameplay.Input.IInputRouter.Route(AwithGameFrame.Gameplay.Input.InputActionEvent input) -> bool
+AwithGameFrame.Gameplay.Input.InputActionEvent
+AwithGameFrame.Gameplay.Input.InputActionEvent.Action.get -> string
+AwithGameFrame.Gameplay.Input.InputActionEvent.ContextId.get -> string
+AwithGameFrame.Gameplay.Input.InputActionEvent.Phase.get -> AwithGameFrame.Gameplay.Input.InputActionPhase
+AwithGameFrame.Gameplay.Input.InputActionEvent.Value.get -> float
+AwithGameFrame.Gameplay.Input.InputActionPhase
+AwithGameFrame.Gameplay.Input.InputActionPhase.Held = 1 -> AwithGameFrame.Gameplay.Input.InputActionPhase
+AwithGameFrame.Gameplay.Input.InputActionPhase.Pressed = 0 -> AwithGameFrame.Gameplay.Input.InputActionPhase
+AwithGameFrame.Gameplay.Input.InputActionPhase.Released = 2 -> AwithGameFrame.Gameplay.Input.InputActionPhase
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.Action.get -> string
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.ContextId.get -> string
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.Control.get -> string
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.DeadZone.get -> float
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.InputBindingSnapshot(string contextId, string action, string control, float scale = 1, float deadZone = 0.1) -> void
+AwithGameFrame.Gameplay.Input.InputBindingSnapshot.Scale.get -> float
+AwithGameFrame.Gameplay.Input.InputContext
+AwithGameFrame.Gameplay.Input.InputContext.Bind(string action, string control, float scale = 1, float deadZone = 0.1, AwithGameFrame.Gameplay.Input.BindingConflictPolicy conflictPolicy = AwithGameFrame.Gameplay.Input.BindingConflictPolicy.Reject) -> void
+AwithGameFrame.Gameplay.Input.InputContext.Dispose() -> void
+AwithGameFrame.Gameplay.Input.InputContext.Id.get -> string
+AwithGameFrame.Gameplay.Input.InputContext.Modal.get -> bool
+AwithGameFrame.Gameplay.Input.InputContext.Priority.get -> int
+AwithGameFrame.Gameplay.Input.InputContext.Rebind(string action, string control, AwithGameFrame.Gameplay.Input.BindingConflictPolicy conflictPolicy = AwithGameFrame.Gameplay.Input.BindingConflictPolicy.Reject, float scale = 1, float deadZone = 0.1) -> void
+AwithGameFrame.Gameplay.Input.InputContext.SetEnabled(bool enabled) -> void
+AwithGameFrame.Gameplay.Input.InputModule
+AwithGameFrame.Gameplay.Input.InputModule.InputModule(AwithGameFrame.Gameplay.Input.InputService input, AwithGameFrame.Gameplay.Input.IInputBackend backend) -> void
+AwithGameFrame.Gameplay.Input.InputService
+AwithGameFrame.Gameplay.Input.InputService.ApplyBindings(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot> bindings) -> void
+AwithGameFrame.Gameplay.Input.InputService.CaptureBindings() -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot>
+AwithGameFrame.Gameplay.Input.InputService.CreateContext(string id, int priority = 0, bool modal = false) -> AwithGameFrame.Gameplay.Input.InputContext
+AwithGameFrame.Gameplay.Input.InputService.Dispose() -> void
+AwithGameFrame.Gameplay.Input.InputService.InputService(AwithGameFrame.Core.Events.EventBus events, AwithGameFrame.Gameplay.Input.IInputRouter router = null) -> void
+AwithGameFrame.Gameplay.Input.InputService.IsEnabled.get -> bool
+AwithGameFrame.Gameplay.Input.InputService.IsFocused.get -> bool
+AwithGameFrame.Gameplay.Input.InputService.Poll(AwithGameFrame.Gameplay.Input.IInputBackend backend) -> AwithGameFrame.Gameplay.Input.InputUpdateResult
+AwithGameFrame.Gameplay.Input.InputService.ProcessFrame(System.Collections.Generic.IReadOnlyDictionary<string, float> controls) -> AwithGameFrame.Gameplay.Input.InputUpdateResult
+AwithGameFrame.Gameplay.Input.InputService.SetEnabled(bool enabled) -> AwithGameFrame.Gameplay.Input.InputUpdateResult
+AwithGameFrame.Gameplay.Input.InputService.SetFocused(bool focused) -> AwithGameFrame.Gameplay.Input.InputUpdateResult
+AwithGameFrame.Gameplay.Input.InputService.SetRouter(AwithGameFrame.Gameplay.Input.IInputRouter router) -> void
+AwithGameFrame.Gameplay.Input.InputUpdateResult
+AwithGameFrame.Gameplay.Input.InputUpdateResult.Errors.get -> System.Collections.Generic.IReadOnlyList<System.Exception>
+AwithGameFrame.Gameplay.Input.InputUpdateResult.Events.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputActionEvent>
+AwithGameFrame.Gameplay.Input.InputUpdateResult.ThrowIfFailed() -> void
+AwithGameFrame.Gameplay.Settings.IUserSettingsStore
+AwithGameFrame.Gameplay.Settings.IUserSettingsStore.LoadAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Gameplay.Settings.UserSettingsData>
+AwithGameFrame.Gameplay.Settings.IUserSettingsStore.SaveAsync(AwithGameFrame.Gameplay.Settings.UserSettingsData settings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Settings.UserInputBinding
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Action.get -> string
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Action.set -> void
+AwithGameFrame.Gameplay.Settings.UserInputBinding.ContextId.get -> string
+AwithGameFrame.Gameplay.Settings.UserInputBinding.ContextId.set -> void
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Control.get -> string
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Control.set -> void
+AwithGameFrame.Gameplay.Settings.UserInputBinding.DeadZone.get -> float
+AwithGameFrame.Gameplay.Settings.UserInputBinding.DeadZone.set -> void
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Scale.get -> float
+AwithGameFrame.Gameplay.Settings.UserInputBinding.Scale.set -> void
+AwithGameFrame.Gameplay.Settings.UserInputBinding.UserInputBinding() -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsChanged
+AwithGameFrame.Gameplay.Settings.UserSettingsChanged.Revision.get -> long
+AwithGameFrame.Gameplay.Settings.UserSettingsChanged.Service.get -> AwithGameFrame.Gameplay.Settings.UserSettingsService
+AwithGameFrame.Gameplay.Settings.UserSettingsChanged.Settings.get -> AwithGameFrame.Gameplay.Settings.UserSettingsData
+AwithGameFrame.Gameplay.Settings.UserSettingsData
+AwithGameFrame.Gameplay.Settings.UserSettingsData.BusMuted.get -> System.Collections.Generic.Dictionary<string, bool>
+AwithGameFrame.Gameplay.Settings.UserSettingsData.BusMuted.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.BusVolumes.get -> System.Collections.Generic.Dictionary<string, float>
+AwithGameFrame.Gameplay.Settings.UserSettingsData.BusVolumes.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.InputBindings.get -> System.Collections.Generic.List<AwithGameFrame.Gameplay.Settings.UserInputBinding>
+AwithGameFrame.Gameplay.Settings.UserSettingsData.InputBindings.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.Language.get -> string
+AwithGameFrame.Gameplay.Settings.UserSettingsData.Language.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.MasterMuted.get -> bool
+AwithGameFrame.Gameplay.Settings.UserSettingsData.MasterMuted.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.MasterVolume.get -> float
+AwithGameFrame.Gameplay.Settings.UserSettingsData.MasterVolume.set -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsData.UserSettingsData() -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsModule
+AwithGameFrame.Gameplay.Settings.UserSettingsModule.UserSettingsModule(AwithGameFrame.Gameplay.Settings.UserSettingsService service, System.Collections.Generic.IReadOnlyCollection<string> dependencies = null, string id = "settings") -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsRules
+AwithGameFrame.Gameplay.Settings.UserSettingsService
+AwithGameFrame.Gameplay.Settings.UserSettingsService.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Gameplay.Settings.UserSettingsService.InitializeAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Settings.UserSettingsService.IsDirty.get -> bool
+AwithGameFrame.Gameplay.Settings.UserSettingsService.IsInitialized.get -> bool
+AwithGameFrame.Gameplay.Settings.UserSettingsService.LastSaveError.get -> System.Exception
+AwithGameFrame.Gameplay.Settings.UserSettingsService.Reapply() -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.Rebind(string contextId, string action, string control, float scale = 1, float deadZone = 0.1) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.ResetToDefaults() -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.Revision.get -> long
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SaveAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SetBusMuted(string bus, bool muted) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SetBusVolume(string bus, float volume) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SetLanguage(string language) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SetMasterMuted(bool muted) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.SetMasterVolume(float volume) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.Snapshot.get -> AwithGameFrame.Gameplay.Settings.UserSettingsData
+AwithGameFrame.Gameplay.Settings.UserSettingsService.StopAsync() -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Settings.UserSettingsService.Update(AwithGameFrame.Gameplay.Settings.UserSettingsData settings) -> void
+AwithGameFrame.Gameplay.Settings.UserSettingsService.UserSettingsService(AwithGameFrame.Core.Hosting.GameContext context, AwithGameFrame.Gameplay.Settings.IUserSettingsStore store, AwithGameFrame.Gameplay.Settings.UserSettingsData defaults, AwithGameFrame.Extensions.Localization.LocalizationService localization, AwithGameFrame.Gameplay.Audio.AudioService audio = null, AwithGameFrame.Gameplay.Input.InputService input = null) -> void
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore.LastLoadStatus.get -> AwithGameFrame.Extensions.GameSave.SaveLoadStatus
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore.LoadAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Gameplay.Settings.UserSettingsData>
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore.SaveAsync(AwithGameFrame.Gameplay.Settings.UserSettingsData settings, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore.VersionedUserSettingsStore(AwithGameFrame.Extensions.GameSave.VersionedSaveService<AwithGameFrame.Gameplay.Settings.UserSettingsData> saves, int slot = 0) -> void
+AwithGameFrame.Gameplay.Settings.VersionedUserSettingsStore.WasMigrated.get -> bool
+override AwithGameFrame.Extensions.Localization.LocalizationModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Extensions.Localization.LocalizationModule.Id.get -> string
+override AwithGameFrame.Extensions.Localization.LocalizationModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Localization.LocalizationModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Presentation.PresentationModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Extensions.Presentation.PresentationModule.Id.get -> string
+override AwithGameFrame.Extensions.Presentation.PresentationModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Presentation.PresentationModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Presentation.ViewFlow.EnterAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Presentation.ViewFlow.ExitAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Presentation.ViewFlow.Id.get -> string
+override AwithGameFrame.Extensions.Scenes.SceneModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Extensions.Scenes.SceneModule.Id.get -> string
+override AwithGameFrame.Extensions.Scenes.SceneModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Extensions.Scenes.SceneModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Audio.AudioModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Gameplay.Audio.AudioModule.Id.get -> string
+override AwithGameFrame.Gameplay.Audio.AudioModule.PauseAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Audio.AudioModule.ResumeAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Audio.AudioModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Audio.AudioModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Audio.AudioModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+override AwithGameFrame.Gameplay.Input.InputModule.Id.get -> string
+override AwithGameFrame.Gameplay.Input.InputModule.PauseAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Input.InputModule.ResumeAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Input.InputModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Input.InputModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Input.InputModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+override AwithGameFrame.Gameplay.Settings.UserSettingsModule.Dependencies.get -> System.Collections.Generic.IReadOnlyCollection<string>
+override AwithGameFrame.Gameplay.Settings.UserSettingsModule.Id.get -> string
+override AwithGameFrame.Gameplay.Settings.UserSettingsModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Gameplay.Settings.UserSettingsModule.StopAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+static AwithGameFrame.Extensions.Presentation.ViewLayoutRules.Calculate(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.Presentation.ViewLayoutItem> source) -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.Presentation.ViewLayoutEntry>
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.AreEquivalent(AwithGameFrame.Gameplay.Settings.UserSettingsData a, AwithGameFrame.Gameplay.Settings.UserSettingsData b) -> bool
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.BuildInputBindings(AwithGameFrame.Gameplay.Settings.UserSettingsData settings, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot> runtimeBindings) -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot>
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.CreateDefaults(AwithGameFrame.Gameplay.Settings.UserSettingsData source, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot> capturedBindings = null) -> AwithGameFrame.Gameplay.Settings.UserSettingsData
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.HaveSameBindings(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Settings.UserInputBinding> a, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Settings.UserInputBinding> b) -> bool
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.Normalize(AwithGameFrame.Gameplay.Settings.UserSettingsData candidate, AwithGameFrame.Gameplay.Settings.UserSettingsData defaults, System.Collections.Generic.IReadOnlyList<string> supportedLanguages, System.Collections.Generic.IReadOnlyCollection<string> availableAudioBuses = null, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot> runtimeBindings = null) -> AwithGameFrame.Gameplay.Settings.UserSettingsData
+static AwithGameFrame.Gameplay.Settings.UserSettingsRules.Restore(AwithGameFrame.Gameplay.Settings.UserSettingsData defaults, AwithGameFrame.Gameplay.Settings.UserSettingsData saved, System.Collections.Generic.IReadOnlyList<string> supportedLanguages, System.Collections.Generic.IReadOnlyCollection<string> availableAudioBuses = null, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Input.InputBindingSnapshot> runtimeBindings = null) -> AwithGameFrame.Gameplay.Settings.UserSettingsData

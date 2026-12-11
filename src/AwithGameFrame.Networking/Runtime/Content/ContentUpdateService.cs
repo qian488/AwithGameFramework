@@ -99,7 +99,7 @@ namespace AwithGameFrame.Networking.Content
         private static void ValidateBaseUri(Uri baseUri)
         {
             if (baseUri == null || !baseUri.IsAbsoluteUri || (baseUri.Scheme != "http" && baseUri.Scheme != "https") ||
-                !baseUri.AbsolutePath.EndsWith("/", StringComparison.Ordinal) || baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
+                !baseUri.AbsolutePath.EndsWith('/') || baseUri.Query.Length != 0 || baseUri.Fragment.Length != 0)
                 throw new ArgumentException("Expected an HTTP(S) content directory URI ending in '/'.", nameof(baseUri));
         }
 

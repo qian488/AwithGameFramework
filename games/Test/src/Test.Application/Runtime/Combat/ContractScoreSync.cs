@@ -17,10 +17,8 @@ namespace Test.Application.Combat
         private readonly ContractSession contract;
         private readonly MainThreadDispatcher dispatcher;
         private readonly HttpClient http;
-        private readonly RealtimeClient realtime;
+        private readonly DurableSubmissionSync sync;
         private readonly Uri recoveryUrl;
-        private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
-        private Task session;
 
         public ContractScoreSync(Uri address, ContractSession contract, MainThreadDispatcher dispatcher)
         {
@@ -36,57 +34,38 @@ namespace Test.Application.Combat
                 Scheme = address.Scheme == "https" ? "wss" : "ws",
                 Port = address.Port
             }.Uri;
-            realtime = new RealtimeClient(socket, new ClientWebSocketTransportFactory(), new BinaryRealtimeCodec(),
+            var realtime = new RealtimeClient(socket, new ClientWebSocketTransportFactory(), new BinaryRealtimeCodec(),
                 new Recovery(this), new RealtimeOptions(connectTimeout: TimeSpan.FromSeconds(3),
                     heartbeatInterval: TimeSpan.FromSeconds(4), heartbeatTimeout: TimeSpan.FromSeconds(2)));
+            sync = new DurableSubmissionSync(
+                realtime,
+                () => contract.ScoreCursor,
+                BuildNextScoreAsync,
+                ApplyReceiptAsync,
+                ownsClient: true,
+                ownedResource: http);
         }
 
         /// <summary>Call periodically on the game thread. Each attempt sends the durable submission ID.</summary>
-        public async Task ExchangeAsync()
-        {
-            if (session == null || session.IsCompleted)
-            {
-                if (session != null)
-                {
-                    var completed = session;
-                    session = null;
-                    await completed;
-                }
-                session = realtime.RunSessionAsync(contract.ScoreCursor, ApplyReceiptAsync, cancellationToken: lifetime.Token);
-            }
-            if (!realtime.IsConnected || contract.NextPendingScore is not SubmitContractScoreRequest score) return;
-            await realtime.SendAsync(await Serializer.SerializeAsync(score), lifetime.Token);
-        }
+        public Task ExchangeAsync() => sync.ExchangeAsync();
+
+        private Task<byte[]> BuildNextScoreAsync(CancellationToken token) =>
+            contract.NextPendingScore is SubmitContractScoreRequest score
+                ? Serializer.SerializeAsync(score)
+                : Task.FromResult<byte[]>(null);
 
         private async Task ApplyReceiptAsync(RealtimePush push, CancellationToken token)
         {
             var receipt = await Serializer.DeserializeAsync<SubmitContractScoreResponse>(push.Payload).ConfigureAwait(false);
             if (receipt == null || receipt.Sequence != push.Sequence || !Guid.TryParseExact(receipt.SubmissionId, "N", out _))
                 throw new InvalidDataException("Invalid score receipt.");
-            Task commit = null;
-            await dispatcher.InvokeAsync(() => commit = contract.ConfirmScoreAsync(receipt, token), token).ConfigureAwait(false);
-            await commit.ConfigureAwait(false);
+            await DurableSubmissionSync.InvokeOnDispatcherAsync(
+                dispatcher,
+                () => contract.ConfirmScoreAsync(receipt, token),
+                token).ConfigureAwait(false);
         }
 
-        public async ValueTask DisposeAsync()
-        {
-            lifetime.Cancel();
-            try
-            {
-                await realtime.DisposeAsync();
-                if (session != null)
-                {
-                    try { await session; }
-                    catch (OperationCanceledException) when (lifetime.IsCancellationRequested) { }
-                    catch (RealtimeDisconnectedException) { }
-                }
-            }
-            finally
-            {
-                http.Dispose();
-                lifetime.Dispose();
-            }
-        }
+        public ValueTask DisposeAsync() => sync.DisposeAsync();
 
         private sealed class Recovery : IPushRecovery
         {

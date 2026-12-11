@@ -112,7 +112,7 @@ namespace AwithGameFrame.Networking.Content
         {
             ValidateText(path, nameof(path));
             if (path.IndexOfAny(new[] { '\\', ':', '*', '?', '"', '<', '>', '|', '\0' }) >= 0 ||
-                path.Split('/').Any(x => x.Length == 0 || x == "." || x == ".." || x.EndsWith(" ", StringComparison.Ordinal) || x.EndsWith(".", StringComparison.Ordinal)) ||
+                path.Split('/').Any(x => x.Length == 0 || x == "." || x == ".." || x.EndsWith(' ') || x.EndsWith('.')) ||
                 path.Split('/')[0].Equals("content-manifest.json", StringComparison.OrdinalIgnoreCase) ||
                 path.Split('/')[0].Equals("content-manifest.sig", StringComparison.OrdinalIgnoreCase))
                 throw new ArgumentException("Expected a portable relative file path.", nameof(path));

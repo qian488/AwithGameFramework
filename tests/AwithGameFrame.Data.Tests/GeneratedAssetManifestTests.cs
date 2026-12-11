@@ -1,6 +1,6 @@
 using System;
-using NUnit.Framework;
 using AwithGameFrame.Data.Generation;
+using NUnit.Framework;
 
 namespace AwithGameFrame.Tests
 {

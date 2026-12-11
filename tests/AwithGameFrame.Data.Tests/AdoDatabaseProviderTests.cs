@@ -2,8 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Data;
 using System.Threading.Tasks;
-using AwithGameFrame.Foundation.DataPersistence;
 using AwithGameFrame.Core.Logging;
+using AwithGameFrame.Foundation.DataPersistence;
 using Microsoft.Data.Sqlite;
 using NUnit.Framework;
 

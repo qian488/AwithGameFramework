@@ -3,9 +3,136 @@ name: Verify portable framework
 on:
   push:
   pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  verify:
+  quality-gate:
+    runs-on: ubuntu-latest
+    outputs:
+      run-test-integration: ${{ steps.changes.outputs.run_test_integration }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - name: Static documentation, dependency boundaries, Domain purity, and Unity metadata
+        shell: pwsh
+        run: ./tools/verify.ps1 -StaticOnly
+      - name: Restore solution
+        run: dotnet restore AwithGameFrame.sln
+      - name: Verify formatting and analyzer code style
+        run: dotnet format AwithGameFrame.sln --verify-no-changes --severity warn
+      - name: Verify generated configs, protocols, and AgentKit contracts
+        shell: pwsh
+        run: |
+          ./tools/generate-config.ps1 -Check
+          ./tools/generate-protocol.ps1 -Check
+          foreach ($gameDirectory in Get-ChildItem -LiteralPath games -Directory) {
+              if ((Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/schema.json')) -or
+                  (Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/copies.json'))) {
+                  ./tools/game.ps1 config -Name $gameDirectory.Name -Check
+              }
+              if (Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'protocol/schema.json')) {
+                  ./tools/game.ps1 protocol -Name $gameDirectory.Name -Check
+              }
+          }
+          dotnet run --project tools/AgentKit/AwithGameFrame.AgentKit.csproj --configuration Release -- contracts
+      - name: Detect paths requiring Test workspace integration
+        id: changes
+        shell: pwsh
+        run: |
+          if ('${{ github.event_name }}' -ne 'pull_request') {
+              Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'run_test_integration=true'
+              return
+          }
+          $baseSha = '${{ github.event.pull_request.base.sha }}'
+          $headSha = '${{ github.sha }}'
+          $changed = @(git diff --name-only "$baseSha" "$headSha")
+          $needsTest = $false
+          foreach ($path in $changed) {
+              if ($path -match '^(src/|adapters/|games/Test/|tools/game\.ps1$|tools/workspace-.*|tools/ConfigGen/|tools/build-identity\.ps1$|Directory\.Build\.props$|\.github/workflows/verify\.yml$)') {
+                  $needsTest = $true
+                  break
+              }
+          }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value ("run_test_integration=" + $needsTest.ToString().ToLowerInvariant())
+
+  framework-core:
+    needs: quality-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - name: Build solution with analyzers and PublicAPI checks
+        run: dotnet build AwithGameFrame.sln --configuration Release --nologo
+      - name: Run module tests, collect coverage, and run Headless sample
+        shell: pwsh
+        run: |
+          $results = 'artifacts/TestResults'
+          foreach ($proj in @('Core', 'Data', 'Gameplay', 'Networking')) {
+              dotnet test "tests/AwithGameFrame.$proj.Tests/AwithGameFrame.$proj.Tests.csproj" --configuration Release --no-build --no-restore --nologo --collect "XPlat Code Coverage" --logger "trx;LogFileName=$($proj.ToLowerInvariant()).trx" --results-directory $results
+              if ($LASTEXITCODE -ne 0) { throw "Tests failed for $proj." }
+          }
+          dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj --configuration Release --no-build --no-restore --nologo --logger "trx;LogFileName=tools.trx" --results-directory $results
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed for Tools." }
+          ./tools/verify-coverage.ps1 -ResultsDirectory $results
+          dotnet test templates/portable-feature/Tests~/AwithGameFrame.FeatureTemplate.Tests.csproj --configuration Release --nologo --logger "trx;LogFileName=template.trx" --results-directory $results
+          if ($LASTEXITCODE -ne 0) { throw "Tests failed for FeatureTemplate." }
+          dotnet run --project samples/Headless/AwithGameFrame.Headless.csproj --configuration Release --no-build --no-restore
+          if ($LASTEXITCODE -ne 0) { throw "Headless sample failed." }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: framework-validation-${{ matrix.os }}
+          path: artifacts/TestResults
+
+  workspace-template-probe:
+    needs: quality-gate
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - name: Probe Unity workspace template scaffold, module creation, build, and server publish
+        run: |
+          ./tools/game.ps1 new -Name WorkspaceProbeUnity -Engine unity
+          ./tools/game.ps1 new-module -Name WorkspaceProbeUnity -Module SampleFeature
+          ./tools/game.ps1 build -Name WorkspaceProbeUnity
+          ./tools/game.ps1 publish-server -Name WorkspaceProbeUnity -Configuration Release -Version ci
+          $build = Get-Content -LiteralPath artifacts/games/WorkspaceProbeUnity/Debug/portable/build.json -Raw | ConvertFrom-Json
+          if (-not $build.files -or $build.files.Count -eq 0) { throw 'Expected portable build manifest files for WorkspaceProbeUnity.' }
+          if (-not (Test-Path -LiteralPath artifacts/games/WorkspaceProbeUnity/Release/server/ci/server-package.json -PathType Leaf)) {
+              throw 'Expected server-package.json for WorkspaceProbeUnity.'
+          }
+      - name: Probe Godot workspace template scaffold and build
+        run: |
+          ./tools/game.ps1 new -Name WorkspaceProbeGodot -Engine godot
+          ./tools/game.ps1 build -Name WorkspaceProbeGodot
+
+  godot-runtime:
+    needs: quality-gate
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -14,16 +141,29 @@ jobs:
           dotnet-version: |
             8.0.x
             9.0.x
-      - name: Check architecture, build, test, and run headless sample
+      - name: Download pinned Godot .NET editor and verify official checksum
+        shell: bash
+        run: |
+          mkdir -p artifacts/tools/godot
+          cd artifacts/tools/godot
+          curl --fail --location --output editor.zip https://github.com/godotengine/godot/releases/download/4.5.2-stable/Godot_v4.5.2-stable_mono_linux_x86_64.zip
+          curl --fail --location --output SHA512-SUMS.txt https://github.com/godotengine/godot/releases/download/4.5.2-stable/SHA512-SUMS.txt
+          cp editor.zip Godot_v4.5.2-stable_mono_linux_x86_64.zip
+          grep -E '^[[:xdigit:]]{128} [ *]Godot_v4\.5\.2-stable_mono_linux_x86_64\.zip$' SHA512-SUMS.txt | sha512sum --check -
+          unzip -q editor.zip
+          chmod +x Godot_v4.5.2-stable_mono_linux_x86_64/Godot_v4.5.2-stable_mono_linux.x86_64
+      - name: Compile and run the real Godot host
         shell: pwsh
-        run: ./tools/verify.ps1
+        run: ./tools/verify-godot.ps1 -EditorPath ./artifacts/tools/godot/Godot_v4.5.2-stable_mono_linux_x86_64/Godot_v4.5.2-stable_mono_linux.x86_64
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: framework-validation
-          path: artifacts/TestResults
+          name: godot-validation
+          path: artifacts/GodotValidation
 
-  test-workspace:
+  test-integration:
+    needs: [quality-gate, framework-core]
+    if: needs.quality-gate.outputs.run-test-integration == 'true'
     runs-on: windows-latest
     defaults:
       run:
@@ -62,41 +202,8 @@ jobs:
           $server = 'artifacts/games/Test/Release/server/ci'
           Copy-Item -LiteralPath "$server/server-package.json" -Destination artifacts/TestResults/Test
           node games/Test/verify-online.mjs "$server/Test.Server.dll" artifacts/TestResults/Test/Online
-      - name: Create and build a game from the workspace template
-        run: |
-          ./tools/game.ps1 new -Name WorkspaceProbe -Engine unity
-          ./tools/game.ps1 build -Name WorkspaceProbe
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: test-workspace-validation
           path: framework-checkout/artifacts/TestResults/Test
-
-  godot:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: |
-            8.0.x
-            9.0.x
-      - name: Download pinned Godot .NET editor and verify official checksum
-        shell: bash
-        run: |
-          mkdir -p artifacts/tools/godot
-          cd artifacts/tools/godot
-          curl --fail --location --output editor.zip https://github.com/godotengine/godot/releases/download/4.5.2-stable/Godot_v4.5.2-stable_mono_linux_x86_64.zip
-          curl --fail --location --output SHA512-SUMS.txt https://github.com/godotengine/godot/releases/download/4.5.2-stable/SHA512-SUMS.txt
-          cp editor.zip Godot_v4.5.2-stable_mono_linux_x86_64.zip
-          grep -E '^[[:xdigit:]]{128} [ *]Godot_v4\.5\.2-stable_mono_linux_x86_64\.zip$' SHA512-SUMS.txt | sha512sum --check -
-          unzip -q editor.zip
-          chmod +x Godot_v4.5.2-stable_mono_linux_x86_64/Godot_v4.5.2-stable_mono_linux.x86_64
-      - name: Compile and run the real Godot host
-        shell: pwsh
-        run: ./tools/verify-godot.ps1 -EditorPath ./artifacts/tools/godot/Godot_v4.5.2-stable_mono_linux_x86_64/Godot_v4.5.2-stable_mono_linux.x86_64
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: godot-validation
-          path: artifacts/GodotValidation

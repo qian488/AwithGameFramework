@@ -6,15 +6,35 @@
 
 ```powershell
 powershell -File tools/verify.ps1
+# 完整质量门禁（含格式校验与覆盖率门槛检查）
+powershell -File tools/verify.ps1 -CheckFormat -CollectCoverage
 # PowerShell 7 / CI
-pwsh -File tools/verify.ps1
-# 只检查文档、依赖边界和包元数据
+pwsh -File tools/verify.ps1 -CheckFormat -CollectCoverage
+# 只检查文档、依赖边界、Domain 纯净性与包元数据
 powershell -File tools/verify.ps1 -StaticOnly
-# 定位行为问题时单独运行
+# 只检查代码格式与分析器规范
+dotnet format AwithGameFrame.sln --verify-no-changes --severity warn
+# 定位行为问题时按模块单独运行
 dotnet test tests/AwithGameFrame.Core.Tests/AwithGameFrame.Core.Tests.csproj
+dotnet test tests/AwithGameFrame.Data.Tests/AwithGameFrame.Data.Tests.csproj
+dotnet test tests/AwithGameFrame.Gameplay.Tests/AwithGameFrame.Gameplay.Tests.csproj
+dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj
+dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj
 ```
 
-标准检查校验文档本地链接、源码与程序集依赖、包元数据、GUID 和生成产物，随后构建 Release，运行模块与 AgentKit 契约、框架与功能模板的 NUnit 测试和 Headless 共享流程。TRX 位于 `artifacts/TestResults/`。
+标准检查校验文档本地链接、源码与程序集依赖、`*.Domain` 纯净性（仅 BCL，禁止引擎/网络/IO 副作用引用）、包元数据、GUID 与生成产物（含配置与游戏协议 `-Check`），随后在 `TreatWarningsAsErrors` 与 `PublicApiAnalyzers` 约束下构建 Release（含 `DevPanel`），运行按模块拆分的 5 个 NUnit 测试工程、AgentKit 契约、功能模板测试和 Headless 共享流程。TRX 与 Cobertura 覆盖率位于 `artifacts/TestResults/`；追加 `-CollectCoverage` 时由 [覆盖率脚本](../../tools/verify-coverage.ps1) 检查各核心包最低行覆盖率基线（`Core >= 80%`、`Data >= 55%`、`Gameplay >= 85%`、`Networking >= 85%`）。
+
+### CI 流水线分层与分支保护建议
+
+[.github/workflows/verify.yml](../../.github/workflows/verify.yml) 将门禁拆分为 5 个分层 Job（启用 `concurrency` 自动取消同分支旧运行）：
+
+1. **`quality-gate`（Ubuntu，前置必跑）**：执行 `./tools/verify.ps1 -StaticOnly`、`dotnet format --verify-no-changes --severity warn`、配置/协议 `-Check` 与 `AgentKit contracts`。
+2. **`framework-core`（Ubuntu + Windows 矩阵）**：构建 `AwithGameFrame.sln`（含 `PublicApiAnalyzers`），运行 5 个拆分测试工程并采集/校验 Cobertura 覆盖率，运行功能模板与 `Headless`。
+3. **`workspace-template-probe`（Windows）**：从 `templates/game-workspace` 独立创建并构建 Unity/Godot 骨架工程及服务端发布包，不依赖 `games/Test`。
+4. **`godot-runtime`（Ubuntu）**：下载固定校验的 Godot 4.5.2 .NET 运行真实宿主验证。
+5. **`test-integration`（Windows，条件触发）**：当改动涉及 `src/`、`adapters/`、`games/Test/`、工作区构建脚本/MSBuild 基线或合入主分支时，运行 `games/Test` 的 Domain/Application/Server 测试与 `verify-online.mjs`。
+
+建议在 GitHub Branch Protection 中将 **`quality-gate`**、**`framework-core (ubuntu-latest)`**、**`framework-core (windows-latest)`**、**`workspace-template-probe`** 与 **`godot-runtime`** 设为 Required Checks。
 
 只检查文档目标时可运行：
 
