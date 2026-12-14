@@ -413,7 +413,8 @@ namespace AwithGameFrame.Core.Tests
                 await cancellationEntered.Task.WaitAsync(TimeSpan.FromSeconds(3));
                 // Give the canceled I/O/handler continuations time to reach cleanup while the callback
                 // is deliberately still running. Completion must join it, rather than lose its error.
-                await Task.WhenAny(session, Task.Delay(30));
+                try { await session.WaitAsync(TimeSpan.FromMilliseconds(30)); }
+                catch (TimeoutException) { }
                 Assert.That(session.IsCompleted, Is.False);
             }
             finally { callbackRelease.Set(); }
