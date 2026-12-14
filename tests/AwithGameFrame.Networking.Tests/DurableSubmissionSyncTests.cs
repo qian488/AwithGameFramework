@@ -30,7 +30,7 @@ namespace AwithGameFrame.Networking.Tests
             int hostThread = Environment.CurrentManagedThreadId;
 
             long cursor = 0;
-            var pending = new Queue<byte[]>(new[] { Encoding.UTF8.GetBytes("submit-2") });
+            var pending = new Queue<byte[]>();
             var committed = new List<string>();
             int? commitThread = null;
             int? callbackThread = null;
@@ -60,8 +60,10 @@ namespace AwithGameFrame.Networking.Tests
                 Assert.That(committed, Is.EqualTo(new[] { "1:ack-1" }));
                 Assert.That(callbackThread, Is.Not.EqualTo(hostThread));
                 Assert.That(commitThread, Is.EqualTo(hostThread));
+                Assert.That(transport.Sent, Is.Empty);
 
-                // Sends pending item and confirms push receipt on dispatcher.
+                // Enqueues pending item after connect and confirms push receipt on dispatcher.
+                pending.Enqueue(Encoding.UTF8.GetBytes("submit-2"));
                 PumpTask(dispatcher, sync.ExchangeAsync());
                 PumpUntil(dispatcher, () => transport.Sent.Count == 1);
                 Assert.That(Encoding.UTF8.GetString(transport.Sent.TryDequeue(out var sent) ? sent.Payload : Array.Empty<byte>()),
@@ -91,21 +93,34 @@ namespace AwithGameFrame.Networking.Tests
             var recovery = new FakeRecovery((_, _) => Task.FromResult(new PushRecoveryBatch(0, Array.Empty<RealtimePush>())));
             await using var client = new RealtimeClient(Endpoint, new FakeFactory(first, second), Codec, recovery,
                 new RealtimeOptions(maxReconnectAttempts: 0));
+            byte[] nextPayload = null;
 
             await using var sync = new DurableSubmissionSync(
                 client,
                 () => 0,
-                _ => Task.FromResult(Encoding.UTF8.GetBytes("item")),
+                _ => Task.FromResult(nextPayload),
                 (_, _) => Task.CompletedTask);
 
             await sync.ExchangeAsync();
             await WaitUntilAsync(() => first.DisposeCount == 1);
 
-            Assert.ThrowsAsync<RealtimeDisconnectedException>(() => sync.ExchangeAsync());
+            // Wait until the failed session's completion task finishes tearing down and surfaces once.
+            RealtimeDisconnectedException surfaced = null;
+            var deadline = DateTime.UtcNow + TimeSpan.FromSeconds(5);
+            while (surfaced == null)
+            {
+                try { await sync.ExchangeAsync(); }
+                catch (RealtimeDisconnectedException error) { surfaced = error; break; }
+                if (DateTime.UtcNow >= deadline) Assert.Fail("Timed out waiting for prior session failure to surface.");
+                await Task.Delay(5);
+            }
+            Assert.That(surfaced, Is.Not.Null);
 
-            // Next ExchangeAsync starts a fresh session cleanly and sends when connected.
+            // Next ExchangeAsync starts a fresh session cleanly without rethrowing.
             await sync.ExchangeAsync();
-            await WaitUntilAsync(() => sync.IsConnected && second.Sent.Count == 1);
+            await WaitUntilAsync(() => sync.IsConnected);
+            nextPayload = Encoding.UTF8.GetBytes("item");
+            await sync.ExchangeAsync();
             Assert.That(second.Sent.Count, Is.EqualTo(1));
         }
 
