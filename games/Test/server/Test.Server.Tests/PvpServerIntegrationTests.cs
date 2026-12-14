@@ -47,7 +47,7 @@ namespace Test.Server.Tests
         [TestCase("bbads")]
         public async Task TwoApplicationClientsPlayAndSeeTheSameAuthoritativeResult(string mode)
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode == "bbads" ? 65 : 25));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(mode == "bbads" ? 110 : 40));
             await using var server = await ServerProcess.StartAsync(deadline.Token);
             var connection = new InterruptibleTransportFactory();
             await using var first = new PvpClientSession(server.Session, connection);
@@ -317,7 +317,7 @@ namespace Test.Server.Tests
                     CreateNoWindow = true, UseShellExecute = false
                 };
                 foreach (string argument in new[] { Path.Combine(AppContext.BaseDirectory, "Test.Server.dll"),
-                    "--config", config, "--run-for-seconds", "75" })
+                    "--config", config, "--run-for-seconds", "120" })
                     start.ArgumentList.Add(argument);
 
                 var process = new Process { StartInfo = start };

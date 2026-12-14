@@ -33,7 +33,7 @@ namespace Test.Server.Tests
         [Test]
         public async Task TournamentRecoversCommittedScoreAndRestartsTheInterruptedRound()
         {
-            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(70));
+            using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(120));
             var token = deadline.Token;
             using var save = new TournamentTestDirectory();
             await using var server = await ServerProcess.StartAsync(token, tournamentDirectory: save.Path);

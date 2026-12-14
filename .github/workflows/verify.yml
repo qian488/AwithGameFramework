@@ -96,6 +96,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Tests failed for FeatureTemplate." }
           dotnet run --project samples/Headless/AwithGameFrame.Headless.csproj --configuration Release --no-build --no-restore
           if ($LASTEXITCODE -ne 0) { throw "Headless sample failed." }
+      - name: Publish TRX summary and failure annotations
+        if: always()
+        shell: pwsh
+        run: ./tools/report-trx-summary.ps1 -ResultsDirectory artifacts/TestResults -Title "Framework Tests (${{ matrix.os }})"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -202,6 +206,9 @@ jobs:
           $server = 'artifacts/games/Test/Release/server/ci'
           Copy-Item -LiteralPath "$server/server-package.json" -Destination artifacts/TestResults/Test
           node games/Test/verify-online.mjs "$server/Test.Server.dll" artifacts/TestResults/Test/Online
+      - name: Publish Test TRX summary and failure annotations
+        if: always()
+        run: ./tools/report-trx-summary.ps1 -ResultsDirectory artifacts/TestResults/Test -Title 'Test Workspace Integration'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
