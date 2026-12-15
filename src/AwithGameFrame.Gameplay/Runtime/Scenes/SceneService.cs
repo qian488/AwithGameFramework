@@ -7,30 +7,46 @@ using AwithGameFrame.Core.Resources;
 
 namespace AwithGameFrame.Extensions.Scenes
 {
-    public enum SceneLoadMode { Single, Additive }
+    /// <summary>Specifies how a scene load affects previously loaded scenes owned by the service.</summary>
+    public enum SceneLoadMode
+    {
+        /// <summary>Unloads other service-owned scenes after the target scene becomes active.</summary>
+        Single,
+        /// <summary>Keeps previously loaded scenes loaded alongside the target scene.</summary>
+        Additive
+    }
 
+    /// <summary>Represents a backend-managed scene instance.</summary>
     public interface ISceneInstance : IAsyncDisposable
     {
+        /// <summary>Activates this scene instance so it becomes the active scene.</summary>
         Task ActivateAsync(CancellationToken cancellationToken);
     }
 
+    /// <summary>Loads backend-specific scene instances using a borrowed resource scope.</summary>
     public interface ISceneBackend
     {
         /// <summary>Load without replacing unrelated scenes. A late native success must be returned for cleanup. The resource scope is borrowed; only the service disposes it.</summary>
         Task<ISceneInstance> LoadAsync(string key, ResourceScope resources, CancellationToken cancellationToken);
     }
 
+    /// <summary>Represents a handle to a scene loaded and owned by a <see cref="SceneService"/>.</summary>
     public sealed class SceneHandle : IAsyncDisposable
     {
         private readonly SceneService owner;
         internal SceneHandle(SceneService owner, long id, string key, ISceneInstance instance, ResourceScope resources)
         { this.owner = owner; InstanceId = id; Key = key; Instance = instance; Resources = resources; }
         internal ISceneInstance Instance { get; }
+        /// <summary>Gets the unique numeric identifier assigned to this loaded scene instance.</summary>
         public long InstanceId { get; }
+        /// <summary>Gets the scene key used to load this instance.</summary>
         public string Key { get; }
         internal ResourceScope Resources { get; }
+        /// <summary>Gets a value indicating whether this scene is still loaded by its owning service.</summary>
         public bool IsLoaded => owner.Contains(this);
+        /// <summary>Unloads this scene and releases its resource scope.</summary>
         public Task UnloadAsync() => owner.UnloadAsync(this);
+        /// <summary>Unloads and disposes this scene handle.</summary>
         public ValueTask DisposeAsync() => new ValueTask(UnloadAsync());
     }
 
@@ -50,6 +66,7 @@ namespace AwithGameFrame.Extensions.Scenes
         private bool stopped;
         private Task stopTask;
 
+        /// <summary>Initializes a scene service bound to the host context, scene backend, and resource store.</summary>
         public SceneService(GameContext context, ISceneBackend backend, ResourceStore resources)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
@@ -58,10 +75,13 @@ namespace AwithGameFrame.Extensions.Scenes
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.LifetimeToken);
         }
 
+        /// <summary>Gets the currently active scene handle, or null if no owned scene is active.</summary>
         public SceneHandle Active { get { lock (sync) return active; } }
+        /// <summary>Gets a snapshot of all scenes currently loaded by this service.</summary>
         public IReadOnlyList<SceneHandle> Loaded { get { lock (sync) return Array.AsReadOnly(loaded.ToArray()); } }
         internal bool Contains(SceneHandle handle) { lock (sync) return loaded.Contains(handle); }
 
+        /// <summary>Loads and activates a scene by key using the specified load mode.</summary>
         public async Task<SceneHandle> LoadAsync(string key, SceneLoadMode mode = SceneLoadMode.Single, CancellationToken cancellationToken = default)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Scene key cannot be empty.", nameof(key));
@@ -146,6 +166,7 @@ namespace AwithGameFrame.Extensions.Scenes
             finally { inside.Value = false; transition.Release(); }
         }
 
+        /// <summary>Unloads the specified scene handle and activates a fallback scene if it was active.</summary>
         public async Task UnloadAsync(SceneHandle handle)
         {
             if (handle == null) throw new ArgumentNullException(nameof(handle));
@@ -181,6 +202,7 @@ namespace AwithGameFrame.Extensions.Scenes
             await handle.Resources.DisposeAsync();
         }
 
+        /// <summary>Cancels in-flight transitions and unloads all scenes owned by this service.</summary>
         public Task StopAsync()
         {
             RejectReentry();
@@ -232,9 +254,11 @@ namespace AwithGameFrame.Extensions.Scenes
         }
     }
 
+    /// <summary>Integrates a <see cref="SceneService"/> into a game host lifecycle.</summary>
     public sealed class SceneModule : GameModule
     {
         private readonly SceneService service;
+        /// <summary>Initializes a scene module with the specified service, module identifier, and dependencies.</summary>
         public SceneModule(SceneService service, string id = "scenes", IReadOnlyCollection<string> dependencies = null)
         {
             this.service = service ?? throw new ArgumentNullException(nameof(service));
@@ -242,10 +266,14 @@ namespace AwithGameFrame.Extensions.Scenes
             Id = id;
             Dependencies = new List<string>(dependencies ?? new[] { "resources" }).AsReadOnly();
         }
+        /// <inheritdoc />
         public override string Id { get; }
+        /// <inheritdoc />
         public override IReadOnlyCollection<string> Dependencies { get; }
+        /// <inheritdoc />
         public override Task StartAsync(GameContext context, CancellationToken cancellationToken)
         { cancellationToken.ThrowIfCancellationRequested(); context.Services.Register(service); return Task.CompletedTask; }
+        /// <inheritdoc />
         public override Task StopAsync(GameContext context, CancellationToken cancellationToken) => service.StopAsync();
     }
 }

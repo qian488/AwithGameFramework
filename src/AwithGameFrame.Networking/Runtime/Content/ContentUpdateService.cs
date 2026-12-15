@@ -26,6 +26,7 @@ namespace AwithGameFrame.Networking.Content
         private Task disposeTask;
         private bool closing;
 
+        /// <summary>Initializes a new <see cref="ContentUpdateService"/> rooted at the specified installation directory.</summary>
         public ContentUpdateService(string rootDirectory, HttpMessageHandler handler = null, TimeSpan? downloadTimeout = null)
         {
             if (string.IsNullOrWhiteSpace(rootDirectory)) throw new ArgumentException("An installation directory is required.", nameof(rootDirectory));
@@ -42,6 +43,7 @@ namespace AwithGameFrame.Networking.Content
             System.IO.Directory.CreateDirectory(root);
         }
 
+        /// <summary>Opens and verifies the currently active content snapshot, or returns <c>null</c> if none is active.</summary>
         public ContentSnapshot OpenCurrent()
         {
             lock (sync) { if (closing) throw new ObjectDisposedException(nameof(ContentUpdateService)); }
@@ -59,6 +61,7 @@ namespace AwithGameFrame.Networking.Content
             return System.IO.Directory.Exists(directory) ? OpenVersion(fingerprint) : null;
         }
 
+        /// <summary>Downloads missing or changed files for the manifest, verifies them, and atomically activates the new version.</summary>
         public async Task<ContentSnapshot> UpdateAsync(ContentManifest manifest, Uri baseUri, CancellationToken cancellationToken = default)
         {
             if (manifest == null) throw new ArgumentNullException(nameof(manifest));
@@ -342,6 +345,7 @@ namespace AwithGameFrame.Networking.Content
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
         }
+        /// <summary>Cancels in-flight operations, waits for active work to release the root gate, and disposes owned resources.</summary>
         public ValueTask DisposeAsync()
         {
             TaskCompletionSource<bool> completion;

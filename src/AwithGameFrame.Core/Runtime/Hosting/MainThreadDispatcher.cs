@@ -25,15 +25,19 @@ namespace AwithGameFrame.Core.Hosting
         private bool _closed;
         private long _sequence;
 
+        /// <summary>Creates a dispatcher bound to the calling thread with the specified maximum queue capacity.</summary>
         public MainThreadDispatcher(int capacity = 4096)
         {
             if (capacity <= 0) throw new ArgumentOutOfRangeException(nameof(capacity));
             _capacity = capacity;
         }
 
+        /// <summary>Whether the current thread is the creating thread that owns this dispatcher.</summary>
         public bool CheckAccess => Environment.CurrentManagedThreadId == _ownerThread;
+        /// <summary>Number of queued work items currently awaiting execution.</summary>
         public int PendingCount { get { lock (_sync) return _queue.Count; } }
 
+        /// <summary>Queues an action to execute on the owner thread when pumped.</summary>
         public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
             => Enqueue(action, false, cancellationToken);
 
@@ -97,6 +101,7 @@ namespace AwithGameFrame.Core.Hosting
             CancelQueued(false);
         }
 
+        /// <summary>Closes the dispatcher and cancels all remaining queued work items.</summary>
         public void Dispose()
         {
             CancelQueued(true);

@@ -8,17 +8,23 @@ using AwithGameFrame.Core.Hosting;
 
 namespace AwithGameFrame.Extensions.Localization
 {
+    /// <summary>Event published when the active localization language changes.</summary>
     public sealed class LanguageChanged
     {
+        /// <summary>Gets the localization service whose language changed.</summary>
         public LocalizationService Service { get; }
+        /// <summary>Gets the previous normalized culture name.</summary>
         public string PreviousLanguage { get; }
+        /// <summary>Gets the new normalized culture name.</summary>
         public string Language { get; }
         internal LanguageChanged(LocalizationService service, string previous, string language)
         { Service = service; PreviousLanguage = previous; Language = language; }
     }
 
+    /// <summary>Event published when the localization datasets are replaced.</summary>
     public sealed class LocalizationCatalogChanged
     {
+        /// <summary>Gets the localization service whose catalog was updated.</summary>
         public LocalizationService Service { get; }
         internal LocalizationCatalogChanged(LocalizationService service) { Service = service; }
     }
@@ -33,6 +39,7 @@ namespace AwithGameFrame.Extensions.Localization
         private string language;
         private bool disposed, publishing;
 
+        /// <summary>Initializes a localization service for the given host context and fallback language.</summary>
         public LocalizationService(GameContext context, string fallbackLanguage = "en")
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
@@ -42,14 +49,19 @@ namespace AwithGameFrame.Extensions.Localization
         }
 
         internal GameContext Context => context;
+        /// <summary>Gets the normalized fallback culture name.</summary>
         public string FallbackLanguage { get; }
+        /// <summary>Gets the currently active normalized culture name.</summary>
         public string CurrentLanguage { get { lock (sync) return language; } }
+        /// <summary>Gets a value indicating whether the service is active and has loaded the fallback dataset.</summary>
         public bool IsReady { get { lock (sync) return !disposed && catalogs.ContainsKey(FallbackLanguage); } }
+        /// <summary>Gets a sorted list of all loaded language culture names.</summary>
         public IReadOnlyList<string> AvailableLanguages
         {
             get { lock (sync) { ThrowIfDisposed(); var names = new List<string>(catalogs.Keys); names.Sort(StringComparer.Ordinal); return names.AsReadOnly(); } }
         }
 
+        /// <summary>Returns whether the specified language or any of its parent cultures has a loaded dataset.</summary>
         public bool IsLanguageSupported(string languageCode)
         {
             string normalized = NormalizeLanguage(languageCode);
@@ -61,6 +73,7 @@ namespace AwithGameFrame.Extensions.Localization
             }
         }
 
+        /// <summary>Validates and atomically replaces all loaded localization datasets, publishing update events.</summary>
         public void ReplaceDatasets(IEnumerable<LocalizationDataset> datasets)
         {
             VerifyMutation();
@@ -98,6 +111,7 @@ namespace AwithGameFrame.Extensions.Localization
             });
         }
 
+        /// <summary>Switches the active language to a supported culture and publishes a <see cref="LanguageChanged"/> event.</summary>
         public void SwitchLanguage(string languageCode)
         {
             VerifyMutation();
@@ -113,6 +127,7 @@ namespace AwithGameFrame.Extensions.Localization
             Publish(() => context.Events.Publish(new LanguageChanged(this, previous, normalized)).ThrowIfFailed());
         }
 
+        /// <summary>Resolves a localized string for the specified key using active, parent, and fallback cultures.</summary>
         public string GetText(string key, string fallback = null)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A localization key is required.", nameof(key));
@@ -127,6 +142,7 @@ namespace AwithGameFrame.Extensions.Localization
             }
         }
 
+        /// <summary>Resolves and formats a localized string using the current language culture.</summary>
         public string GetFormat(string key, params object[] args)
         {
             CultureInfo culture;
@@ -150,6 +166,7 @@ namespace AwithGameFrame.Extensions.Localization
             catch { binding.Dispose(); throw; }
         }
 
+        /// <summary>Disposes the localization service and all active text bindings.</summary>
         public void Dispose()
         {
             TextBinding[] pending;
@@ -229,10 +246,12 @@ namespace AwithGameFrame.Extensions.Localization
         }
     }
 
+    /// <summary>Integrates a <see cref="LocalizationService"/> into a game host lifecycle.</summary>
     public sealed class LocalizationModule : GameModule
     {
         private readonly LocalizationService service;
         private readonly Func<CancellationToken, Task<IEnumerable<LocalizationDataset>>> load;
+        /// <summary>Initializes a localization module with an optional asynchronous dataset loader.</summary>
         public LocalizationModule(LocalizationService service,
             Func<CancellationToken, Task<IEnumerable<LocalizationDataset>>> loadAsync = null,
             IReadOnlyCollection<string> dependencies = null, string id = "localization")
@@ -243,8 +262,11 @@ namespace AwithGameFrame.Extensions.Localization
             Id = id;
             Dependencies = new List<string>(dependencies ?? Array.Empty<string>()).AsReadOnly();
         }
+        /// <summary>Gets the module identifier.</summary>
         public override string Id { get; }
+        /// <summary>Gets the module dependency identifiers.</summary>
         public override IReadOnlyCollection<string> Dependencies { get; }
+        /// <summary>Loads initial datasets if configured, validates readiness, and registers the service.</summary>
         public override async Task StartAsync(GameContext context, CancellationToken cancellationToken)
         {
             if (service.Context != context) throw new InvalidOperationException("Localization belongs to a different host.");
@@ -258,6 +280,7 @@ namespace AwithGameFrame.Extensions.Localization
             if (!service.IsReady) throw new InvalidOperationException("Localization requires a validated fallback dataset before startup completes.");
             context.Services.Register(service);
         }
+        /// <summary>Disposes the localization service when the module stops.</summary>
         public override Task StopAsync(GameContext context, CancellationToken cancellationToken)
         { service.Dispose(); return Task.CompletedTask; }
     }

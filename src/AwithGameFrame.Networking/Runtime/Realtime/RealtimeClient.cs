@@ -23,10 +23,14 @@ namespace AwithGameFrame.Networking.Realtime
         private long lastAppliedSequence;
         private bool disposed;
 
+        /// <summary>Gets the current monotonic session epoch.</summary>
         public long SessionEpoch { get { lock (sync) return epoch; } }
+        /// <summary>Gets the highest push sequence number committed by the current or most recent session.</summary>
         public long LastAppliedSequence { get { lock (sync) return lastAppliedSequence; } }
+        /// <summary>Gets a value indicating whether the active session currently has a connected transport.</summary>
         public bool IsConnected { get { lock (sync) return current?.Connection != null && !current.Cancellation.IsCancellationRequested; } }
 
+        /// <summary>Initializes a new <see cref="RealtimeClient"/> for the specified WebSocket endpoint and dependencies.</summary>
         public RealtimeClient(Uri uri, IWebSocketTransportFactory factory, IRealtimeCodec codec,
             IPushRecovery recovery, RealtimeOptions options = null)
         {
@@ -81,6 +85,7 @@ namespace AwithGameFrame.Networking.Realtime
             await SendMessageAsync(session, connection, message, cancellationToken).ConfigureAwait(false);
         }
 
+        /// <summary>Cancels the active session and any lingering sessions, waiting until their cleanup finishes.</summary>
         public async Task StopAsync()
         {
             Session[] pending;
@@ -97,6 +102,7 @@ namespace AwithGameFrame.Networking.Realtime
                 catch (Exception) { /* RunSessionAsync retains the session outcome; Stop only joins cleanup. */ }
         }
 
+        /// <summary>Marks the client as disposed and stops all active sessions.</summary>
         public async ValueTask DisposeAsync()
         {
             lock (sync) disposed = true;

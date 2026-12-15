@@ -17,6 +17,7 @@ namespace AwithGameFrame.Data.Diagnostics
         private bool disposed;
         private Exception lastError;
 
+        /// <summary>Opens or creates the JSONL journal file at the specified path and attaches any provided hosts.</summary>
         public HostEventJournal(string path, params GameHost[] hosts)
         {
             if (string.IsNullOrWhiteSpace(path)) throw new ArgumentException("An explicit journal path is required.", nameof(path));
@@ -28,8 +29,10 @@ namespace AwithGameFrame.Data.Diagnostics
             catch { Dispose(); throw; }
         }
 
+        /// <summary>Gets the most recent exception encountered while writing or disposing the journal, if any.</summary>
         public Exception LastError { get { lock (sync) return lastError; } }
 
+        /// <summary>Subscribes to lifecycle events from the specified host so they are recorded in the journal.</summary>
         public void Attach(GameHost host)
         {
             if (host == null) throw new ArgumentNullException(nameof(host));
@@ -65,6 +68,7 @@ namespace AwithGameFrame.Data.Diagnostics
             }
         }
 
+        /// <summary>Detaches from all hosts and flushes and closes the underlying journal file.</summary>
         public void Dispose()
         {
             lock (sync)

@@ -5,10 +5,14 @@ using System.Threading.Tasks;
 
 namespace AwithGameFrame.Networking
 {
+    /// <summary>Indicates the outcome of attempting to commit a keyed receipt to a <see cref="SequencedReceiptLedger{TReceipt}"/>.</summary>
     public enum ReceiptCommitStatus
     {
+        /// <summary>A new receipt was appended and persisted to the ledger.</summary>
         Committed,
+        /// <summary>An existing receipt with the same key matched the request and was replayed.</summary>
         Duplicate,
+        /// <summary>An existing receipt with the same key did not match the request.</summary>
         Conflict
     }
 

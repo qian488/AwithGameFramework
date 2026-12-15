@@ -9,6 +9,7 @@ namespace AwithGameFrame.Networking.Realtime
     /// <summary>Runs one accepted binary WebSocket session. The host owns authentication and the socket lifetime.</summary>
     public static class RealtimeServerSession
     {
+        /// <summary>Runs a request-response WebSocket session loop, replying to Ping messages and dispatching Business commands.</summary>
         public static async Task RunAsync(WebSocket socket, IRealtimeCodec codec,
             Func<byte[], CancellationToken, Task<RealtimePush>> onCommand, CancellationToken cancellationToken,
             int maxMessageBytes = 1024 * 1024)

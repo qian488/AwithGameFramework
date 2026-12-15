@@ -7,10 +7,21 @@ using AwithGameFrame.Core.Resources;
 
 namespace AwithGameFrame.Gameplay.Audio
 {
-    public enum AudioPlaybackState { Playing, Paused, Stopped }
+    /// <summary>Represents the current playback state of an audio voice.</summary>
+    public enum AudioPlaybackState
+    {
+        /// <summary>The voice is actively playing.</summary>
+        Playing,
+        /// <summary>The voice is paused by the user or host.</summary>
+        Paused,
+        /// <summary>The voice has stopped or been released.</summary>
+        Stopped
+    }
 
+    /// <summary>Describes a request to play an audio asset on a named bus.</summary>
     public sealed class AudioRequest
     {
+        /// <summary>Creates an audio playback request.</summary>
         public AudioRequest(string key, string bus = "sfx", float volume = 1, bool loop = false, bool pauseWithHost = true)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Audio key cannot be empty.", nameof(key));
@@ -18,23 +29,36 @@ namespace AwithGameFrame.Gameplay.Audio
             AudioService.ValidateVolume(volume, nameof(volume));
             Key = key; Bus = bus; Volume = volume; Loop = loop; PauseWithHost = pauseWithHost;
         }
+        /// <summary>Gets the audio asset key.</summary>
         public string Key { get; }
+        /// <summary>Gets the target audio bus name.</summary>
         public string Bus { get; }
+        /// <summary>Gets the initial track volume in the range [0, 1].</summary>
         public float Volume { get; }
+        /// <summary>Gets a value indicating whether playback should loop.</summary>
         public bool Loop { get; }
+        /// <summary>Gets a value indicating whether host pauses also pause this playback.</summary>
         public bool PauseWithHost { get; }
     }
 
+    /// <summary>Represents a backend-managed audio voice instance.</summary>
     public interface IAudioVoice : IDisposable
     {
+        /// <summary>Gets a value indicating whether the voice is currently playing.</summary>
         bool IsPlaying { get; }
+        /// <summary>Sets the effective playback volume in the range [0, 1].</summary>
         void SetVolume(float volume);
+        /// <summary>Starts playback of the voice.</summary>
         void Play();
+        /// <summary>Pauses playback of the voice.</summary>
         void Pause();
+        /// <summary>Resumes playback of a paused voice.</summary>
         void Resume();
+        /// <summary>Stops playback of the voice.</summary>
         void Stop();
     }
 
+    /// <summary>Creates backend-specific audio voices using a borrowed resource scope.</summary>
     public interface IAudioBackend
     {
         /// <summary>Load assets through scope. Clean up partial native objects before throwing.</summary>
@@ -79,6 +103,7 @@ namespace AwithGameFrame.Gameplay.Audio
         private bool _masterMuted, _hostPaused, _closing, _inBackend;
         private Task _disposeTask;
 
+        /// <summary>Initializes an audio service with default <c>sfx</c> and <c>music</c> buses.</summary>
         public AudioService(ResourceStore resources, IAudioBackend backend, int maxConcurrent = 32)
         {
             _resources = resources ?? throw new ArgumentNullException(nameof(resources));
@@ -89,9 +114,12 @@ namespace AwithGameFrame.Gameplay.Audio
             _buses.Add("music", new Bus { Capacity = 1 });
         }
 
+        /// <summary>Gets the number of active playbacks, including pending loads and cleanups.</summary>
         public int ActiveCount { get { VerifyThread(); return _playbacks.Count; } }
+        /// <summary>Gets a value indicating whether the host pause state is active.</summary>
         public bool IsPaused { get { VerifyThread(); return _hostPaused; } }
 
+        /// <summary>Returns whether a bus with the specified name is configured.</summary>
         public bool HasBus(string name)
         {
             VerifyOpen();
@@ -99,6 +127,7 @@ namespace AwithGameFrame.Gameplay.Audio
             return _buses.ContainsKey(name);
         }
 
+        /// <summary>Creates or updates an audio bus configuration and reapplies active voice volumes.</summary>
         public void ConfigureBus(string name, int maxConcurrent, float volume = 1, bool muted = false)
         {
             VerifyOpen();
@@ -111,15 +140,20 @@ namespace AwithGameFrame.Gameplay.Audio
             ApplyVolumes(name);
         }
 
+        /// <summary>Sets the master volume in the range [0, 1] and updates active voices.</summary>
         public void SetMasterVolume(float volume)
         { VerifyOpen(); ValidateVolume(volume, nameof(volume)); _masterVolume = volume; ApplyVolumes(null); }
+        /// <summary>Sets the master mute state and updates active voices.</summary>
         public void SetMasterMuted(bool muted)
         { VerifyOpen(); _masterMuted = muted; ApplyVolumes(null); }
+        /// <summary>Sets the volume of a configured bus in the range [0, 1] and updates its active voices.</summary>
         public void SetBusVolume(string name, float volume)
         { VerifyOpen(); ValidateVolume(volume, nameof(volume)); GetBus(name).Volume = volume; ApplyVolumes(name); }
+        /// <summary>Sets the mute state of a configured bus and updates its active voices.</summary>
         public void SetBusMuted(string name, bool muted)
         { VerifyOpen(); GetBus(name).Muted = muted; ApplyVolumes(name); }
 
+        /// <summary>Loads and starts playback for the specified audio request.</summary>
         public Task<AudioHandle> PlayAsync(AudioRequest request, CancellationToken cancellationToken = default)
         {
             VerifyOpen();
@@ -183,6 +217,7 @@ namespace AwithGameFrame.Gameplay.Audio
             }
         }
 
+        /// <summary>Pauses all active playbacks configured to pause with the host.</summary>
         public void Pause()
         {
             VerifyOpen();
@@ -190,6 +225,7 @@ namespace AwithGameFrame.Gameplay.Audio
             ChangeHostPause(true);
         }
 
+        /// <summary>Resumes active playbacks paused by the host.</summary>
         public void Resume()
         {
             VerifyOpen();
@@ -221,9 +257,11 @@ namespace AwithGameFrame.Gameplay.Audio
             if (errors.Count != 0) throw new AggregateException("Audio background operations reported errors.", errors);
         }
 
+        /// <summary>Drains and returns background cleanup errors recorded since the last check.</summary>
         public IReadOnlyList<Exception> TakeErrors()
         { VerifyThread(); return DrainErrors().AsReadOnly(); }
 
+        /// <summary>Cancels pending loads, stops all active voices, and releases owned resource scopes.</summary>
         public ValueTask DisposeAsync()
         {
             VerifyThread();
@@ -420,6 +458,7 @@ namespace AwithGameFrame.Gameplay.Audio
         }
     }
 
+    /// <summary>Represents a handle for controlling an active audio playback.</summary>
     public sealed class AudioHandle : IAsyncDisposable
     {
         private AudioService _service;
@@ -427,23 +466,34 @@ namespace AwithGameFrame.Gameplay.Audio
         private Task _stopTask;
         internal AudioHandle(AudioService service, AudioService.Playback playback, AudioRequest request)
         { _service = service; _playback = playback; Key = request.Key; Bus = request.Bus; }
+        /// <summary>Gets the unique identifier of this playback handle.</summary>
         public string Id { get; } = Guid.NewGuid().ToString("N");
+        /// <summary>Gets the audio asset key associated with this playback.</summary>
         public string Key { get; }
+        /// <summary>Gets the audio bus name associated with this playback.</summary>
         public string Bus { get; }
+        /// <summary>Gets the current playback state.</summary>
         public AudioPlaybackState State => _service == null ? AudioPlaybackState.Stopped : _service.GetState(_playback);
+        /// <summary>Sets the per-track volume in the range [0, 1].</summary>
         public void SetVolume(float volume) { Service.SetTrackVolume(_playback, volume); }
+        /// <summary>Pauses this playback.</summary>
         public void Pause() { Service.SetUserPause(_playback, true); }
+        /// <summary>Resumes this playback if not paused by the host.</summary>
         public void Resume() { Service.SetUserPause(_playback, false); }
+        /// <summary>Stops playback and asynchronously releases its voice and resources.</summary>
         public Task StopAsync() => _stopTask ?? Service.StopAsync(_playback);
+        /// <summary>Stops and disposes this playback handle.</summary>
         public ValueTask DisposeAsync() => new ValueTask(StopAsync());
         private AudioService Service => _service ?? throw new ObjectDisposedException(nameof(AudioHandle));
         internal void Detach(Task stopTask) { _stopTask = stopTask; _service = null; _playback = null; }
     }
 
+    /// <summary>Integrates an <see cref="AudioService"/> into a game host lifecycle.</summary>
     public sealed class AudioModule : GameModule, IGameMaintenanceModule
     {
         private readonly AudioService _audio;
         private readonly IReadOnlyCollection<string> _dependencies;
+        /// <summary>Initializes an audio module depending on the default <c>resources</c> module.</summary>
         public AudioModule(AudioService audio) : this(audio, new[] { "resources" }) { }
         /// <summary>Pass an explicit empty array for a ResourceStore owned outside this host.</summary>
         public AudioModule(AudioService audio, params string[] dependencies)
@@ -451,16 +501,24 @@ namespace AwithGameFrame.Gameplay.Audio
             _audio = audio ?? throw new ArgumentNullException(nameof(audio));
             _dependencies = new List<string>(dependencies ?? Array.Empty<string>()).AsReadOnly();
         }
+        /// <summary>Gets the module identifier (<c>audio</c>).</summary>
         public override string Id => "audio";
+        /// <summary>Gets the module dependency identifiers.</summary>
         public override IReadOnlyCollection<string> Dependencies => _dependencies;
+        /// <summary>Registers the audio service in the host context.</summary>
         public override Task StartAsync(GameContext context, CancellationToken cancellationToken)
         { context.Services.Register(_audio); return Task.CompletedTask; }
+        /// <summary>Ticks the audio service to release finished voices and report cleanup errors.</summary>
         public override void Tick(GameContext context, double deltaSeconds) { _audio.Tick(); }
+        /// <summary>Maintains the audio service during paused or background maintenance ticks.</summary>
         public void Maintain(GameContext context) { _audio.Tick(); }
+        /// <summary>Pauses host-managed audio playbacks.</summary>
         public override Task PauseAsync(GameContext context, CancellationToken cancellationToken)
         { _audio.Pause(); return Task.CompletedTask; }
+        /// <summary>Resumes host-managed audio playbacks.</summary>
         public override Task ResumeAsync(GameContext context, CancellationToken cancellationToken)
         { _audio.Resume(); return Task.CompletedTask; }
+        /// <summary>Disposes the audio service when the module stops.</summary>
         public override Task StopAsync(GameContext context, CancellationToken cancellationToken) => _audio.DisposeAsync().AsTask();
     }
 }

@@ -23,6 +23,7 @@ namespace AwithGameFrame.Extensions.Presentation
         private bool stopped, routing;
         private Task stopTask;
 
+        /// <summary>Initializes a view service bound to the host context, view factory, and resource store.</summary>
         public ViewService(GameContext context, IViewFactory factory, ResourceStore resources)
         {
             if (context == null) throw new ArgumentNullException(nameof(context));
@@ -31,10 +32,13 @@ namespace AwithGameFrame.Extensions.Presentation
             lifetime = CancellationTokenSource.CreateLinkedTokenSource(context.LifetimeToken);
         }
 
+        /// <summary>Gets the currently focused view handle, or null if no view holds focus.</summary>
         public ViewHandle Focused { get { lock (sync) return focused; } }
+        /// <summary>Gets a snapshot of currently open views ordered from lowest to highest.</summary>
         public IReadOnlyList<ViewHandle> OpenViews { get { lock (sync) return Array.AsReadOnly(views.ToArray()); } }
         internal bool Contains(ViewHandle handle) { lock (sync) return views.Contains(handle); }
 
+        /// <summary>Opens a view matching the request, or returns the existing open handle if options match.</summary>
         public async Task<ViewHandle> OpenAsync(ViewRequest request, CancellationToken cancellationToken = default)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -86,6 +90,7 @@ namespace AwithGameFrame.Extensions.Presentation
             finally { inside.Value = false; transition.Release(); }
         }
 
+        /// <summary>Closes the specified open view, updates layout states, and releases its resources.</summary>
         public async Task CloseAsync(ViewHandle handle)
         {
             if (handle == null) throw new ArgumentNullException(nameof(handle));
@@ -129,6 +134,7 @@ namespace AwithGameFrame.Extensions.Presentation
             finally { lock (sync) routing = false; }
         }
 
+        /// <summary>Cancels in-flight transitions and closes all open views owned by this service.</summary>
         public Task StopAsync()
         {
             RejectReentry();

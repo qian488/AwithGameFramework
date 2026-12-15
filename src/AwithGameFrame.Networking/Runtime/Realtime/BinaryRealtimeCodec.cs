@@ -7,8 +7,10 @@ namespace AwithGameFrame.Networking.Realtime
     /// <summary>Explicit AWRT v1 wire format; replace this codec when integrating an existing server.</summary>
     public sealed class BinaryRealtimeCodec : IRealtimeCodec
     {
+        /// <summary>Fixed byte length of the AWRT v1 binary message header.</summary>
         public const int HeaderSize = 26;
 
+        /// <summary>Encodes a <see cref="RealtimeMessage"/> into AWRT v1 binary wire bytes.</summary>
         public byte[] Encode(RealtimeMessage message)
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
@@ -26,6 +28,7 @@ namespace AwithGameFrame.Networking.Realtime
             }
         }
 
+        /// <summary>Decodes AWRT v1 binary wire bytes into a validated <see cref="RealtimeMessage"/>.</summary>
         public RealtimeMessage Decode(byte[] message)
         {
             if (message == null || message.Length < HeaderSize)

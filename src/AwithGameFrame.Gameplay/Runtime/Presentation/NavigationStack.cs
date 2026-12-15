@@ -26,6 +26,7 @@ namespace AwithGameFrame.Extensions.Presentation
         private bool stopped;
         private Task stopTask;
 
+        /// <summary>Initializes a navigation stack bound to the specified host context.</summary>
         public NavigationStack(GameContext context)
         {
             this.context = context ?? throw new ArgumentNullException(nameof(context));
@@ -36,12 +37,16 @@ namespace AwithGameFrame.Extensions.Presentation
         public IGameFlow Current => machine.Current;
         /// <summary>A snapshot of committed return destinations, from oldest to newest.</summary>
         public IReadOnlyList<IGameFlow> History { get { lock (sync) return Array.AsReadOnly(history.ToArray()); } }
+        /// <summary>Gets a value indicating whether there is at least one committed return destination in history.</summary>
         public bool CanGoBack { get { lock (sync) return history.Count != 0; } }
+        /// <summary>Gets a value indicating whether the navigation stack has been stopped.</summary>
         public bool IsStopped { get { lock (sync) return stopped; } }
 
+        /// <summary>Navigates to the specified flow and pushes the previously committed flow onto history.</summary>
         public Task NavigateAsync(IGameFlow next, CancellationToken cancellationToken = default) =>
             RequestAsync(NavigationKind.Navigate, ValidateFlow(next), cancellationToken);
 
+        /// <summary>Replaces the current flow with the specified flow without pushing the previous flow onto history.</summary>
         public Task ReplaceAsync(IGameFlow next, CancellationToken cancellationToken = default) =>
             RequestAsync(NavigationKind.Replace, ValidateFlow(next), cancellationToken);
 
@@ -49,6 +54,7 @@ namespace AwithGameFrame.Extensions.Presentation
         public Task<bool> BackAsync(CancellationToken cancellationToken = default) =>
             RequestAsync(NavigationKind.Back, null, cancellationToken);
 
+        /// <summary>Ticks the currently active flow.</summary>
         public void Tick(double deltaSeconds) => machine.Tick(deltaSeconds);
 
         private Task<bool> RequestAsync(NavigationKind kind, IGameFlow next, CancellationToken cancellationToken)
@@ -154,6 +160,7 @@ namespace AwithGameFrame.Extensions.Presentation
             lock (sync) return !stopped && ReferenceEquals(request, operation) && !context.LifetimeToken.IsCancellationRequested;
         }
 
+        /// <summary>Cancels pending transitions, exits the active flow, and clears navigation history.</summary>
         public Task StopAsync()
         {
             RejectReentry();

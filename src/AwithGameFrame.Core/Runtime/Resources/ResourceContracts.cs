@@ -4,8 +4,10 @@ using System.Threading.Tasks;
 
 namespace AwithGameFrame.Core.Resources
 {
+    /// <summary>Backend contract for loading typed resources by key.</summary>
     public interface IResourceLoader
     {
+        /// <summary>Loads a resource of the requested type asynchronously for the specified key.</summary>
         Task<LoadedResource> LoadAsync(string key, Type resourceType, CancellationToken cancellationToken);
     }
 
@@ -16,6 +18,7 @@ namespace AwithGameFrame.Core.Resources
         private readonly Func<Task> _release;
         private Task _releaseTask;
 
+        /// <summary>Creates a loaded resource wrapper with its value, asynchronous release delegate, and optional byte size estimate.</summary>
         public LoadedResource(object value, Func<Task> releaseAsync, long estimatedSizeBytes = 0)
         {
             if (estimatedSizeBytes < 0) throw new ArgumentOutOfRangeException(nameof(estimatedSizeBytes));
@@ -24,6 +27,7 @@ namespace AwithGameFrame.Core.Resources
             EstimatedSizeBytes = estimatedSizeBytes;
         }
 
+        /// <summary>Underlying loaded resource object.</summary>
         public object Value { get; }
         /// <summary>Backend estimate. Zero means unknown and is never retained in the idle cache.</summary>
         public long EstimatedSizeBytes { get; }
@@ -40,6 +44,7 @@ namespace AwithGameFrame.Core.Resources
         }
     }
 
+    /// <summary>Ref-counted handle representing an active checkout of a resource from a <see cref="ResourceStore"/>.</summary>
     public sealed class ResourceLease<T> : IAsyncDisposable where T : class
     {
         private readonly object _sync = new object();
@@ -56,7 +61,9 @@ namespace AwithGameFrame.Core.Resources
             _release = release;
         }
 
+        /// <summary>Resource key associated with this lease.</summary>
         public string Key { get; }
+        /// <summary>Leased resource instance; throws if the lease or owning store has been disposed.</summary>
         public T Value
         {
             get
@@ -69,6 +76,7 @@ namespace AwithGameFrame.Core.Resources
             }
         }
 
+        /// <summary>Releases this lease asynchronously, returning or unloading the underlying resource when unreferenced.</summary>
         public ValueTask DisposeAsync()
         {
             lock (_sync)

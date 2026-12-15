@@ -9,16 +9,22 @@ using System.Text;
 
 namespace AwithGameFrame.Networking.Content
 {
+    /// <summary>Describes a single file entry in a content manifest.</summary>
     [DataContract]
     public sealed class ContentFile
     {
+        /// <summary>Initializes a new <see cref="ContentFile"/> entry with its key, relative path, byte size, and SHA-256 hash.</summary>
         public ContentFile(string key, string path, long size, string sha256)
         {
             Key = key; Path = path; Size = size; Sha256 = sha256;
         }
+        /// <summary>Gets the logical lookup key for this file within the manifest.</summary>
         [DataMember(Name = "key", IsRequired = true, Order = 0)] public string Key { get; private set; }
+        /// <summary>Gets the portable slash-separated relative path of the file.</summary>
         [DataMember(Name = "path", IsRequired = true, Order = 1)] public string Path { get; private set; }
+        /// <summary>Gets the expected size of the file in bytes.</summary>
         [DataMember(Name = "size", IsRequired = true, Order = 2)] public long Size { get; private set; }
+        /// <summary>Gets the expected hexadecimal SHA-256 hash of the file contents.</summary>
         [DataMember(Name = "sha256", IsRequired = true, Order = 3)] public string Sha256 { get; private set; }
     }
 
@@ -26,6 +32,7 @@ namespace AwithGameFrame.Networking.Content
     public sealed class ContentManifest
     {
         private readonly ContentFile[] files;
+        /// <summary>Validates and constructs an immutable content manifest for the specified version and files.</summary>
         public ContentManifest(string version, IEnumerable<ContentFile> files)
         {
             ValidateText(version, nameof(version));
@@ -58,11 +65,16 @@ namespace AwithGameFrame.Networking.Content
                 this.files.Select(x => x.Key + "\0" + x.Path + "\0" + x.Size.ToString(System.Globalization.CultureInfo.InvariantCulture) + "\0" + x.Sha256.ToLowerInvariant()))));
         }
 
+        /// <summary>Gets the manifest version identifier.</summary>
         public string Version { get; }
+        /// <summary>Gets the validated files ordered by path.</summary>
         public IReadOnlyList<ContentFile> Files { get; }
+        /// <summary>Gets the total size in bytes across all files in the manifest.</summary>
         public long TotalBytes { get; }
+        /// <summary>Gets the deterministic SHA-256 fingerprint computed from the version and file entries.</summary>
         public string Fingerprint { get; }
 
+        /// <summary>Serializes this manifest to UTF-8 JSON bytes.</summary>
         public byte[] ToJson()
         {
             using var stream = new MemoryStream();
@@ -70,6 +82,7 @@ namespace AwithGameFrame.Networking.Content
             return stream.ToArray();
         }
 
+        /// <summary>Deserializes and validates a <see cref="ContentManifest"/> from JSON bytes.</summary>
         public static ContentManifest FromJson(byte[] bytes)
         {
             if (bytes == null) throw new ArgumentNullException(nameof(bytes));
@@ -136,10 +149,15 @@ namespace AwithGameFrame.Networking.Content
             Manifest = manifest;
             foreach (var file in manifest.Files) paths.Add(file.Key, System.IO.Path.Combine(directory, file.Path.Replace('/', System.IO.Path.DirectorySeparatorChar)));
         }
+        /// <summary>Gets the root directory of this installed content snapshot on disk.</summary>
         public string Directory { get; }
+        /// <summary>Gets the validated manifest associated with this snapshot.</summary>
         public ContentManifest Manifest { get; }
+        /// <summary>Gets the SHA-256 fingerprint of this snapshot's manifest.</summary>
         public string Fingerprint => Manifest.Fingerprint;
+        /// <summary>Resolves the full filesystem path for the specified content key.</summary>
         public string GetPath(string key) => paths.TryGetValue(key, out var path) ? path : throw new KeyNotFoundException("Unknown content key: " + key);
+        /// <summary>Opens a read-only file stream for the specified content key.</summary>
         public Stream OpenRead(string key) => File.OpenRead(GetPath(key));
     }
 }

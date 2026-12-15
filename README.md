@@ -41,7 +41,10 @@ Unity 打开 `samples/Unity`，运行 `Assets/SharedDemo.unity`；Godot **4.5.2 
 
 ```powershell
 powershell -File tools/verify.ps1
-# PowerShell 7 / CI: pwsh -File tools/verify.ps1
+# 完整质量门禁（含格式校验与覆盖率门槛，与 CI 一致）
+powershell -File tools/verify.ps1 -CheckFormat -CollectCoverage
+# PowerShell 7 / CI
+pwsh -File tools/verify.ps1 -CheckFormat -CollectCoverage
 ```
 
-标准检查覆盖文档本地链接、依赖/包元数据、生成产物、AgentKit 契约、构建、测试、功能模板和 Headless。真实引擎编译、运行和导出使用独立工具，命令与范围见 [验证参考](docs/reference/verification.md)。
+标准检查覆盖文档本地链接、源码与 `*.Domain` 依赖边界、包元数据与 GUID、配置/协议生成产物、AgentKit 契约、在 `TreatWarningsAsErrors` / `PublicApiAnalyzers` / `CS1591` 约束下的 Release 构建、按模块拆分的 5 个测试工程、功能模板和 Headless；追加 `-CheckFormat -CollectCoverage` 启用 `dotnet format` 校验与核心包行覆盖率门槛检查（`Core >= 80%`、`Data >= 80%`、`Gameplay >= 85%`、`Networking >= 85%`）。分层 [CI 流水线](.github/workflows/verify.yml) 及真实引擎编译、运行和导出工具见 [验证参考](docs/reference/verification.md)。

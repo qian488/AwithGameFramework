@@ -10,7 +10,9 @@
 | 生成版本化服务端包与签名内容目录 | [game.ps1](game.ps1) `publish-server` / `publish-content` | 主机运行入口和各文件 SHA-256 随服务端包输出。 [发布步骤](../docs/getting-started/game-workspace.md#发布服务端和内容) |
 | 查询和编辑 Unity 场景 | [unity-editor.ps1](unity-editor.ps1) | 用真实编辑器检查层级、放置 Prefab 和修改对象。见[操作说明](../docs/reference/unity-editor-automation.md) |
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |
-| 检查依赖、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查 |
+| 检查依赖、`*.Domain` 纯净性、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查；支持 `-StaticOnly` 与 `-CheckFormat -CollectCoverage` |
+| 检查核心包 Cobertura 行覆盖率门槛 | [verify-coverage.ps1](verify-coverage.ps1) | 由 `verify.ps1 -CollectCoverage` 调用；检查 4 个核心包最低覆盖率基线 |
+| 检查游戏 Unity `.meta` 与 GUID 完整性 | [verify-game-unity-metadata.ps1](verify-game-unity-metadata.ps1) | 由 `verify.ps1` 静态阶段调用 |
 | 检查维护中文档的本地链接 | [verify-docs.ps1](verify-docs.ps1) | 由标准验证调用；检查 Markdown/MDC 行内链接和引用定义的本地目标及仓库范围，跳过代码块；不联网，不检查锚点或 HTML |
 | 生成配置 DTO 与数据 | [game.ps1](game.ps1) `config -Name <Game>`、[generate-config.ps1](generate-config.ps1)、[ConfigGen](ConfigGen/README.md) | 分别处理具体游戏与共享样例，`-Check` 只读检查产物 |
 | 生成协议并检查兼容性 | [game.ps1 protocol](game.ps1) / [generate-protocol.ps1](generate-protocol.ps1) | 游戏源和基线在 `games/<Name>/protocol`，共享示例仍在 [Protocol](../samples/Protocol/README.md) |

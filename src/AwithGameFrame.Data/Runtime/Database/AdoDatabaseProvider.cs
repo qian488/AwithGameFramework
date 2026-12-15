@@ -19,16 +19,21 @@ namespace AwithGameFrame.Foundation.DataPersistence
         private IDbConnection connection;
         private SQLiteTransaction currentTransaction;
 
+        /// <summary>使用指定的数据库类型和连接工厂创建提供者实例。</summary>
         public AdoDatabaseProvider(DatabaseType databaseType, Func<string, IDbConnection> connectionFactory)
         {
             DatabaseType = databaseType;
             this.connectionFactory = connectionFactory ?? throw new ArgumentNullException(nameof(connectionFactory));
         }
 
+        /// <summary>获取数据库类型。</summary>
         public DatabaseType DatabaseType { get; }
+        /// <summary>获取当前连接是否处于打开状态。</summary>
         public bool IsConnected => connection?.State == ConnectionState.Open;
+        /// <summary>获取最近一次初始化使用的连接字符串。</summary>
         public string ConnectionString { get; private set; }
 
+        /// <summary>打开并初始化数据库连接。</summary>
         public Task<DataOperationResult> InitializeAsync(string connectionString)
         {
             if (ReleaseResources() != DataOperationResult.Success)
@@ -54,6 +59,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>回滚未完成事务并关闭数据库连接。</summary>
         public Task<DataOperationResult> CloseAsync() => Task.FromResult(ReleaseResources());
 
         private DataOperationResult ReleaseResources()
@@ -77,6 +83,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             return result;
         }
 
+        /// <summary>执行非查询 SQL 命令。</summary>
         public Task<DataOperationResult> ExecuteAsync(string sql, Dictionary<string, object> parameters = null)
         {
             try
@@ -93,6 +100,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>执行 SQL 查询并将结果行映射为指定类型列表。</summary>
         public Task<(List<T> data, DataOperationResult result)> QueryAsync<T>(string sql, Dictionary<string, object> parameters = null)
         {
             try
@@ -113,6 +121,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>执行 SQL 查询并将首行结果映射为指定类型。</summary>
         public Task<(T data, DataOperationResult result)> QuerySingleAsync<T>(string sql, Dictionary<string, object> parameters = null)
         {
             try
@@ -132,6 +141,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>在当前连接上开启一个新的数据库事务。</summary>
         public Task<IDatabaseTransaction> BeginTransactionAsync()
         {
             try
@@ -159,6 +169,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             return result.result == DataOperationResult.Success && !string.IsNullOrEmpty(result.data);
         }
 
+        /// <summary>在表不存在时按指定列定义创建数据表。</summary>
         public Task<DataOperationResult> CreateTableAsync(string tableName, Dictionary<string, string> columns)
         {
             if (!IsConnected) return Task.FromResult(DataOperationResult.NotInitialized);
@@ -175,6 +186,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>在表存在时删除指定数据表。</summary>
         public Task<DataOperationResult> DropTableAsync(string tableName) => ExecuteAsync($"DROP TABLE IF EXISTS {tableName}");
 
         internal static IDbCommand CreateCommand(IDbConnection connection, IDbTransaction transaction,
@@ -276,6 +288,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
         private IDbConnection connection;
         private Action<SQLiteTransaction> onCompleted;
 
+        /// <summary>包装指定的原生 ADO.NET 事务。</summary>
         public SQLiteTransaction(IDbTransaction transaction) : this(transaction, null) { }
 
         internal SQLiteTransaction(IDbTransaction transaction, Action<SQLiteTransaction> onCompleted)
@@ -287,7 +300,9 @@ namespace AwithGameFrame.Foundation.DataPersistence
 
         internal IDbTransaction NativeTransaction => transaction;
 
+        /// <summary>提交事务并释放底层事务资源。</summary>
         public Task<DataOperationResult> CommitAsync() => Task.FromResult(Complete(commit: true));
+        /// <summary>回滚事务并释放底层事务资源。</summary>
         public Task<DataOperationResult> RollbackAsync() => Task.FromResult(Complete(commit: false));
 
         private DataOperationResult Complete(bool commit)
@@ -323,6 +338,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             return result;
         }
 
+        /// <summary>在当前事务上下文中执行非查询 SQL 命令。</summary>
         public Task<DataOperationResult> ExecuteAsync(string sql, Dictionary<string, object> parameters = null)
         {
             if (transaction == null) return Task.FromResult(DataOperationResult.NotInitialized);
@@ -339,6 +355,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>回滚尚未完成的事务并释放资源。</summary>
         public void Dispose()
         {
             Complete(commit: false);

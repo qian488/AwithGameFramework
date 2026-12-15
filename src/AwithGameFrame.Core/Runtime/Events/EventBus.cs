@@ -13,10 +13,14 @@ namespace AwithGameFrame.Core.Events
             Errors = errors == null ? Array.Empty<Exception>() : errors.AsReadOnly();
         }
 
+        /// <summary>Number of listener invocations attempted during publication.</summary>
         public int InvocationCount { get; }
+        /// <summary>Exceptions thrown by listeners during publication.</summary>
         public IReadOnlyList<Exception> Errors { get; }
+        /// <summary>Whether all invoked listeners completed without throwing.</summary>
         public bool IsSuccess => Errors.Count == 0;
 
+        /// <summary>Throws an <see cref="AggregateException"/> when any listener reported an error.</summary>
         public void ThrowIfFailed()
         {
             if (!IsSuccess) throw new AggregateException("Event listeners reported errors.", Errors);
@@ -36,9 +40,12 @@ namespace AwithGameFrame.Core.Events
         private bool _disposed;
         private int _count;
 
+        /// <summary>Whether the event bus has been disposed.</summary>
         public bool IsDisposed { get { lock (_sync) return _disposed; } }
+        /// <summary>Current number of active subscriptions across all message types.</summary>
         public int SubscriptionCount { get { lock (_sync) return _count; } }
 
+        /// <summary>Subscribes a synchronous listener for messages of exact type <typeparamref name="T"/>.</summary>
         public IDisposable Subscribe<T>(Action<T> listener, CancellationToken cancellationToken = default)
         {
             return Subscribe(listener, null, cancellationToken);
@@ -74,6 +81,7 @@ namespace AwithGameFrame.Core.Events
             return subscription;
         }
 
+        /// <summary>Creates a subscription scope whose registrations are removed together on disposal or cancellation.</summary>
         public EventScope CreateScope(CancellationToken cancellationToken = default)
         {
             EventScope scope;
@@ -122,6 +130,7 @@ namespace AwithGameFrame.Core.Events
             return new EventDispatchResult(snapshot.Length, errors);
         }
 
+        /// <summary>Disposes the event bus and detaches all active subscriptions and scopes.</summary>
         public void Dispose()
         {
             var registrations = new List<CancellationTokenRegistration>();
@@ -248,9 +257,12 @@ namespace AwithGameFrame.Core.Events
         internal HashSet<EventBus.Subscription> Subscriptions { get; } = new HashSet<EventBus.Subscription>();
         internal bool IsOpenLocked => _bus != null;
 
+        /// <summary>Whether the scope has been disposed.</summary>
         public bool IsDisposed { get { lock (_sync) return !IsOpenLocked; } }
+        /// <summary>Current number of active subscriptions owned by this scope.</summary>
         public int SubscriptionCount { get { lock (_sync) return Subscriptions.Count; } }
 
+        /// <summary>Subscribes a listener within this scope for messages of exact type <typeparamref name="T"/>.</summary>
         public IDisposable Subscribe<T>(Action<T> listener, CancellationToken cancellationToken = default)
         {
             EventBus bus;
@@ -259,6 +271,7 @@ namespace AwithGameFrame.Core.Events
             return bus.Subscribe(listener, this, cancellationToken);
         }
 
+        /// <summary>Disposes the scope and removes all subscriptions created through it.</summary>
         public void Dispose()
         {
             EventBus bus;

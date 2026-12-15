@@ -10,6 +10,7 @@ namespace AwithGameFrame.Core.Hosting
         private readonly Dictionary<Type, object> _services = new Dictionary<Type, object>();
         private bool _closed;
 
+        /// <summary>Registers a service instance under its exact type <typeparamref name="T"/>.</summary>
         public void Register<T>(T service) where T : class
         {
             if (service == null) throw new ArgumentNullException(nameof(service));
@@ -22,12 +23,14 @@ namespace AwithGameFrame.Core.Hosting
             }
         }
 
+        /// <summary>Returns the registered service of type <typeparamref name="T"/> or throws if missing.</summary>
         public T Get<T>() where T : class
         {
             if (TryGet<T>(out var service)) return service;
             throw new KeyNotFoundException($"Service '{typeof(T).FullName}' is not registered in this host.");
         }
 
+        /// <summary>Attempts to retrieve the registered service of type <typeparamref name="T"/>.</summary>
         public bool TryGet<T>(out T service) where T : class
         {
             lock (_sync)

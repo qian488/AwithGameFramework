@@ -18,6 +18,7 @@ namespace AwithGameFrame.Extensions.Presentation
         private CancellationTokenRegistration cancellation;
         private bool disposed;
 
+        /// <summary>Initializes a binding scope that automatically detaches when the cancellation token triggers.</summary>
         public ViewBindingScope(CancellationToken cancellationToken = default)
         { cancellation = cancellationToken.Register(DisposeCore); }
 
@@ -45,6 +46,7 @@ namespace AwithGameFrame.Extensions.Presentation
             }
         }
 
+        /// <summary>Detaches all active bindings in this scope on the creating host thread.</summary>
         public void Dispose()
         {
             VerifyThread();
@@ -109,7 +111,9 @@ namespace AwithGameFrame.Extensions.Presentation
     public sealed class ObservableValue<T> : INotifyPropertyChanged
     {
         private T value;
+        /// <summary>Initializes an observable value with the specified initial state.</summary>
         public ObservableValue(T initialValue = default) => value = initialValue;
+        /// <summary>Gets or sets the current value, raising <see cref="PropertyChanged"/> when the value changes.</summary>
         public T Value
         {
             get => value;
@@ -120,6 +124,7 @@ namespace AwithGameFrame.Extensions.Presentation
                 PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Value)));
             }
         }
+        /// <summary>Occurs when <see cref="Value"/> changes.</summary>
         public event PropertyChangedEventHandler PropertyChanged;
     }
 }

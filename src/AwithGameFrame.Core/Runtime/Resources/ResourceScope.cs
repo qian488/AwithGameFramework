@@ -17,8 +17,10 @@ namespace AwithGameFrame.Core.Resources
         private int _pending;
         private Task _disposeTask;
 
+        /// <summary>Creates a resource scope backed by the specified store.</summary>
         public ResourceScope(ResourceStore store) => _store = store ?? throw new ArgumentNullException(nameof(store));
 
+        /// <summary>Loads a resource through the store and tracks the resulting lease until this scope is disposed.</summary>
         public async Task<ResourceLease<T>> LoadAsync<T>(string key, CancellationToken cancellationToken = default) where T : class
         {
             CancellationTokenSource linked;
@@ -53,6 +55,7 @@ namespace AwithGameFrame.Core.Resources
             }
         }
 
+        /// <summary>Cancels in-flight loads and disposes all leases acquired through this scope in reverse order.</summary>
         public ValueTask DisposeAsync()
         {
             TaskCompletionSource<bool> completion;

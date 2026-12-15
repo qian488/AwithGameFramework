@@ -7,31 +7,60 @@ using AwithGameFrame.Core.Hosting;
 
 namespace AwithGameFrame.Gameplay.Input
 {
-    public enum InputActionPhase { Pressed, Held, Released }
-    public enum BindingConflictPolicy { Reject, ReplaceExisting }
+    /// <summary>Describes the lifecycle phase of an input action transition.</summary>
+    public enum InputActionPhase
+    {
+        /// <summary>The action transitioned from inactive to active on this frame.</summary>
+        Pressed,
+        /// <summary>The action remained active across consecutive frames.</summary>
+        Held,
+        /// <summary>The action transitioned from active back to inactive.</summary>
+        Released
+    }
 
+    /// <summary>Specifies how binding conflicts on the same control within a context are handled.</summary>
+    public enum BindingConflictPolicy
+    {
+        /// <summary>Throw an exception if the control is already bound to another action.</summary>
+        Reject,
+        /// <summary>Unbind the conflicting action and assign the control to the requested action.</summary>
+        ReplaceExisting
+    }
+
+    /// <summary>Represents a routed or published input action transition event.</summary>
     public sealed class InputActionEvent
     {
         internal InputActionEvent(string contextId, string action, InputActionPhase phase, float value)
         { ContextId = contextId; Action = action; Phase = phase; Value = value; }
+        /// <summary>Gets the identifier of the input context that produced the event.</summary>
         public string ContextId { get; }
+        /// <summary>Gets the logical action name.</summary>
         public string Action { get; }
+        /// <summary>Gets the transition phase of the action.</summary>
         public InputActionPhase Phase { get; }
+        /// <summary>Gets the scaled action value, or zero when released.</summary>
         public float Value { get; }
     }
 
+    /// <summary>Provides raw host focus state and control readings to <see cref="InputService"/>.</summary>
     public interface IInputBackend
     {
+        /// <summary>Gets a value indicating whether the host window or application currently has focus.</summary>
         bool IsFocused { get; }
+        /// <summary>Reads the current raw value of the specified control identifier.</summary>
         float ReadControl(string control);
     }
 
+    /// <summary>Contains the events delivered and any listener errors reported during an input update.</summary>
     public sealed class InputUpdateResult
     {
         internal InputUpdateResult(List<InputActionEvent> events, List<Exception> errors)
         { Events = events.AsReadOnly(); Errors = errors.AsReadOnly(); }
+        /// <summary>Gets the input action events published to gameplay listeners.</summary>
         public IReadOnlyList<InputActionEvent> Events { get; }
+        /// <summary>Gets any exceptions thrown by routers or event listeners during publication.</summary>
         public IReadOnlyList<Exception> Errors { get; }
+        /// <summary>Throws an <see cref="AggregateException"/> if any listener or router errors were recorded.</summary>
         public void ThrowIfFailed()
         { if (Errors.Count != 0) throw new AggregateException("Input listeners reported errors.", Errors); }
     }
@@ -48,13 +77,18 @@ namespace AwithGameFrame.Gameplay.Input
         private bool _enabled = true, _focused = true, _disposed, _busy;
         private long _sequence;
 
+        /// <summary>Initializes an input service bound to the specified event bus and optional router.</summary>
         public InputService(EventBus events, IInputRouter router = null)
         { _events = events ?? throw new ArgumentNullException(nameof(events)); _router = router; }
+        /// <summary>Gets a value indicating whether input processing is currently enabled.</summary>
         public bool IsEnabled { get { VerifyThread(); return _enabled; } }
+        /// <summary>Gets a value indicating whether the input host currently has focus.</summary>
         public bool IsFocused { get { VerifyThread(); return _focused; } }
 
+        /// <summary>Sets or clears the pre-publication input router.</summary>
         public void SetRouter(IInputRouter router) { VerifyMutation(); _router = router; }
 
+        /// <summary>Captures an immutable snapshot of all currently registered bindings across contexts.</summary>
         public IReadOnlyList<InputBindingSnapshot> CaptureBindings()
         {
             VerifyThread();
@@ -100,6 +134,7 @@ namespace AwithGameFrame.Gameplay.Input
             Publish(pending).ThrowIfFailed();
         }
 
+        /// <summary>Creates and registers a new input context ordered by priority and creation sequence.</summary>
         public InputContext CreateContext(string id, int priority = 0, bool modal = false)
         {
             VerifyMutation();
@@ -116,6 +151,7 @@ namespace AwithGameFrame.Gameplay.Input
             return context;
         }
 
+        /// <summary>Enables or disables input processing, releasing all active actions when disabled.</summary>
         public InputUpdateResult SetEnabled(bool enabled)
         {
             VerifyMutation();
@@ -123,6 +159,7 @@ namespace AwithGameFrame.Gameplay.Input
             return enabled ? EmptyResult() : ReleaseAll();
         }
 
+        /// <summary>Updates host focus state, releasing all active actions when focus is lost.</summary>
         public InputUpdateResult SetFocused(bool focused)
         {
             VerifyMutation();
@@ -130,6 +167,7 @@ namespace AwithGameFrame.Gameplay.Input
             return focused ? EmptyResult() : ReleaseAll();
         }
 
+        /// <summary>Polls focus state and bound controls from the given backend and publishes resulting events.</summary>
         public InputUpdateResult Poll(IInputBackend backend)
         {
             VerifyMutation();
@@ -145,6 +183,7 @@ namespace AwithGameFrame.Gameplay.Input
             return ProcessFrame(values);
         }
 
+        /// <summary>Evaluates a full frame of raw control values across contexts and publishes action transitions.</summary>
         public InputUpdateResult ProcessFrame(IReadOnlyDictionary<string, float> controls)
         {
             VerifyMutation();
@@ -174,6 +213,7 @@ namespace AwithGameFrame.Gameplay.Input
             return Publish(pending);
         }
 
+        /// <summary>Releases all active actions, detaches all contexts, and marks the service as disposed.</summary>
         public void Dispose()
         {
             VerifyThread();
@@ -308,45 +348,61 @@ namespace AwithGameFrame.Gameplay.Input
         }
     }
 
+    /// <summary>Represents a prioritized group of action-to-control bindings owned by an <see cref="InputService"/>.</summary>
     public sealed class InputContext : IDisposable
     {
         private InputService _service;
         internal InputContext(InputService service, string id, int priority, bool modal, long sequence)
         { _service = service; Id = id; Priority = priority; Modal = modal; Sequence = sequence; }
+        /// <summary>Gets the unique identifier of this input context.</summary>
         public string Id { get; }
+        /// <summary>Gets the routing priority of this context; higher values are evaluated first.</summary>
         public int Priority { get; }
+        /// <summary>Gets a value indicating whether this context blocks lower-priority contexts while enabled.</summary>
         public bool Modal { get; }
         internal long Sequence { get; }
         internal bool Enabled { get; set; } = true;
         internal Dictionary<string, Binding> Bindings { get; } = new Dictionary<string, Binding>(StringComparer.Ordinal);
+        /// <summary>Binds a logical action to a control within this context.</summary>
         public void Bind(string action, string control, float scale = 1, float deadZone = 0.1f,
             BindingConflictPolicy conflictPolicy = BindingConflictPolicy.Reject)
         { Service.Bind(this, action, control, scale, deadZone, conflictPolicy); }
+        /// <summary>Rebinds an action to a control using the specified conflict policy, scale, and dead zone.</summary>
         public void Rebind(string action, string control, BindingConflictPolicy conflictPolicy = BindingConflictPolicy.Reject,
             float scale = 1, float deadZone = 0.1f)
         { Service.Bind(this, action, control, scale, deadZone, conflictPolicy); }
+        /// <summary>Enables or disables this context, releasing any active actions when disabled.</summary>
         public void SetEnabled(bool enabled) { Service.SetContextEnabled(this, enabled); }
+        /// <summary>Removes and detaches this context from its owning service, releasing active actions.</summary>
         public void Dispose() { _service?.RemoveContext(this); }
         private InputService Service => _service ?? throw new ObjectDisposedException(nameof(InputContext));
         internal void Detach() { _service = null; Bindings.Clear(); }
         internal sealed class Binding { internal string Control; internal float Scale, DeadZone, Value; }
     }
 
+    /// <summary>Integrates an <see cref="InputService"/> and <see cref="IInputBackend"/> into a game host lifecycle.</summary>
     public sealed class InputModule : GameModule
     {
         private readonly InputService _input;
         private readonly IInputBackend _backend;
         private bool _resumeEnabled;
+        /// <summary>Initializes an input module with the given input service and backend.</summary>
         public InputModule(InputService input, IInputBackend backend)
         { _input = input ?? throw new ArgumentNullException(nameof(input)); _backend = backend ?? throw new ArgumentNullException(nameof(backend)); }
+        /// <summary>Gets the module identifier (<c>input</c>).</summary>
         public override string Id => "input";
+        /// <summary>Registers the input service in the host context.</summary>
         public override Task StartAsync(GameContext context, CancellationToken cancellationToken)
         { context.Services.Register(_input); return Task.CompletedTask; }
+        /// <summary>Polls the input backend on each frame tick.</summary>
         public override void Tick(GameContext context, double deltaSeconds) { _input.Poll(_backend).ThrowIfFailed(); }
+        /// <summary>Disables input processing while the host is paused.</summary>
         public override Task PauseAsync(GameContext context, CancellationToken cancellationToken)
         { _resumeEnabled = _input.IsEnabled; _input.SetEnabled(false).ThrowIfFailed(); return Task.CompletedTask; }
+        /// <summary>Restores the prior input enabled state when the host resumes.</summary>
         public override Task ResumeAsync(GameContext context, CancellationToken cancellationToken)
         { _input.SetEnabled(_resumeEnabled).ThrowIfFailed(); return Task.CompletedTask; }
+        /// <summary>Disposes the input service when the module stops.</summary>
         public override Task StopAsync(GameContext context, CancellationToken cancellationToken)
         { _input.Dispose(); return Task.CompletedTask; }
     }

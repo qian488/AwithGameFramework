@@ -1,5 +1,10 @@
 # 最近验证
 
+## 框架质量收尾与 Unity 2022.3.16f1 回归（2026-12-14）
+
+- Unity **2022.3.16f1** 后台批处理实测通过：无插件最小适配验证（`tools/verify-unity-minimal.ps1`）通过 UPM 导入与模块生命周期校验，实测同时定位并修复了 [UiPrototypeDocument.cs](../../adapters/unity/Editor/UiPrototype/UiPrototypeDocument.cs) 在无 `ImplicitUsings` 的 Unity 环境下缺少显式 `using` 的回归（日志位于 `artifacts/UnityMinimalValidation/fe867e9ceac345ba82810710b41f9ae5/Editor.log`）；`Test` 隔离工程同步最新框架与游戏 DLL 后通过导入与 EditMode **16/16**、PlayMode **44/44**（报告位于 `artifacts/game-unity/Test/20261214-174436-eb9ee72e/summary.json`）。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）通过：4 个核心包公开 API XML 文档注释补齐并正式启用 `CS1591` 编译错误门禁，Release 构建（含 `PublicApiAnalyzers`、`TreatWarningsAsErrors` 与 `DevPanel`）0 警告 0 错误，`dotnet format --verify-no-changes --severity warn` 通过；分模块单元测试共 **604/604**（`Core` 101、`Data` 132、`Gameplay` 126、`Networking` 105 含真实回环故障注入夹具、`Tools` 140），功能模板 **13/13**，AgentKit 契约与 Headless 通过；行覆盖率 `Core` **89.1%**、`Data` **85.0%**（门槛已由 55% 上调至 80%）、`Gameplay` **95.6%**、`Networking` **93.5%** 全部达标。 [验证命令与支持边界](../reference/verification.md)
+
 ## Test M001 常驻主线与奖励邮箱（2026-12-06）
 
 - Unity **2022.3.16f1** 的 EditMode **16/16**、PlayMode **44/44** 通过。Windows Release 和 Chrome **158.0.8127.38** 的 WebGL Release 实际完成竞技匹配后，从主线发出首章邮件，查看未读及已读状态，模拟领取请求收到 503，重试后领到 4 金币并核对档案余额。Windows 重启服务和 Player 后读回领取记录。报告位于 `artifacts/game-unity/Test/20261206-212522-79c447d7/JourneyWindows/report.json` 与 `artifacts/main-journey/chromium/report.json`。

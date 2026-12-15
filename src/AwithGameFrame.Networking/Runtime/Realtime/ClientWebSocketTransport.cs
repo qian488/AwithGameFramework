@@ -6,8 +6,10 @@ using System.Threading.Tasks;
 
 namespace AwithGameFrame.Networking.Realtime
 {
+    /// <summary>Factory that creates independent <see cref="ClientWebSocketTransport"/> instances.</summary>
     public sealed class ClientWebSocketTransportFactory : IWebSocketTransportFactory
     {
+        /// <summary>Creates a new <see cref="ClientWebSocketTransport"/> configured with the specified maximum message size.</summary>
         public IWebSocketTransport Create(int maxMessageBytes) => new ClientWebSocketTransport(maxMessageBytes);
     }
 
@@ -22,6 +24,7 @@ namespace AwithGameFrame.Networking.Realtime
         private int disposed;
         private int connectStarted;
 
+        /// <summary>Initializes a new <see cref="ClientWebSocketTransport"/> with the specified maximum binary message size in bytes.</summary>
         public ClientWebSocketTransport(int maxMessageBytes = 1024 * 1024)
         {
             if (maxMessageBytes <= 0) throw new ArgumentOutOfRangeException(nameof(maxMessageBytes));
@@ -30,6 +33,7 @@ namespace AwithGameFrame.Networking.Realtime
             socket.Options.KeepAliveInterval = TimeSpan.Zero;
         }
 
+        /// <summary>Connects the underlying WebSocket once to the specified WS or WSS URI with optional handshake headers.</summary>
         public async Task ConnectAsync(Uri uri, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -43,6 +47,7 @@ namespace AwithGameFrame.Networking.Realtime
                 await socket.ConnectAsync(uri, linked.Token).ConfigureAwait(false);
         }
 
+        /// <summary>Sends a single binary WebSocket frame within the configured size limit.</summary>
         public async Task SendAsync(byte[] message, CancellationToken cancellationToken)
         {
             if (message == null) throw new ArgumentNullException(nameof(message));
@@ -61,6 +66,7 @@ namespace AwithGameFrame.Networking.Realtime
             }
         }
 
+        /// <summary>Receives one complete binary WebSocket message, or returns <c>null</c> when the peer closes the connection.</summary>
         public async Task<byte[]> ReceiveAsync(CancellationToken cancellationToken)
         {
             ThrowIfDisposed();
@@ -79,6 +85,7 @@ namespace AwithGameFrame.Networking.Realtime
             }
         }
 
+        /// <summary>Initiates a normal WebSocket output close handshake if the socket is open or has received a close frame.</summary>
         public async Task CloseAsync(CancellationToken cancellationToken)
         {
             if (Volatile.Read(ref disposed) != 0) return;
@@ -95,6 +102,7 @@ namespace AwithGameFrame.Networking.Realtime
             }
         }
 
+        /// <summary>Cancels active operations, aborts the socket, and disposes owned resources.</summary>
         public ValueTask DisposeAsync()
         {
             if (Interlocked.Exchange(ref disposed, 1) == 0)

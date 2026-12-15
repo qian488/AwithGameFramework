@@ -35,11 +35,16 @@ namespace AwithGameFrame.Core.Config
     [Serializable]
     public class CharacterConfig : GameConfigData
     {
+        /// <summary>生命值。</summary>
         public float health;
+        /// <summary>攻击力。</summary>
         public float attack;
+        /// <summary>移动速度。</summary>
         public float speed;
+        /// <summary>防御力。</summary>
         public float defense;
 
+        /// <summary>验证角色配置数据是否有效。</summary>
         public override bool Validate()
         {
             return base.Validate() && health > 0 && attack >= 0 && speed > 0 && defense >= 0;
@@ -52,9 +57,12 @@ namespace AwithGameFrame.Core.Config
     [Serializable]
     public class WeaponConfig : GameConfigData
     {
+        /// <summary>武器伤害值。</summary>
         public int damage;
+        /// <summary>武器攻击速度。</summary>
         public float attackSpeed;
 
+        /// <summary>验证武器配置数据是否有效。</summary>
         public override bool Validate()
         {
             return base.Validate() && damage > 0 && attackSpeed > 0;

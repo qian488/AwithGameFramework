@@ -10,6 +10,7 @@ namespace AwithGameFrame.Data.Generation
     /// <summary>One generated output tracked by a deterministic asset generator.</summary>
     public sealed class GeneratedAssetOutput
     {
+        /// <summary>Creates a validated output entry with its portable relative path, byte size, and SHA-256 hash.</summary>
         public GeneratedAssetOutput(string path, long size, string sha256)
         {
             ValidatePath(path);
@@ -20,8 +21,11 @@ namespace AwithGameFrame.Data.Generation
             Sha256 = sha256.ToLowerInvariant();
         }
 
+        /// <summary>Gets the portable relative path of the generated output.</summary>
         public string Path { get; }
+        /// <summary>Gets the size of the generated output in bytes.</summary>
         public long Size { get; }
+        /// <summary>Gets the lowercase SHA-256 hash of the generated output content.</summary>
         public string Sha256 { get; }
 
         internal static void ValidatePath(string path)
@@ -39,6 +43,7 @@ namespace AwithGameFrame.Data.Generation
     /// <summary>Provenance and output identity for runtime-generated or editor-baked assets.</summary>
     public sealed class GeneratedAssetManifest
     {
+        /// <summary>Creates a validated manifest from generator provenance and generated outputs, computing its canonical fingerprint.</summary>
         public GeneratedAssetManifest(string generatorId, string generatorVersion, string inputHash, int? seed,
             IEnumerable<GeneratedAssetOutput> outputs)
         {
@@ -60,13 +65,20 @@ namespace AwithGameFrame.Data.Generation
             Fingerprint = ComputeFingerprint();
         }
 
+        /// <summary>Gets the identifier of the generator that produced the outputs.</summary>
         public string GeneratorId { get; }
+        /// <summary>Gets the version string of the generator.</summary>
         public string GeneratorVersion { get; }
+        /// <summary>Gets the lowercase SHA-256 hash of the generator inputs.</summary>
         public string InputHash { get; }
+        /// <summary>Gets the optional deterministic seed used for generation.</summary>
         public int? Seed { get; }
+        /// <summary>Gets the generated outputs ordered by path.</summary>
         public IReadOnlyList<GeneratedAssetOutput> Outputs { get; }
+        /// <summary>Gets the lowercase SHA-256 fingerprint covering generator identity, inputs, seed, and outputs.</summary>
         public string Fingerprint { get; }
 
+        /// <summary>Returns whether the supplied provenance and outputs produce the same canonical fingerprint.</summary>
         public bool Matches(string generatorId, string generatorVersion, string inputHash, int? seed,
             IEnumerable<GeneratedAssetOutput> outputs)
         {

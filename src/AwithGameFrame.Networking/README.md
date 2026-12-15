@@ -62,5 +62,5 @@ powershell -File tools/generate-protocol.ps1 -Check
 此包不提供推送 ACK 或服务器进程。HttpClient/ClientWebSocket 在具体引擎、AOT 和目标平台上的支持由宿主验证；浏览器平台可以替换 transport，不能把包的可编译性当作已验证所有平台联网。忽略取消的业务回调可能保留自身副作用，项目应合作取消或幂等；客户端只保护后续交付和游标提交。
 
 ```powershell
-dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj --filter "FullyQualifiedName~NetworkingTests|FullyQualifiedName~RealtimeTests|FullyQualifiedName~WebSocketTransportTests|FullyQualifiedName~ContentUpdateTests|FullyQualifiedName~DurableSubmissionSyncTests"
+dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj
 ```

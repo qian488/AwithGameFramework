@@ -18,11 +18,16 @@ namespace AwithGameFrame.Foundation.DataPersistence
         private readonly object _closeSync = new object();
         private Task _closeTask;
 
+        /// <summary>获取存储类型（Database）。</summary>
         public StorageType StorageType => StorageType.Database;
+        /// <summary>获取数据库存储提供者是否已完成初始化。</summary>
         public bool IsInitialized => _isInitialized;
+        /// <summary>获取包含数据库类型的存储提供者名称。</summary>
         public string Name => $"Database_{_databaseProvider?.DatabaseType}";
+        /// <summary>获取此存储提供者关联的数据库类型。</summary>
         public DatabaseType DatabaseType { get; }
 
+        /// <summary>使用指定的数据库类型和目标表名创建数据库存储提供者。</summary>
         public DatabaseStorageProvider(DatabaseType databaseType, string tableName = "game_data")
         {
             DatabaseType = databaseType;
@@ -30,11 +35,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
             _tableName = tableName;
         }
 
+        /// <summary>使用默认配置初始化数据库连接与数据表。</summary>
         public async Task<DataOperationResult> InitializeAsync()
         {
             return await InitializeAsync((StorageConfig)null);
         }
 
+        /// <summary>从 StorageConfig 或 DataPersistenceConfig 解析配置并初始化数据库存储。</summary>
         public async Task<DataOperationResult> InitializeAsync(object config)
         {
             var storageConfig = config as StorageConfig;
@@ -51,6 +58,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             return await InitializeAsync(storageConfig);
         }
 
+        /// <summary>使用指定的存储配置初始化数据库连接并在表不存在时创建数据表。</summary>
         public async Task<DataOperationResult> InitializeAsync(StorageConfig config)
         {
             Task previousClose;
@@ -119,6 +127,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>将指定键的原始字节数组写入或更新到数据表。</summary>
         public async Task<DataOperationResult> SaveAsync(string key, byte[] data)
         {
             try
@@ -156,6 +165,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>从数据表读取指定键对应的原始字节数组。</summary>
         public async Task<(byte[] data, DataOperationResult result)> LoadAsync(string key)
         {
             try
@@ -191,6 +201,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>从数据表删除指定键对应的记录。</summary>
         public async Task<DataOperationResult> DeleteAsync(string key)
         {
             try
@@ -222,6 +233,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>检查数据表中是否存在指定键对应的记录。</summary>
         public async Task<bool> ExistsAsync(string key)
         {
             try
@@ -244,6 +256,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>查询数据表中存储的所有键名。</summary>
         public async Task<string[]> GetAllKeysAsync()
         {
             try
@@ -273,6 +286,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>清空数据表中的所有记录。</summary>
         public async Task<DataOperationResult> ClearAsync()
         {
             try
@@ -303,6 +317,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>查询数据表中的记录数量与数据总字节大小。</summary>
         public async Task<StorageStatistics> GetStatisticsAsync()
         {
             try
@@ -340,6 +355,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>使用压缩 JSON 序列化对象并保存到数据表。</summary>
         public async Task<DataOperationResult> SaveAsync<T>(string key, T data)
         {
             try
@@ -358,6 +374,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>从数据表读取字节数据并使用压缩 JSON 反序列化为指定类型对象。</summary>
         public async Task<(T data, DataOperationResult result)> LoadAsync<T>(string key)
         {
             try

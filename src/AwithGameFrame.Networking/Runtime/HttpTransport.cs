@@ -12,12 +12,18 @@ namespace AwithGameFrame.Networking
     /// <summary>An HTTP request snapshot. Transport implementations must not retry it implicitly.</summary>
     public sealed class TransportRequest
     {
+        /// <summary>Gets the absolute HTTP or HTTPS target URI.</summary>
         public Uri Uri { get; }
+        /// <summary>Gets the HTTP method used for the request.</summary>
         public HttpMethod Method { get; }
+        /// <summary>Gets the cloned request body bytes, or <c>null</c> when no body is sent.</summary>
         public byte[] Body { get; }
+        /// <summary>Gets the MIME content type of <see cref="Body"/>, or <c>null</c> if unspecified.</summary>
         public string ContentType { get; }
+        /// <summary>Gets the case-insensitive read-only snapshot of request headers.</summary>
         public IReadOnlyDictionary<string, string> Headers { get; }
 
+        /// <summary>Initializes a new immutable <see cref="TransportRequest"/> snapshot.</summary>
         public TransportRequest(Uri uri, HttpMethod method, byte[] body = null, string contentType = null,
             IReadOnlyDictionary<string, string> headers = null)
         {
@@ -44,12 +50,17 @@ namespace AwithGameFrame.Networking
         }
     }
 
+    /// <summary>Represents a buffered HTTP response returned by an <see cref="IHttpTransport"/>.</summary>
     public sealed class TransportResponse
     {
+        /// <summary>Gets the HTTP status code in the range 100 to 599.</summary>
         public int StatusCode { get; }
+        /// <summary>Gets the buffered response body bytes.</summary>
         public byte[] Body { get; }
+        /// <summary>Gets a value indicating whether <see cref="StatusCode"/> is in the 2xx success range.</summary>
         public bool IsSuccessStatusCode => StatusCode >= 200 && StatusCode <= 299;
 
+        /// <summary>Initializes a new <see cref="TransportResponse"/> with the specified status code and body.</summary>
         public TransportResponse(int statusCode, byte[] body)
         {
             if (statusCode < 100 || statusCode > 599) throw new ArgumentOutOfRangeException(nameof(statusCode));
@@ -58,6 +69,7 @@ namespace AwithGameFrame.Networking
         }
     }
 
+    /// <summary>Abstraction for sending single-attempt HTTP requests.</summary>
     public interface IHttpTransport
     {
         /// <summary>Send once. Cancellation interrupts waiting; it does not prove that a server operation was undone.</summary>
@@ -67,6 +79,7 @@ namespace AwithGameFrame.Networking
     /// <summary>Owns its HttpClient. Inject a handler for platform integration or deterministic HTTP tests.</summary>
     public sealed class HttpClientTransport : IHttpTransport, IDisposable
     {
+        /// <summary>Default maximum buffered response body size in bytes (16 MiB).</summary>
         public const int DefaultMaxResponseBodyBytes = 16 * 1024 * 1024;
 
         private readonly HttpClient client;
@@ -74,14 +87,18 @@ namespace AwithGameFrame.Networking
         /// <summary>Maximum buffered response body size in bytes, including bodies of unsuccessful responses.</summary>
         public int MaxResponseBodyBytes { get; }
 
+        /// <summary>Initializes a new <see cref="HttpClientTransport"/> with the default response size limit and redirects disabled.</summary>
         public HttpClientTransport() : this(DefaultMaxResponseBodyBytes) { }
 
+        /// <summary>Initializes a new <see cref="HttpClientTransport"/> with the specified response size limit and redirects disabled.</summary>
         public HttpClientTransport(int maxResponseBodyBytes)
             : this(new HttpClientHandler { AllowAutoRedirect = false }, maxResponseBodyBytes) { }
 
+        /// <summary>Initializes a new <see cref="HttpClientTransport"/> using the provided handler and the default response size limit.</summary>
         public HttpClientTransport(HttpMessageHandler handler, bool disposeHandler = true)
             : this(handler, DefaultMaxResponseBodyBytes, disposeHandler) { }
 
+        /// <summary>Initializes a new <see cref="HttpClientTransport"/> using the provided handler and response size limit.</summary>
         /// <param name="handler">The HTTP message handler used to send requests.</param>
         /// <param name="maxResponseBodyBytes">Nonnegative response limit. Zero permits only empty bodies.</param>
         /// <param name="disposeHandler">True to dispose <paramref name="handler"/> when this transport is disposed.</param>
@@ -94,6 +111,7 @@ namespace AwithGameFrame.Networking
             client.Timeout = Timeout.InfiniteTimeSpan;
         }
 
+        /// <summary>Sends a single HTTP request and buffers the response up to <see cref="MaxResponseBodyBytes"/>.</summary>
         public async Task<TransportResponse> SendAsync(TransportRequest request, CancellationToken cancellationToken)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
@@ -135,6 +153,7 @@ namespace AwithGameFrame.Networking
         private HttpRequestException ResponseTooLarge() =>
             new HttpRequestException($"The HTTP response body exceeds the configured limit of {MaxResponseBodyBytes} bytes.");
 
+        /// <summary>Disposes the underlying <see cref="HttpClient"/>.</summary>
         public void Dispose() => client.Dispose();
     }
 }

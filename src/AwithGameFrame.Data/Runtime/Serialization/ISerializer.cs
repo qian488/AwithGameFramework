@@ -116,6 +116,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             lock (Sync) Factories[format] = factory;
         }
 
+        /// <summary>创建指定格式的序列化器实例。</summary>
         public static ISerializer CreateSerializer(SerializationFormat format, SerializationConfig config = null)
         {
             Func<SerializationConfig, ISerializer> factory;
@@ -135,22 +136,30 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>创建默认格式（JSON）的序列化器实例。</summary>
         public static ISerializer CreateDefaultSerializer(SerializationConfig config = null)
         {
             return CreateSerializer(SerializationFormat.Json, config);
         }
 
+        /// <summary>检查指定的序列化格式是否内置支持或已注册。</summary>
         public static bool IsFormatSupported(SerializationFormat format)
         {
             lock (Sync) return format == SerializationFormat.Json || format == SerializationFormat.Binary || Factories.ContainsKey(format);
         }
 
+        /// <summary>获取当前受支持的所有序列化格式数组。</summary>
         public static SerializationFormat[] GetSupportedFormats()
         {
             var formats = new List<SerializationFormat>();
             foreach (SerializationFormat format in Enum.GetValues(typeof(SerializationFormat)))
                 if (IsFormatSupported(format)) formats.Add(format);
             return formats.ToArray();
+        }
+
+        internal static void Clear()
+        {
+            lock (Sync) Factories.Clear();
         }
     }
 }

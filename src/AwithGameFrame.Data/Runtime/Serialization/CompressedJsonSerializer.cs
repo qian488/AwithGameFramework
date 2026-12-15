@@ -17,14 +17,18 @@ namespace AwithGameFrame.Foundation.DataPersistence
     {
         private readonly SerializationConfig _config;
 
+        /// <summary>获取此序列化器使用的序列化格式（Binary）。</summary>
         public SerializationFormat Format => SerializationFormat.Binary;
+        /// <summary>获取此序列化器是否支持压缩（始终为 true）。</summary>
         public bool SupportsCompression => true;
 
+        /// <summary>使用可选序列化配置创建压缩 JSON 序列化器实例。</summary>
         public CompressedJsonSerializer(SerializationConfig config = null)
         {
             _config = (config ?? new SerializationConfig()).CreateSnapshot(true);
         }
 
+        /// <summary>将对象序列化为带版本头与可选 GZip 压缩的二进制字节数组。</summary>
         public Task<byte[]> SerializeAsync<T>(T obj)
         {
             try
@@ -57,6 +61,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>解析二进制头并在必要时解压缩后，将数据反序列化为指定类型对象。</summary>
         public Task<T> DeserializeAsync<T>(byte[] data)
         {
             try
@@ -89,6 +94,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>将对象序列化为二进制格式并编码为 Base64 字符串。</summary>
         public async Task<string> SerializeToStringAsync<T>(T obj)
         {
             try
@@ -111,6 +117,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>从 Base64 字符串解码并反序列化为指定类型对象。</summary>
         public async Task<T> DeserializeFromStringAsync<T>(string data)
         {
             try
@@ -133,6 +140,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>检查字节数组是否符合受支持的版本头和长度约束。</summary>
         public bool IsValidData(byte[] data)
         {
             try
@@ -158,6 +166,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>计算对象序列化后的字节长度。</summary>
         public async Task<int> GetSerializedSizeAsync<T>(T obj)
         {
             try

@@ -44,10 +44,14 @@ namespace AwithGameFrame.Core.Timing
             if (IsDisposed) lifetimeRegistration.Dispose();
         }
 
+        /// <summary>Maximum number of due timer callbacks invoked per host tick.</summary>
         public int CallbackBudgetPerTick { get; }
+        /// <summary>Number of currently scheduled or active timers.</summary>
         public int PendingCount { get { lock (sync) return entries.Count; } }
+        /// <summary>Whether this scheduler has been disposed.</summary>
         public bool IsDisposed { get { lock (sync) return disposed; } }
 
+        /// <summary>Schedules a one-shot callback to run after the specified delay in the chosen time domain.</summary>
         public TimerHandle Schedule(double delaySeconds, Action callback, GameTimeDomain domain = GameTimeDomain.Scaled, CancellationToken cancellationToken = default) =>
             Add(delaySeconds, 0, callback, domain, cancellationToken);
 
@@ -58,6 +62,7 @@ namespace AwithGameFrame.Core.Timing
             return Add(intervalSeconds, intervalSeconds, callback, domain, cancellationToken);
         }
 
+        /// <summary>Returns a task that completes after the specified delay in the chosen time domain.</summary>
         public Task DelayAsync(double delaySeconds, GameTimeDomain domain = GameTimeDomain.Scaled, CancellationToken cancellationToken = default) =>
             Schedule(delaySeconds, () => { }, domain, cancellationToken).Completion;
 
@@ -192,6 +197,7 @@ namespace AwithGameFrame.Core.Timing
             if (errors != null) throw new AggregateException("One or more timer callbacks failed.", errors);
         }
 
+        /// <summary>Disposes the scheduler and cancels all pending and repeating timers.</summary>
         public void Dispose()
         {
             var registrations = new List<CancellationTokenRegistration>();

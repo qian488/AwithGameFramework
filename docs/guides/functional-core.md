@@ -16,6 +16,16 @@ flowchart LR
 
 调用方应保证执行期间不并发修改输入。需要语言目录、已注册 bus/action 等事实时，服务先在正确线程采集快照，再调用规则。BCL 文化数据库等平台数据仍属于可重复性边界，测试应明确所依赖的语义。
 
+## 将行为表示为数据
+
+去函数化是把一组有限的函数行为表示为带标签的数据，再由明确的解释器执行。它适合作为边界设计手段，不是框架的默认实现方式，也不单独构成性能优化。
+
+当命令或流程需要持久化、跨进程传递、回放、检查或审核时，可以将意图及参数定义为有版本的数据契约，由所属模块解释执行。纯规则可据此计算状态变化和效果描述，应用层仍负责提交状态并执行效果。只有行为集合确实有限且需要稳定演进时，才定义标签和分派；保持解释器靠近行为所有者，不要把各模块的回调集中到一个全局枚举和巨型分派函数中。
+
+运行时扩展点通常继续使用委托或接口。比如 [EventBus](../../src/AwithGameFrame.Core/Runtime/Events/EventBus.cs) 的事件消息是数据，订阅处理器仍是 `Action<T>`；[RealtimeClient](../../src/AwithGameFrame.Networking/Runtime/Realtime/RealtimeClient.cs) 的推送处理器负责具体应用行为。只有游戏需要持久化或重放推送时，才应在游戏应用层把推送映射为版本化命令，并明确状态提交、游标推进和外部效果的幂等边界。[SaveMigration](../../src/AwithGameFrame.Gameplay/Runtime/GameSave/VersionedSaveModels.cs) 以委托执行迁移也仍然合适；若工具需要识别或审查迁移，可额外增加稳定元数据，不应尝试序列化委托。
+
+结构化命令能让 AI 生成的操作更容易校验、记录和回放，但它本身不提供安全保证，也不意味着框架需要承担模型接入或 Agent 调度。将数据化限制在有明确需求的游戏应用或开发工具中；闭包替换、标签分派和纯规则提取的性能收益都应以实际测量为准。
+
 ## 用户设置
 
 [UserSettingsRules](../../src/AwithGameFrame.Gameplay/Runtime/Settings/UserSettingsRules.cs) 提供以下计算，API 示例和完整默认策略见[设置模块](../../src/AwithGameFrame.Gameplay/Runtime/Settings/README.md)。

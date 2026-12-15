@@ -16,14 +16,18 @@ namespace AwithGameFrame.Foundation.DataPersistence
         private bool _isInitialized = false;
         private string _dataPath;
 
+        /// <summary>获取存储类型（JsonFile）。</summary>
         public StorageType StorageType => StorageType.JsonFile;
+        /// <summary>获取存储提供者是否已完成初始化。</summary>
         public bool IsInitialized => _isInitialized;
 
+        /// <summary>使用默认配置初始化 JSON 文件存储目录。</summary>
         public Task<DataOperationResult> InitializeAsync()
         {
             return InitializeAsync((DataPersistenceConfig)null);
         }
 
+        /// <summary>使用指定的 DataPersistenceConfig 配置初始化 JSON 文件存储目录。</summary>
         public Task<DataOperationResult> InitializeAsync(object config)
         {
             _isInitialized = false;
@@ -55,6 +59,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>将原始字节数组写入指定键对应的文件。</summary>
         public Task<DataOperationResult> SaveAsync(string key, byte[] data)
         {
             if (!_isInitialized)
@@ -77,6 +82,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>将对象序列化为 JSON 并写入文件，按配置执行加密与压缩。</summary>
         public Task<DataOperationResult> SaveAsync<T>(string key, T data)
         {
             if (!_isInitialized)
@@ -115,6 +121,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>读取指定键对应文件的原始字节数组。</summary>
         public Task<(byte[] data, DataOperationResult result)> LoadAsync(string key)
         {
             if (!_isInitialized)
@@ -144,6 +151,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>读取并按配置解压、解密后反序列化指定键对应的 JSON 对象。</summary>
         public Task<(T data, DataOperationResult result)> LoadAsync<T>(string key)
         {
             if (!_isInitialized)
@@ -191,6 +199,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>删除指定键对应的 JSON 数据文件。</summary>
         public Task<DataOperationResult> DeleteAsync(string key)
         {
             if (!_isInitialized)
@@ -221,6 +230,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>检查指定键对应的 JSON 数据文件是否存在。</summary>
         public Task<bool> ExistsAsync(string key)
         {
             if (!_isInitialized)
@@ -240,6 +250,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>获取存储目录下所有匹配扩展名的键名数组。</summary>
         public Task<string[]> GetAllKeysAsync()
         {
             if (!_isInitialized)
@@ -264,6 +275,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>删除存储目录下所有匹配扩展名的 JSON 数据文件。</summary>
         public Task<DataOperationResult> ClearAsync()
         {
             if (!_isInitialized)
@@ -290,6 +302,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>统计 JSON 文件存储目录中的文件数量、总大小与可用空间。</summary>
         public Task<StorageStatistics> GetStatisticsAsync()
         {
             if (!_isInitialized)
@@ -329,6 +342,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             }
         }
 
+        /// <summary>释放 JSON 文件存储提供者并重置初始化状态。</summary>
         public void Dispose()
         {
             _isInitialized = false;

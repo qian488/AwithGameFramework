@@ -14,7 +14,7 @@ if ([string]::IsNullOrWhiteSpace($ResultsDirectory)) {
 
 $thresholds = [ordered]@{
     'AwithGameFrame.Core' = 0.80
-    'AwithGameFrame.Data' = 0.55
+    'AwithGameFrame.Data' = 0.80
     'AwithGameFrame.Gameplay' = 0.85
     'AwithGameFrame.Networking' = 0.85
 }

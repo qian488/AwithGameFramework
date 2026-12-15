@@ -20,8 +20,10 @@ namespace AwithGameFrame.Networking
         private long epoch;
         private bool disposed;
 
+        /// <summary>Gets the current monotonic session epoch incremented by each <see cref="BeginSession"/> call.</summary>
         public long SessionEpoch { get { lock (sync) return epoch; } }
 
+        /// <summary>Initializes a new <see cref="ProtocolClient"/> targeting the specified base URI, transport, and codec.</summary>
         public ProtocolClient(Uri baseUri, IHttpTransport transport, IProtocolCodec codec, TimeSpan? defaultTimeout = null)
         {
             if (baseUri == null || !baseUri.IsAbsoluteUri || (baseUri.Scheme != "http" && baseUri.Scheme != "https") ||
@@ -51,8 +53,10 @@ namespace AwithGameFrame.Networking
             return newEpoch;
         }
 
+        /// <summary>Returns whether the client is not disposed and <paramref name="sessionEpoch"/> matches <see cref="SessionEpoch"/>.</summary>
         public bool IsCurrentEpoch(long sessionEpoch) { lock (sync) return !disposed && epoch == sessionEpoch; }
 
+        /// <summary>Encodes and sends a single-attempt protocol request for the given endpoint within the current session.</summary>
         public async Task<NetworkResult<TResponse>> SendAsync<TRequest, TResponse>(ProtocolEndpoint<TRequest, TResponse> endpoint,
             TRequest request, TimeSpan? timeout = null, CancellationToken cancellationToken = default)
         {
@@ -181,6 +185,7 @@ namespace AwithGameFrame.Networking
             return timeout;
         }
 
+        /// <summary>Marks the client as disposed and cancels all in-flight protocol requests.</summary>
         public void Dispose()
         {
             PendingRequest[] active;

@@ -22,7 +22,7 @@ dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Test
 dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj
 ```
 
-标准检查校验文档本地链接、源码与程序集依赖、`*.Domain` 纯净性（仅 BCL，禁止引擎/网络/IO 副作用引用）、包元数据、GUID 与生成产物（含配置与游戏协议 `-Check`），随后在 `TreatWarningsAsErrors` 与 `PublicApiAnalyzers` 约束下构建 Release（含 `DevPanel`），运行按模块拆分的 5 个 NUnit 测试工程、AgentKit 契约、功能模板测试和 Headless 共享流程。TRX 与 Cobertura 覆盖率位于 `artifacts/TestResults/`；追加 `-CollectCoverage` 时由 [覆盖率脚本](../../tools/verify-coverage.ps1) 检查各核心包最低行覆盖率基线（`Core >= 80%`、`Data >= 55%`、`Gameplay >= 85%`、`Networking >= 85%`）。
+标准检查校验文档本地链接、源码与程序集依赖、`*.Domain` 纯净性（仅 BCL，禁止引擎/网络/IO 副作用引用）、包元数据、GUID 与生成产物（含配置与游戏协议 `-Check`），随后在 `TreatWarningsAsErrors`、`CS1591`（核心包公开 API 文档注释）与 `PublicApiAnalyzers` 约束下构建 Release（含 `DevPanel`），运行按模块拆分的 5 个 NUnit 测试工程、AgentKit 契约、功能模板测试和 Headless 共享流程。TRX 与 Cobertura 覆盖率位于 `artifacts/TestResults/`；追加 `-CollectCoverage` 时由 [覆盖率脚本](../../tools/verify-coverage.ps1) 检查各核心包最低行覆盖率基线（`Core >= 80%`、`Data >= 80%`、`Gameplay >= 85%`、`Networking >= 85%`）。
 
 ### CI 流水线分层与分支保护建议
 

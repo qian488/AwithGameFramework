@@ -58,6 +58,11 @@ dotnet_diagnostic.CA1861.severity = none
 # Portable packages target netstandard2.1 / C# 9.0 for Unity 2022.3 compatibility.
 csharp_style_namespace_declarations = block_scoped:error
 
+[adapters/**/*.cs]
+# Adapter sources compile under Unity/Godot without SDK ImplicitUsings even when linked by .NET 8 tools.
+csharp_style_namespace_declarations = block_scoped:error
+dotnet_diagnostic.IDE0005.severity = none
+
 [templates/**/*.cs]
 csharp_style_namespace_declarations = block_scoped:error
 

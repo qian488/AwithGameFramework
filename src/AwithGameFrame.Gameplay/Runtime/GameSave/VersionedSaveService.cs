@@ -22,10 +22,14 @@ namespace AwithGameFrame.Extensions.GameSave
         private readonly ISerializer serializer;
         private readonly Dictionary<int, SaveMigration> migrations = new Dictionary<int, SaveMigration>();
 
+        /// <summary>Gets the full root directory where save slot files are stored.</summary>
         public string RootDirectory { get; }
+        /// <summary>Gets the current schema version written by this service.</summary>
         public int CurrentVersion { get; }
+        /// <summary>Gets the maximum number of save slots managed by this service.</summary>
         public int MaxSlots { get; }
 
+        /// <summary>Initializes a versioned local save service for the specified directory and schema version.</summary>
         public VersionedSaveService(string rootDirectory, ISerializer serializer, int currentVersion,
             IEnumerable<SaveMigration> migrations = null, int maxSlots = 20)
         {
@@ -53,6 +57,7 @@ namespace AwithGameFrame.Extensions.GameSave
             return Path.Combine(RootDirectory, "slot-" + slotIndex + ".save");
         }
 
+        /// <summary>Serializes and atomically commits data and metadata to the specified save slot.</summary>
         public async Task<SaveMetadata> SaveAsync(int slotIndex, T data, string description = "", CancellationToken cancellationToken = default)
         {
             if (data == null) throw new ArgumentNullException(nameof(data));
@@ -123,6 +128,7 @@ namespace AwithGameFrame.Extensions.GameSave
             finally { gate.Release(); }
         }
 
+        /// <summary>Deletes the primary and backup save files for the specified slot if they exist.</summary>
         public async Task DeleteAsync(int slotIndex, CancellationToken cancellationToken = default)
         {
             var path = GetFilePath(slotIndex);

@@ -6,13 +6,16 @@ namespace AwithGameFrame.Extensions.Presentation
     /// <summary>Immutable view facts used to calculate a layout without creating or changing views.</summary>
     public sealed class ViewLayoutItem
     {
+        /// <summary>Initializes an immutable layout input item from a view instance identifier and request.</summary>
         public ViewLayoutItem(long instanceId, ViewRequest request)
         {
             InstanceId = instanceId;
             Request = request ?? throw new ArgumentNullException(nameof(request));
         }
 
+        /// <summary>Gets the unique view instance identifier.</summary>
         public long InstanceId { get; }
+        /// <summary>Gets the presentation request for this view.</summary>
         public ViewRequest Request { get; }
     }
 
@@ -22,11 +25,15 @@ namespace AwithGameFrame.Extensions.Presentation
         internal ViewLayoutEntry(ViewLayoutItem item, ViewState state)
         { InstanceId = item.InstanceId; Request = item.Request; State = state; }
 
+        /// <summary>Gets the unique view instance identifier.</summary>
         public long InstanceId { get; }
+        /// <summary>Gets the presentation request for this view.</summary>
         public ViewRequest Request { get; }
+        /// <summary>Gets the calculated ordering, coverage, input, and focus state.</summary>
         public ViewState State { get; }
     }
 
+    /// <summary>Provides pure layout calculation rules for ordering, coverage, and focus across open views.</summary>
     public static class ViewLayoutRules
     {
         /// <summary>Orders by layer and instance ID; the highest modal covers lower views and bounds focus selection. Does not mutate the supplied snapshot.</summary>

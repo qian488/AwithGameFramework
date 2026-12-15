@@ -9,16 +9,21 @@ using AwithGameFrame.Foundation.DataPersistence;
 
 namespace AwithGameFrame.Data.Configuration
 {
+    /// <summary>Thrown when a configuration table fails deserialization, schema, uniqueness, or reference validation.</summary>
     public sealed class ConfigurationValidationException : IOException
     {
+        /// <summary>Creates a configuration validation exception with the specified error message.</summary>
         public ConfigurationValidationException(string message) : base(message) { }
+        /// <summary>Creates a configuration validation exception with the specified error message and inner exception.</summary>
         public ConfigurationValidationException(string message, Exception innerException) : base(message, innerException) { }
     }
 
     /// <summary>Serialized configuration document: { "schemaHash": "sha256hex", "rows": [...] }.</summary>
     public sealed class ConfigTableDocument<T>
     {
+        /// <summary>Gets or sets the SHA-256 schema hash declared by the serialized document.</summary>
         public string SchemaHash { get; set; }
+        /// <summary>Gets or sets the deserialized row list from the configuration document.</summary>
         public List<T> Rows { get; set; }
     }
 
@@ -27,10 +32,15 @@ namespace AwithGameFrame.Data.Configuration
     {
         private readonly Dictionary<int, T> byId;
         private readonly Func<T, int> getId;
+        /// <summary>Gets the validated SHA-256 schema hash of this configuration table.</summary>
         public string SchemaHash { get; }
+        /// <summary>Gets the lowercase SHA-256 hash of the raw serialized table payload.</summary>
         public string ContentHash { get; }
+        /// <summary>Gets all validated rows in their loaded order.</summary>
         public IReadOnlyList<T> Rows { get; }
+        /// <summary>Gets the number of rows in the table.</summary>
         public int Count => Rows.Count;
+        /// <summary>Gets the row associated with the specified configuration ID.</summary>
         public T this[int id] => byId[id];
 
         private ConfigTable(string schemaHash, string contentHash, List<T> rows, Func<T, int> getId)
@@ -51,6 +61,7 @@ namespace AwithGameFrame.Data.Configuration
             Rows = new ReadOnlyCollection<T>(snapshot);
         }
 
+        /// <summary>Deserializes, verifies the expected SHA-256 schema hash, and indexes a configuration table.</summary>
         public static async Task<ConfigTable<T>> LoadAsync(byte[] data, ISerializer serializer, string expectedSchemaHash,
             Func<T, int> getId, CancellationToken cancellationToken = default)
         {
@@ -72,9 +83,12 @@ namespace AwithGameFrame.Data.Configuration
             return new ConfigTable<T>(document.SchemaHash, contentHash, document.Rows, getId);
         }
 
+        /// <summary>Returns whether a row with the specified ID exists in the table.</summary>
         public bool ContainsId(int id) => byId.ContainsKey(id);
+        /// <summary>Attempts to retrieve the row with the specified ID.</summary>
         public bool TryGet(int id, out T row) => byId.TryGetValue(id, out row);
 
+        /// <summary>Verifies that every row's foreign-key reference exists in the target configuration table.</summary>
         public void ValidateReferences<TTarget>(ConfigTable<TTarget> target, Func<T, int> getReferenceId,
             string referenceName, bool allowZero = false)
         {

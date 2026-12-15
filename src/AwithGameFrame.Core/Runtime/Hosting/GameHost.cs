@@ -23,6 +23,7 @@ namespace AwithGameFrame.Core.Hosting
         private bool _ticking;
         private Task _stopTask;
 
+        /// <summary>Creates a new host instance bound to the calling thread with the specified per-tick budgets and dispatcher capacity.</summary>
         public GameHost(int dispatchBudgetPerTick = 64, int dispatcherCapacity = 4096, int timerCallbackBudgetPerTick = 64)
         {
             if (dispatchBudgetPerTick <= 0) throw new ArgumentOutOfRangeException(nameof(dispatchBudgetPerTick));
@@ -39,16 +40,26 @@ namespace AwithGameFrame.Core.Hosting
             Context = new GameContext(Services, Dispatcher, Clock, Timers, Events, _lifetime.Token);
         }
 
+        /// <summary>Service container registered for this host session.</summary>
         public GameServices Services { get; }
+        /// <summary>Unique identifier of this host instance.</summary>
         public string Id { get; } = Guid.NewGuid().ToString("N");
+        /// <summary>Diagnostic event raised on host and module lifecycle transitions.</summary>
         public event Action<HostEvent> Lifecycle;
+        /// <summary>Main-thread dispatcher for marshaling work onto the host thread.</summary>
         public MainThreadDispatcher Dispatcher { get; }
+        /// <summary>Game clock tracking scaled and unscaled session time.</summary>
         public GameClock Clock { get; }
+        /// <summary>Timer scheduler driven by the host clock during ticks.</summary>
         public TimerScheduler Timers { get; }
+        /// <summary>Instance-local event bus shared by modules in this host.</summary>
         public EventBus Events { get; }
+        /// <summary>Shared execution context passed to modules during lifecycle and tick callbacks.</summary>
         public GameContext Context { get; }
+        /// <summary>Current lifecycle state of the host.</summary>
         public GameHostState State { get { lock (_sync) return _state; } }
 
+        /// <summary>Registers a module to be started with the host before <see cref="StartAsync"/> is called.</summary>
         public void AddModule(IGameModule module)
         {
             if (module == null) throw new ArgumentNullException(nameof(module));
@@ -62,6 +73,7 @@ namespace AwithGameFrame.Core.Hosting
             }
         }
 
+        /// <summary>Starts all registered modules in dependency order, rolling back on failure or cancellation.</summary>
         public Task StartAsync(CancellationToken cancellationToken = default)
         {
             RejectLifecycleReentry();
@@ -123,7 +135,9 @@ namespace AwithGameFrame.Core.Hosting
             }
         }
 
+        /// <summary>Pauses all pausable modules while keeping the session alive.</summary>
         public Task PauseAsync(CancellationToken cancellationToken = default) => ChangePauseAsync(true, cancellationToken);
+        /// <summary>Resumes all pausable modules from the paused state.</summary>
         public Task ResumeAsync(CancellationToken cancellationToken = default) => ChangePauseAsync(false, cancellationToken);
 
         private async Task ChangePauseAsync(bool pause, CancellationToken cancellationToken)

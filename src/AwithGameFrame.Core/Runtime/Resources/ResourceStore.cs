@@ -45,6 +45,7 @@ namespace AwithGameFrame.Core.Resources
         private bool _closing;
         private Task _disposeTask;
 
+        /// <summary>Creates a resource store backed by the specified loader, optional main-thread dispatcher, and cache options.</summary>
         public ResourceStore(IResourceLoader loader, MainThreadDispatcher dispatcher = null, ResourceCacheOptions cacheOptions = null)
         {
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
@@ -52,6 +53,7 @@ namespace AwithGameFrame.Core.Resources
             _cacheOptions = cacheOptions ?? new ResourceCacheOptions(0, 0);
         }
 
+        /// <summary>Current snapshot of idle entries and estimated bytes retained in the cache.</summary>
         public ResourceCacheSnapshot Cache { get { lock (_sync) return new ResourceCacheSnapshot(_idle.Count, _cachedBytes); } }
 
         /// <summary>Loads once and returns its lease to the idle cache. A positive cache budget is required.</summary>
@@ -76,6 +78,7 @@ namespace AwithGameFrame.Core.Resources
             return ReleaseAllAsync(releases);
         }
 
+        /// <summary>Loads or shares a resource of type <typeparamref name="T"/> for the given key and returns a ref-counted lease.</summary>
         public Task<ResourceLease<T>> LoadAsync<T>(string key, CancellationToken cancellationToken = default) where T : class
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Resource key cannot be empty.", nameof(key));
@@ -307,6 +310,7 @@ namespace AwithGameFrame.Core.Resources
             catch (Exception ex) { lock (_sync) _cleanupErrors.Add(ex); }
         }
 
+        /// <summary>Cancels active loads, detaches all entries, and releases every retained resource asynchronously.</summary>
         public ValueTask DisposeAsync()
         {
             Entry[] entries;

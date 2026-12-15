@@ -6,23 +6,34 @@ using AwithGameFrame.Core.Hosting;
 
 namespace AwithGameFrame.Core.Flow
 {
+    /// <summary>Represents a game flow state with asynchronous enter and exit lifecycle hooks.</summary>
     public interface IGameFlow
     {
+        /// <summary>Gets the non-empty identifier of this flow.</summary>
         string Id { get; }
+        /// <summary>Enters the flow using the provided game context.</summary>
         Task EnterAsync(GameContext context, CancellationToken cancellationToken);
+        /// <summary>Exits the flow using the provided game context.</summary>
         Task ExitAsync(GameContext context, CancellationToken cancellationToken);
     }
 
+    /// <summary>Represents a game flow that receives per-frame tick updates.</summary>
     public interface IGameTickFlow
     {
+        /// <summary>Advances the flow by the specified elapsed time in seconds.</summary>
         void Tick(GameContext context, double deltaSeconds);
     }
 
+    /// <summary>Provides a default no-op base implementation of <see cref="IGameFlow"/> and <see cref="IGameTickFlow"/>.</summary>
     public abstract class GameFlow : IGameFlow, IGameTickFlow
     {
+        /// <summary>Gets the flow identifier, defaulting to the concrete type's full name.</summary>
         public virtual string Id => GetType().FullName;
+        /// <summary>Called when the flow is entered.</summary>
         public virtual Task EnterAsync(GameContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+        /// <summary>Called when the flow is exited.</summary>
         public virtual Task ExitAsync(GameContext context, CancellationToken cancellationToken) => Task.CompletedTask;
+        /// <summary>Called on each tick while this flow is active.</summary>
         public virtual void Tick(GameContext context, double deltaSeconds) { }
     }
 
@@ -39,9 +50,12 @@ namespace AwithGameFrame.Core.Flow
         private bool _stopped;
         private Task _stopTask;
 
+        /// <summary>Initializes a new <see cref="FlowMachine"/> bound to the given <see cref="GameContext"/>.</summary>
         public FlowMachine(GameContext context) => _context = context ?? throw new ArgumentNullException(nameof(context));
+        /// <summary>Gets the currently active flow, or <see langword="null"/> if none is active.</summary>
         public IGameFlow Current { get { lock (_sync) return _current; } }
 
+        /// <summary>Transitions serially to the specified flow, canceling any in-flight switch request.</summary>
         public Task SwitchAsync(IGameFlow next, CancellationToken cancellationToken = default)
         {
             if (next == null) throw new ArgumentNullException(nameof(next));
@@ -111,6 +125,7 @@ namespace AwithGameFrame.Core.Flow
             }
         }
 
+        /// <summary>Ticks the current flow if it implements <see cref="IGameTickFlow"/>.</summary>
         public void Tick(double deltaSeconds)
         {
             if (double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds) || deltaSeconds < 0)
@@ -119,6 +134,7 @@ namespace AwithGameFrame.Core.Flow
             if (Current is IGameTickFlow tickable) tickable.Tick(_context, deltaSeconds);
         }
 
+        /// <summary>Stops the flow machine, canceling pending transitions and exiting the current flow.</summary>
         public Task StopAsync()
         {
             RejectReentry();

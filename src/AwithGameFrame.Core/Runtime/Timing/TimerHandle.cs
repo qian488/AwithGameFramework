@@ -15,11 +15,14 @@ namespace AwithGameFrame.Core.Timing
             this.entry = entry;
         }
 
+        /// <summary>Task that completes when the timer finishes, is cancelled, or faults.</summary>
         public Task Completion => entry.Completion.Task;
+        /// <summary>Whether the timer has completed, been cancelled, or faulted.</summary>
         public bool IsCompleted => Completion.IsCompleted;
 
         /// <summary>A one-shot callback which has already started cannot be cancelled retroactively.</summary>
         public bool Cancel() => scheduler.Cancel(entry, default);
+        /// <summary>Cancels the timer handle.</summary>
         public void Dispose() => Cancel();
     }
 }

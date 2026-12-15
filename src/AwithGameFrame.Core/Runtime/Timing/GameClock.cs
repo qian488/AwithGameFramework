@@ -13,11 +13,16 @@ namespace AwithGameFrame.Core.Timing
 
         internal GameClock() { }
 
+        /// <summary>Total elapsed scaled game time in seconds.</summary>
         public double ScaledTime { get { lock (sync) return scaledTime; } }
+        /// <summary>Total elapsed unscaled game time in seconds.</summary>
         public double UnscaledTime { get { lock (sync) return unscaledTime; } }
+        /// <summary>Scaled duration in seconds of the most recent tick.</summary>
         public double ScaledDeltaTime { get { lock (sync) return scaledDelta; } }
+        /// <summary>Unscaled duration in seconds of the most recent tick.</summary>
         public double UnscaledDeltaTime { get { lock (sync) return unscaledDelta; } }
 
+        /// <summary>Non-negative multiplier applied to unscaled seconds to compute scaled game time.</summary>
         public double TimeScale
         {
             get { lock (sync) return timeScale; }

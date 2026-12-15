@@ -21,6 +21,7 @@ namespace AwithGameFrame.Core.Pooling
         private bool _busy;
         private bool _disposed;
 
+        /// <summary>Creates a bounded object pool with the specified factory, capacity, and optional lifecycle callbacks.</summary>
         public ObjectPool(Func<T> factory, int capacity = 128, Action<T> onRent = null,
             Action<T> onReturn = null, Action<T> destroy = null)
         {
@@ -32,12 +33,18 @@ namespace AwithGameFrame.Core.Pooling
             _destroy = destroy ?? (value => (value as IDisposable)?.Dispose());
         }
 
+        /// <summary>Maximum number of instances owned by this pool, including both idle and rented values.</summary>
         public int Capacity { get; }
+        /// <summary>Total number of live instances currently owned by this pool.</summary>
         public int CountAll { get { VerifyThread(); return _owned.Count; } }
+        /// <summary>Number of idle instances currently available for rent.</summary>
         public int CountAvailable { get { VerifyThread(); return _available.Count; } }
+        /// <summary>Number of instances currently rented out to callers.</summary>
         public int CountRented { get { VerifyThread(); return _owned.Count - _available.Count; } }
+        /// <summary>Whether this pool has been disposed.</summary>
         public bool IsDisposed { get { VerifyThread(); return _disposed; } }
 
+        /// <summary>Rents an instance from the pool, creating one if none are idle and capacity permits.</summary>
         public T Rent()
         {
             Enter();
@@ -45,6 +52,7 @@ namespace AwithGameFrame.Core.Pooling
             finally { _busy = false; }
         }
 
+        /// <summary>Rents an instance wrapped in a disposable <see cref="PoolLease{T}"/> handle.</summary>
         public PoolLease<T> RentLease()
         {
             Enter();
@@ -102,6 +110,7 @@ namespace AwithGameFrame.Core.Pooling
             finally { _busy = false; }
         }
 
+        /// <summary>Disposes the pool and destroys all owned instances.</summary>
         public void Dispose()
         {
             VerifyThread();
@@ -240,6 +249,7 @@ namespace AwithGameFrame.Core.Pooling
 
         internal PoolLease(ObjectPool<T> pool, ObjectPool<T>.Entry entry) { _pool = pool; _entry = entry; }
 
+        /// <summary>Rented instance guarded by this lease; throws if the lease or pool has been disposed.</summary>
         public T Value
         {
             get
@@ -250,6 +260,7 @@ namespace AwithGameFrame.Core.Pooling
             }
         }
 
+        /// <summary>Returns the leased instance to its owning pool.</summary>
         public void Dispose()
         {
             var pool = _pool;

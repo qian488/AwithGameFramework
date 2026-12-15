@@ -24,6 +24,7 @@ namespace AwithGameFrame.Networking.Realtime
         private bool ended;
         private bool aborted;
 
+        /// <summary>Initializes a new <see cref="RealtimeServerConnection"/> around an accepted WebSocket and codec.</summary>
         public RealtimeServerConnection(WebSocket socket, IRealtimeCodec codec,
             int maxPendingBatches = 64, int maxMessageBytes = 1024 * 1024, int maxMessagesPerBatch = 256,
             int? maxOutgoingMessageBytes = null, int maxPendingBytes = 8 * 1024 * 1024)
@@ -42,6 +43,7 @@ namespace AwithGameFrame.Networking.Realtime
             this.maxPendingBytes = maxPendingBytes;
         }
 
+        /// <summary>Queues a single outbound push message, returning <c>false</c> if the queue is full or the connection has ended.</summary>
         public bool TrySend(RealtimeMessage message) => TrySendBatch(new[] { message });
 
         /// <summary>Queues a whole batch in order. False means the queue is full or the connection has ended.</summary>

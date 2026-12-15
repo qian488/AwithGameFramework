@@ -26,6 +26,7 @@ namespace AwithGameFrame.Gameplay.Settings
         private Task stopTask;
         private Exception lastSaveError;
 
+        /// <summary>Initializes a user settings service bound to the host context, store, defaults, and target services.</summary>
         public UserSettingsService(GameContext context, IUserSettingsStore store, UserSettingsData defaults,
             LocalizationService localization, AudioService audio = null, InputService input = null)
         {
@@ -45,12 +46,18 @@ namespace AwithGameFrame.Gameplay.Settings
         internal GameContext Context => context;
         internal bool UsesAudio => audio != null;
         internal bool UsesInput => input != null;
+        /// <summary>Gets a value indicating whether initial settings have been loaded and applied.</summary>
         public bool IsInitialized { get { lock (sync) return initialized; } }
+        /// <summary>Gets a value indicating whether committed settings differ from the last saved revision.</summary>
         public bool IsDirty { get { lock (sync) return revision != savedRevision; } }
+        /// <summary>Gets the current committed settings revision number.</summary>
         public long Revision { get { lock (sync) return revision; } }
+        /// <summary>Gets the most recent save error, or null if the last save succeeded.</summary>
         public Exception LastSaveError { get { lock (sync) return lastSaveError; } }
+        /// <summary>Gets an independent copy of the current user settings.</summary>
         public UserSettingsData Snapshot { get { lock (sync) return UserSettingsRules.Copy(current); } }
 
+        /// <summary>Loads persisted settings, reconciles them with defaults and runtime capabilities, and applies them.</summary>
         public async Task InitializeAsync(CancellationToken cancellationToken = default)
         {
             lock (sync)
@@ -86,21 +93,27 @@ namespace AwithGameFrame.Gameplay.Settings
             }
         }
 
+        /// <summary>Updates the active language setting and applies it to localization.</summary>
         public void SetLanguage(string language) { var next = Editable(); next.Language = language; Update(next); }
+        /// <summary>Updates the master audio volume setting in the range [0, 1].</summary>
         public void SetMasterVolume(float volume) { var next = Editable(); next.MasterVolume = volume; Update(next); }
+        /// <summary>Updates the master audio mute setting.</summary>
         public void SetMasterMuted(bool muted) { var next = Editable(); next.MasterMuted = muted; Update(next); }
+        /// <summary>Updates the volume setting for a configured audio bus.</summary>
         public void SetBusVolume(string bus, float volume)
         {
             var next = Editable();
             if (bus == null || !next.BusVolumes.ContainsKey(bus)) throw new ArgumentException("The settings bus is not defined.", nameof(bus));
             next.BusVolumes[bus] = volume; Update(next);
         }
+        /// <summary>Updates the mute setting for a configured audio bus.</summary>
         public void SetBusMuted(string bus, bool muted)
         {
             var next = Editable();
             if (bus == null || !next.BusMuted.ContainsKey(bus)) throw new ArgumentException("The settings bus is not defined.", nameof(bus));
             next.BusMuted[bus] = muted; Update(next);
         }
+        /// <summary>Rebinds an action in a configured input context within user settings.</summary>
         public void Rebind(string contextId, string action, string control, float scale = 1, float deadZone = 0.1f)
         {
             var next = Editable();
@@ -133,7 +146,9 @@ namespace AwithGameFrame.Gameplay.Settings
             if (errors.Count != 0) throw new AggregateException("Settings committed, but runtime application or listeners failed. Reapply after fixing the cause.", errors);
         }
 
+        /// <summary>Resets all user settings to their configured default values.</summary>
         public void ResetToDefaults() => Update(defaults);
+        /// <summary>Reapplies the current committed settings to all connected runtime services.</summary>
         public void Reapply()
         {
             VerifyMutation();
@@ -143,6 +158,7 @@ namespace AwithGameFrame.Gameplay.Settings
             finally { lock (sync) applying = false; }
         }
 
+        /// <summary>Persists the current settings snapshot if there are unsaved changes.</summary>
         public Task SaveAsync(CancellationToken cancellationToken = default) => SaveCoreAsync(false, cancellationToken);
 
         private async Task SaveCoreAsync(bool duringStop, CancellationToken cancellationToken)
@@ -189,6 +205,7 @@ namespace AwithGameFrame.Gameplay.Settings
             if (ready) await SaveCoreAsync(true, CancellationToken.None).ConfigureAwait(false);
             lock (sync) stopped = true;
         }
+        /// <summary>Stops the settings service and flushes pending changes asynchronously.</summary>
         public ValueTask DisposeAsync() => new ValueTask(StopAsync());
 
         private UserSettingsData Editable() { VerifyMutation(); return Snapshot; }
@@ -247,9 +264,11 @@ namespace AwithGameFrame.Gameplay.Settings
         private static void Try(Action action, List<Exception> errors) { try { action(); } catch (Exception error) { errors.Add(error); } }
     }
 
+    /// <summary>Integrates a <see cref="UserSettingsService"/> into a game host lifecycle.</summary>
     public sealed class UserSettingsModule : GameModule
     {
         private readonly UserSettingsService service;
+        /// <summary>Initializes a user settings module with its service, dependencies, and module identifier.</summary>
         public UserSettingsModule(UserSettingsService service, IReadOnlyCollection<string> dependencies = null, string id = "settings")
         {
             this.service = service ?? throw new ArgumentNullException(nameof(service));
@@ -263,14 +282,18 @@ namespace AwithGameFrame.Gameplay.Settings
             }
             Dependencies = required.AsReadOnly();
         }
+        /// <inheritdoc />
         public override string Id { get; }
+        /// <inheritdoc />
         public override IReadOnlyCollection<string> Dependencies { get; }
+        /// <inheritdoc />
         public override async Task StartAsync(GameContext context, CancellationToken cancellationToken)
         {
             if (context != service.Context) throw new InvalidOperationException("Settings belong to a different host.");
             await service.InitializeAsync(cancellationToken).ConfigureAwait(false);
             context.Services.Register(service);
         }
+        /// <inheritdoc />
         public override Task StopAsync(GameContext context, CancellationToken cancellationToken) => service.StopAsync();
     }
 }
