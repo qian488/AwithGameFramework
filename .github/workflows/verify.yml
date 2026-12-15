@@ -49,6 +49,10 @@ jobs:
         id: changes
         shell: pwsh
         run: |
+          if (-not (Test-Path -LiteralPath 'games/Test/game.json' -PathType Leaf)) {
+              Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'run_test_integration=false'
+              return
+          }
           if ('${{ github.event_name }}' -ne 'pull_request') {
               Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'run_test_integration=true'
               return

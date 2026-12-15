@@ -7,7 +7,7 @@
 - [ ] 公共包依赖满足 `Gameplay -> Data/Core`、`Data -> Core`、`Networking -> Core`，`Core` 仅使用 BCL
 - [ ] `src/` 未引入任何引擎类型（`UnityEngine` / `UnityEditor` / `Godot` / `UniTask`），保持 `netstandard2.1` / `C# 9.0` 兼容
 - [ ] 如修改了 `src/` 公共 API，已同步更新对应包的 `PublicApi~/PublicAPI.Unshipped.txt`（或 `PublicAPI.Shipped.txt`）及 XML/README 说明
-- [ ] 未向 `games/Test` 新增独立玩法功能（`Test` 仅作为框架验证场与集成探针）
+- [ ] `main` 分支未引入具体游戏工程（如 `games/Test`，验证场保留在 `dev` 分支）
 - [ ] 如修改了 Unity 资产或脚本，已保留或补齐对应 `.meta` 与 GUID
 
 ## 验证记录

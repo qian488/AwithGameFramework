@@ -9,7 +9,7 @@ dotnet run --project tools/ConfigGen -- schema.json Data Generated --check
 
 每张表在平面数据目录存一个同名 JSON、CSV 或 XLSX 文件。`--check` 检查预期产物和过期文件。HTTP 协议生成使用 `--protocol`。
 
-协议 schema 可以在 `types` 中声明具名记录。记录、请求和响应的字段支持标量、具名记录及它们的一维数组。兼容性检查按基线校验已有记录、端点与字段。Test 的双人输入帧和排行榜响应都使用具名记录数组。 [Test 协议源](../../games/Test/protocol/schema.json)
+协议 schema 可以在 `types` 中声明具名记录。记录、请求和响应的字段支持标量、具名记录及它们的一维数组。兼容性检查按基线校验已有记录、端点与字段。 [共享协议示例](../../samples/Protocol/README.md)
 
 ## Schema
 

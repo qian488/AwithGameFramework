@@ -197,15 +197,23 @@ function Invoke-WorkspaceDev($game) {
         if ($PlayerPath) {
             $playerEvidence = Join-Path $runRoot 'player-smoke'
             $playerArguments = @{ PlayerPath = $PlayerPath; EvidenceDirectory = $playerEvidence }
-            $phases['player-smoke'].commands = @(@{ executable = 'games/Test/verify-rain-pass.ps1'; arguments = $playerArguments })
-            Invoke-DevPhase 'player-smoke' 'Check player-smoke/Player-runtime.log for the Rain Pass result.' {
-                try { & (Join-Path $gameRoot 'verify-rain-pass.ps1') @playerArguments }
+            $playerSmokeScript = Join-Path $gameRoot 'verify-player.ps1'
+            if (-not (Test-Path -LiteralPath $playerSmokeScript -PathType Leaf)) {
+                $playerSmokeScript = Join-Path $gameRoot 'verify-rain-pass.ps1'
+            }
+            $relativeSmokeScript = "games/$Name/$(Split-Path -Leaf $playerSmokeScript)"
+            $phases['player-smoke'].commands = @(@{ executable = $relativeSmokeScript; arguments = $playerArguments })
+            Invoke-DevPhase 'player-smoke' 'Check player-smoke/Player-runtime.log for the Player smoke result.' {
+                if (-not (Test-Path -LiteralPath $playerSmokeScript -PathType Leaf)) {
+                    throw "Player smoke script not found for game '$Name': $playerSmokeScript"
+                }
+                try { & $playerSmokeScript @playerArguments }
                 finally {
                     $path = Join-Path $playerEvidence 'result.json'
                     if (Test-Path -LiteralPath $path -PathType Leaf) { $report.playerSmokeReport = $path }
                 }
             }
-        } else { Skip-DevPhase 'player-smoke' 'No existing Test Player was supplied.' }
+        } else { Skip-DevPhase 'player-smoke' 'No existing Player was supplied.' }
         $report.status = 'passed'
     }
     catch {

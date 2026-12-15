@@ -2,7 +2,7 @@
 
 `Editor/Automation` 提供项目内的场景和资产操作。使用现代包或通过游戏工作区同步生成的程序集接入，命令与范围见 [Unity 编辑器自动化](../../docs/reference/unity-editor-automation.md)。
 
-`Editor/UiPrototype` 将项目声明的布局、资源键和控件绑定编译为 uGUI Prefab。运行时的 `UnityPrototypeView` 提供对应的原生控件引用，游戏通过自己的 MonoBehaviour 接线。 [预检和导入](../../games/Test/design/tournament-ui-pipeline/verification.md)
+`Editor/UiPrototype` 将项目声明的布局、资源键和控件绑定编译为 uGUI Prefab。运行时的 `UnityPrototypeView` 提供对应的原生控件引用，游戏通过自己的 MonoBehaviour 接线；可在 [开发控制台](../../tools/DevPanel/README.md) 中预览并触发 Unity 预检。
 
 Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data、Gameplay。
 
@@ -34,7 +34,7 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 
 实例后端位于 `Runtime/Features`。`UnityViewFactory` / `UnityViewBehaviour` 用 uGUI root、CanvasGroup、模态遮罩和 EventSystem 接入 `ViewService`。`UnitySceneBackend` 使用原生异步 additive 加载，Single 替换 SceneService 自己拥有的场景。`UnityInputBackend` 映射原生键鼠和轴到控件名，由 `InputService` 管理动作、上下文、重绑定和失焦释放。`UnityAudioBackend` 用 AudioClip/AudioSource 实现 `AudioService` 的分组音量、静音、并发与暂停策略。这些服务通过各自模块纳入宿主生命周期。 [Gameplay](../../src/AwithGameFrame.Gameplay/README.md)
 
-场景包含独立宿主时，可以用 `UnitySceneBackend(onLoaded, beforeUnload)` 在原生加载回调中接管场景输入，并在卸载前等待子宿主关闭。取消后迟到的场景也会执行 `beforeUnload`。回调失败时由 `SceneService` 保留场景和资源供重试。`UnityBundleSceneBackend` 可以使用同一套回调。 [Test 场景会话](../../games/Test/design/showcase-hub/verification.md)
+场景包含独立宿主时，可以用 `UnitySceneBackend(onLoaded, beforeUnload)` 在原生加载回调中接管场景输入，并在卸载前等待子宿主关闭。取消后迟到的场景也会执行 `beforeUnload`。回调失败时由 `SceneService` 保留场景和资源供重试。`UnityBundleSceneBackend` 可以使用同一套回调。
 
 共享应用入口为 `samples/Unity/Assets/SharedDemo.unity`。运行根 `tools/verify-unity.ps1 -EditorPath <Unity.exe> -RunSmoke -BuildPlayer` 验证适配器、共享 PlayMode 与 Windows Mono Player，详细命令及实测版本见 [验证命令](../../docs/reference/verification.md)与[实测记录](../../docs/validation/latest.md)。
 

@@ -281,7 +281,7 @@ flowchart TB
     TestServer --> Application
 ```
 
-Test.Server 在自己的 .NET 进程内通过 `OnlineProbePort` 启动 ASP.NET Core 测试端点，接收 WebSocket 命令与心跳，并提供 HTTP 补查。公共 Networking 包负责会话规则，测试命令与查询状态归 Test.Server。 [Test 服务端](../../games/Test/server/Test.Server/README.md)
+Test.Server 在自己的 .NET 进程内通过 `OnlineProbePort` 启动 ASP.NET Core 测试端点，接收 WebSocket 命令与心跳，并提供 HTTP 补查。公共 Networking 包负责会话规则，测试命令与查询状态归具体游戏服务端（`games/Test` 验证场位于 `dev` 分支）。
 
 ### Test 各区域职责
 

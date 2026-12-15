@@ -32,7 +32,7 @@ dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj
 2. **`framework-core`（Ubuntu + Windows 矩阵）**：构建 `AwithGameFrame.sln`（含 `PublicApiAnalyzers`），运行 5 个拆分测试工程并采集/校验 Cobertura 覆盖率，运行功能模板与 `Headless`。
 3. **`workspace-template-probe`（Windows）**：从 `templates/game-workspace` 独立创建并构建 Unity/Godot 骨架工程及服务端发布包，不依赖 `games/Test`。
 4. **`godot-runtime`（Ubuntu）**：下载固定校验的 Godot 4.5.2 .NET 运行真实宿主验证。
-5. **`test-integration`（Windows，条件触发）**：当改动涉及 `src/`、`adapters/`、`games/Test/`、工作区构建脚本/MSBuild 基线或合入主分支时，运行 `games/Test` 的 Domain/Application/Server 测试与 `verify-online.mjs`。
+5. **`test-integration`（Windows，条件触发）**：仅当当前分支包含 `games/Test/game.json`（如 `dev` 分支）且改动涉及框架/工作区/Test 或直接推送时触发，运行 `games/Test` 的 Domain/Application/Server 测试与 `verify-online.mjs`；不含 `games/Test` 的精简 `main` 分支自动跳过。
 
 建议在 GitHub Branch Protection 中将 **`quality-gate`**、**`framework-core (ubuntu-latest)`**、**`framework-core (windows-latest)`**、**`workspace-template-probe`** 与 **`godot-runtime`** 设为 Required Checks。
 
@@ -67,7 +67,7 @@ powershell -File tools/verify-game-unity.ps1 -Name Test -EditorPath '<Unity.exe>
 
 编辑器自动化脚本在独立工程导入现代 UPM 包，生成验证 Prefab 和序列化组件。默认用批处理通过公共 CLI 验证查找与放置、字段读写与预览、白名单、原生粒子字段落盘，以及场景与 Prefab 的重启恢复。成功标记为 `UNITY_EDITOR_AUTOMATION_BATCH_PASSED`。
 
-`verify-game-unity.ps1` 在 `<Game>-Unity-Verification` 隔离工作区构建和同步 DLL，使用 Unity 后台导入并编译客户端。加 `-RunTests` 才运行 EditMode 和 PlayMode，加 `-BuildScene` 才构建 Player。脚本退出时默认清理验证副本，保留 `summary.json`、日志、报告和 Player。使用 `-KeepProject` 可以保留供后续步骤使用的工程副本。使用结束后可清理 `verificationProject` 指向的目录。游戏可另设后台 Player 冒烟入口。 [Test 的 Rain Pass 验证](../../games/Test/README.md#rain-pass-近战演示)
+`verify-game-unity.ps1` 在 `<Game>-Unity-Verification` 隔离工作区构建和同步 DLL，使用 Unity 后台导入并编译客户端。加 `-RunTests` 才运行 EditMode 和 PlayMode，加 `-BuildScene` 才构建 Player。脚本退出时默认清理验证副本，保留 `summary.json`、日志、报告和 Player。使用 `-KeepProject` 可以保留供后续步骤使用的工程副本。使用结束后可清理 `verificationProject` 指向的目录。游戏可另设后台 Player 冒烟入口（参考 `dev` 分支 `games/Test`）。
 
 共享示例、最小适配、编辑器自动化、迁移预检、Addressables 和 HybridCLR 命令退出时也会清理各自的临时工程文件与 Unity 缓存。日志、截图、报告和构建产物仍位于验证输出目录。编辑器自动化将操作证据移至 `AutomationEvidence`。
 

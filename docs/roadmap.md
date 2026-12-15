@@ -85,13 +85,13 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 
 ## 从真实游戏沉淀业务模块
 
-以 Test 的实际需求检验现有能力。先沿对应的领域规则、应用编排、Unity 接入或服务端入口实现并验收。遇到跨层问题时，核对现有公共契约和参考项目的职责分工，再判断是修正框架能力、更新接入工具，还是继续由 Test 负责。框架改动以触发它的 Test 路径作为回归依据。 [Test 工作区](../games/Test/README.md) · [架构参考](architecture/decisions/0001-engine-independent-runtime.md#本地参考项目)
+以具体游戏工作区（及 `dev` 分支的 `games/Test` 验证场）的实际需求检验现有能力。先沿对应的领域规则、应用编排、Unity 接入或服务端入口实现并验收。遇到跨层问题时，核对现有公共契约和参考项目的职责分工，再判断是修正框架能力、更新接入工具，还是继续由游戏层负责。框架改动以触发它的回归路径作为依据。 [架构参考](architecture/decisions/0001-engine-independent-runtime.md#本地参考项目)
 
 战斗、任务、背包、数值、活动、商店、商业化、登录/登出和具体推送补查等先在游戏区域实现。经过实际迭代后，再提取有复用价值的模块、契约与模板；当前阶段的基础交付围绕技术基座推进。
 
 ## 长期方向与待定事项
 
-DevPanel 提供游戏范围内的 UI 原型编辑入口。Test 擂台赛大厅使用版本化设计文件，通过 Unity uGUI 导入验证布局、资源绑定和重复生成。 [试点与复跑入口](../games/Test/design/tournament-ui-pipeline/verification.md)
+DevPanel 提供游戏范围内的 UI 原型编辑入口，支持版本化设计文件与 Unity uGUI 导入，验证布局、资源绑定和重复生成（试点工作区保留在 `dev` 分支 `games/Test`）。 [开发控制台](../tools/DevPanel/README.md)
 
 H5、UE5 和更大规模游戏保留后续演进方向，需要独立的适配、构建与运行验证。框架升级与游戏独立演进的机制尚未确定，后续按维护者真实项目的同步需求决定。
 
