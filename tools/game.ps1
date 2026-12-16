@@ -198,39 +198,87 @@ function Invoke-GameConfigurationCopies($Game, [bool]$Verify) {
     Write-Host "Configuration copies verified: $(@($copies).Count) files."
 }
 
-function Test-GameConfiguration {
-    return ((Test-Path -LiteralPath (Join-Path $gameRoot 'configuration/schema.json')) -or
-        (Test-Path -LiteralPath (Join-Path $gameRoot 'configuration/copies.json')))
-}
-
-function Invoke-GameConfiguration($Game, [bool]$Verify) {
-    $source = Join-Path $gameRoot 'configuration'
-    $schema = Join-Path $source 'schema.json'
-    if (-not (Test-Path -LiteralPath $schema) -and
-        (Test-Path -LiteralPath (Join-Path $source 'copies.json'))) {
-        Invoke-GameConfigurationCopies $Game $Verify
-        return
-    }
-    $data = Join-Path $source 'Data'
+function Get-GameConfigurationGroups($Game) {
+    $groups = @()
+    $seenOutputs = @{}
     $application = Split-Path -Parent (Join-Path $gameRoot $Game.applicationProject)
-    $output = Join-Path $application 'Runtime/Generated/Configuration'
-    foreach ($path in @($schema, $data, $output)) { Assert-NoReparsePoint $path }
-    if (-not (Test-Path -LiteralPath $schema -PathType Leaf) -or -not (Test-Path -LiteralPath $data -PathType Container)) {
-        throw "Game configuration needs configuration/schema.json and configuration/Data: $gameRoot"
+    $defaultSchema = Join-Path $gameRoot 'configuration/schema.json'
+    if (Test-Path -LiteralPath $defaultSchema) {
+        $defaultOutput = [IO.Path]::GetFullPath((Join-Path $application 'Runtime/Generated/Configuration'))
+        $seenOutputs[$defaultOutput.ToLowerInvariant()] = $true
+        $groups += [pscustomobject]@{
+            Schema = $defaultSchema
+            Data = (Join-Path $gameRoot 'configuration/Data')
+            Output = $defaultOutput
+        }
     }
-    foreach ($directory in @($data, $output)) {
-        if (-not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
-        foreach ($item in Get-ChildItem -LiteralPath $directory -Force) {
-            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-                throw "Game configuration directories must contain only regular files: $($item.FullName)"
+    if ($Game -and $Game.PSObject.Properties['configurations'] -and $null -ne $Game.configurations) {
+        foreach ($entry in @($Game.configurations)) {
+            if ($null -eq $entry -or
+                $entry.schema -isnot [string] -or $entry.data -isnot [string] -or $entry.output -isnot [string] -or
+                $entry.schema -notmatch '^configuration/.+\.json$' -or $entry.schema -match '(^|[/\\])\.\.([/\\]|$)' -or
+                $entry.data -notmatch '^configuration/.+$' -or $entry.data -match '(^|[/\\])\.\.([/\\]|$)' -or
+                $entry.output -notmatch '^Runtime/Generated/.+$' -or $entry.output -match '(^|[/\\])\.\.([/\\]|$)') {
+                throw "Invalid configuration group in game.json for $Name."
+            }
+            $output = [IO.Path]::GetFullPath((Join-Path $application $entry.output))
+            $outputKey = $output.ToLowerInvariant()
+            if ($seenOutputs.ContainsKey($outputKey)) {
+                throw "Duplicate configuration output directory in game.json for ${Name}: $($entry.output)"
+            }
+            $seenOutputs[$outputKey] = $true
+            $groups += [pscustomobject]@{
+                Schema = [IO.Path]::GetFullPath((Join-Path $gameRoot $entry.schema))
+                Data = [IO.Path]::GetFullPath((Join-Path $gameRoot $entry.data))
+                Output = $output
             }
         }
     }
-    $arguments = @('run', '--project', (Join-Path $PSScriptRoot 'ConfigGen/AwithGameFrame.ConfigGen.csproj'),
-        '--configuration', 'Release', '--', $schema, $data, $output)
-    if ($Verify) { $arguments += '--check' }
-    try { Invoke-DotNet $arguments }
-    catch { throw "Configuration for $Name failed. After updating source data, run game.ps1 config -Name $Name. $($_.Exception.Message)" }
+    return $groups
+}
+
+function Test-GameConfiguration($Game = $null) {
+    if ((Test-Path -LiteralPath (Join-Path $gameRoot 'configuration/schema.json')) -or
+        (Test-Path -LiteralPath (Join-Path $gameRoot 'configuration/copies.json'))) {
+        return $true
+    }
+    if ($null -eq $Game) {
+        $manifest = Join-Path $gameRoot 'game.json'
+        if (Test-Path -LiteralPath $manifest -PathType Leaf) {
+            $Game = [IO.File]::ReadAllText($manifest) | ConvertFrom-Json
+        }
+    }
+    return ($null -ne $Game -and $Game.PSObject.Properties['configurations'] -and @($Game.configurations).Count -gt 0)
+}
+
+function Invoke-GameConfiguration($Game, [bool]$Verify) {
+    $groups = @(Get-GameConfigurationGroups $Game)
+    if ($groups.Count -eq 0) {
+        if (Test-Path -LiteralPath (Join-Path $gameRoot 'configuration/copies.json')) {
+            Invoke-GameConfigurationCopies $Game $Verify
+            return
+        }
+        throw "Game configuration needs configuration/schema.json and configuration/Data (or configurations in game.json): $gameRoot"
+    }
+    foreach ($group in $groups) {
+        foreach ($path in @($group.Schema, $group.Data, $group.Output)) { Assert-NoReparsePoint $path }
+        if (-not (Test-Path -LiteralPath $group.Schema -PathType Leaf) -or -not (Test-Path -LiteralPath $group.Data -PathType Container)) {
+            throw "Game configuration group needs schema and Data directory: $($group.Schema)"
+        }
+        foreach ($directory in @($group.Data, $group.Output)) {
+            if (-not (Test-Path -LiteralPath $directory -PathType Container)) { continue }
+            foreach ($item in Get-ChildItem -LiteralPath $directory -Force) {
+                if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                    throw "Game configuration directories must contain only regular files: $($item.FullName)"
+                }
+            }
+        }
+        $arguments = @('run', '--project', (Join-Path $PSScriptRoot 'ConfigGen/AwithGameFrame.ConfigGen.csproj'),
+            '--configuration', 'Release', '--', $group.Schema, $group.Data, $group.Output)
+        if ($Verify) { $arguments += '--check' }
+        try { Invoke-DotNet $arguments }
+        catch { throw "Configuration for $Name failed. After updating source data, run game.ps1 config -Name $Name. $($_.Exception.Message)" }
+    }
     Invoke-GameConfigurationCopies $Game $Verify
 }
 

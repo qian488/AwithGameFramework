@@ -347,8 +347,15 @@ Push-Location $repositoryRoot
 try {
     & (Join-Path $PSScriptRoot 'generate-config.ps1') -Check
     foreach ($gameDirectory in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'games') -Directory) {
+        $gameManifestPath = Join-Path $gameDirectory.FullName 'game.json'
+        $hasDeclaredConfigs = $false
+        if (Test-Path -LiteralPath $gameManifestPath -PathType Leaf) {
+            $gameManifest = [IO.File]::ReadAllText($gameManifestPath) | ConvertFrom-Json
+            $hasDeclaredConfigs = $gameManifest.PSObject.Properties['configurations'] -and @($gameManifest.configurations).Count -gt 0
+        }
         if ((Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/schema.json')) -or
-            (Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/copies.json'))) {
+            (Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'configuration/copies.json')) -or
+            $hasDeclaredConfigs) {
             & (Join-Path $PSScriptRoot 'game.ps1') config -Name $gameDirectory.Name -Check
         }
         $hasProtoSchema = Test-Path -LiteralPath (Join-Path $gameDirectory.FullName 'protocol/schema.json') -PathType Leaf

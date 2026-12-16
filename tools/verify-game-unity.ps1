@@ -14,7 +14,9 @@ param(
     [string]$AtlasSpec,
     [switch]$KeepProject,
     [string[]]$AdditionalBuildScenes = @(),
-    [switch]$ReleasePlayer
+    [switch]$ReleasePlayer,
+    [switch]$CleanRelease,
+    [string[]]$ExtraScriptingDefines = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -59,6 +61,21 @@ if ($AdditionalBuildScenes.Count -and (!$BuildScene -or $PlayerTarget -eq 'WeCha
 }
 if ($ReleasePlayer -and (!$BuildScene -or $PlayerTarget -eq 'WeChatMiniGame')) {
     throw '-ReleasePlayer requires -BuildScene and a Unity Player target.'
+}
+if ($CleanRelease -and (!$BuildScene -or $PlayerTarget -eq 'WeChatMiniGame')) {
+    throw '-CleanRelease requires -BuildScene and a Unity Player target.'
+}
+if ($ExtraScriptingDefines.Count -and (!$BuildScene -or $PlayerTarget -eq 'WeChatMiniGame')) {
+    throw '-ExtraScriptingDefines requires -BuildScene and a Unity Player target.'
+}
+$effectiveDefines = @()
+foreach ($define in $ExtraScriptingDefines) {
+    if ([string]::IsNullOrWhiteSpace($define)) { continue }
+    if ($define -notmatch '^[A-Za-z_][A-Za-z0-9_]*$') { throw "Invalid scripting define symbol: $define" }
+    if ($effectiveDefines -notcontains $define) { $effectiveDefines += $define }
+}
+if ($CleanRelease -and ($effectiveDefines -notcontains 'AWITH_STRIP_VERIFICATION')) {
+    $effectiveDefines += 'AWITH_STRIP_VERIFICATION'
 }
 $buildScenes = @($BuildScene) + $AdditionalBuildScenes
 foreach ($scene in $buildScenes) {
@@ -124,12 +141,16 @@ internal static class AwithGameWorkspaceProbe
         var target = (BuildTarget)Enum.Parse(typeof(BuildTarget), Read("-awith-game-build-target"));
         if (target == BuildTarget.WebGL)
             PlayerSettings.SetScriptingBackend(UnityEditor.Build.NamedBuildTarget.WebGL, ScriptingImplementation.IL2CPP);
-        var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions
+        var options = new BuildPlayerOptions
         {
             scenes = Read("-awith-game-scene").Split('|'), locationPathName = Read("-awith-game-player"),
             target = target, options = Array.IndexOf(Environment.GetCommandLineArgs(), "-awith-game-release") >= 0
                 ? BuildOptions.None : BuildOptions.Development
-        });
+        };
+        string defines = Read("-awith-game-defines");
+        if (!string.IsNullOrEmpty(defines))
+            options.extraScriptingDefines = defines.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
+        var report = BuildPipeline.BuildPlayer(options);
         if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
             throw new InvalidOperationException(target + " player build: " + report.summary.result);
     }
@@ -197,7 +218,8 @@ $summary = [ordered]@{
     importVerified = $false; importLog = (Join-Path $evidence 'import.log'); portableBuildManifest = $portableBuildManifest
     testsRequested = [bool]$RunTests; testsRun = $false; testMode = $TestMode; testFilter = $TestFilter; tests = $testReports
     buildScene = $BuildScene; buildScenes = @($buildScenes | Where-Object { $_ }); playerTarget = $(if ($BuildScene) { $PlayerTarget })
-    buildVerified = $false; releasePlayer = [bool]$ReleasePlayer
+    buildVerified = $false; releasePlayer = [bool]($ReleasePlayer -or $CleanRelease); cleanRelease = [bool]$CleanRelease
+    extraScriptingDefines = @($effectiveDefines)
     buildLog = $null; player = $null
     verificationProject = $isolated; verificationProjectRetained = [bool]$KeepProject; verificationIdentity = $identityPath
     runtimeVerified = $false; manualReview = 'not-run'
@@ -341,13 +363,23 @@ try {
         $buildArguments = @('-quit', '-buildTarget', $editorTarget, '-executeMethod', $buildMethod,
             '-awith-game-build-target', $nativeTarget,
             '-awith-game-scene', ($buildScenes -join '|'), '-awith-game-player', $buildOutput)
-        if ($ReleasePlayer) { $buildArguments += '-awith-game-release' }
+        if ($ReleasePlayer -or $CleanRelease) { $buildArguments += '-awith-game-release' }
+        if ($effectiveDefines.Count -gt 0) { $buildArguments += @('-awith-game-defines', ($effectiveDefines -join ';')) }
         Invoke-Unity 'Player-build' $buildArguments
         $player = if ($isWeChat) { Join-Path $buildOutput 'minigame' } else { $buildOutput }
         $entryPoint = if ($isWebGL) { Join-Path $player 'index.html' } else { $player }
         if ($isWeChat) { $entryPoint = Join-Path $player 'game.js' }
         if (-not (Test-Path -LiteralPath $entryPoint -PathType Leaf)) {
             throw "Unity did not produce the $PlayerTarget Player entry point. Inspect $buildLog"
+        }
+        if ($CleanRelease -and $PlayerTarget -eq 'Windows64') {
+            $managedDir = Join-Path (Split-Path -Parent $player) ("$Name" + '_Data/Managed')
+            if (Test-Path -LiteralPath $managedDir -PathType Container) {
+                $leaked = @(Get-ChildItem -LiteralPath $managedDir -Filter '*Verification*.dll' -File)
+                if ($leaked.Count -gt 0) {
+                    throw "CleanRelease Player must not include verification assemblies: $($leaked.Name -join ', ')"
+                }
+            }
         }
         Write-Host "$PlayerTarget Player built: $player"
         $summary.buildVerified = $true
