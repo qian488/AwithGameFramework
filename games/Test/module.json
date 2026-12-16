@@ -15,7 +15,7 @@
         "games/Test/configuration/schema.json",
         "games/Test/protocol/README.md",
         "games/Test/server/Test.Server/README.md",
-        "games/Test/verify-online.mjs",
+        "games/Test/scripts/verify/verify-online.mjs",
         "games/Test/design/pvp-framework-validation/integration.md",
         "games/Test/design/pvp-framework-validation/replay-evidence.md",
         "games/Test/design/contract-save-compatibility/verification.md",
@@ -36,8 +36,8 @@
         "games/Test/design/trunk-reproduction/local-activities.md",
         "games/Test/design/trunk-reproduction/alien-realm.md",
         "games/Test/design/trunk-reproduction/main-journey.md",
-        "games/Test/verify-m098.mjs",
-        "games/Test/verify-trunk-duel-webgl.mjs"
+        "games/Test/scripts/verify/verify-m098.mjs",
+        "games/Test/scripts/verify/verify-trunk-duel-webgl.mjs"
                     ],
     "readme":  "games/Test/README.md",
     "dependencies":  [

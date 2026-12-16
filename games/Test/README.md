@@ -9,7 +9,9 @@ Test 是用来检验框架开发流程的演示工程。粒子演示验证公式
 
 ## 验证脚本分层清单
 
-| 类别 | 脚本 | 说明 |
+全部验证脚本收口在 [scripts/verify/](scripts/verify/README.md)，设计文档索引见 [design/](design/README.md)。
+
+| 类别 | 脚本（位于 `scripts/verify/`） | 说明 |
 | --- | --- | --- |
 | **框架核心探针** | `verify-online.mjs` | 长连接、断线恢复与服务端发布包探针（CI `test-integration` 运行） |
 | **框架核心探针** | `verify-pvp.mjs` | 帧同步 / 状态同步与网络故障探针 |
@@ -178,7 +180,7 @@ Test 的 Unity 工程用 Input System 读取手柄，将手柄和既有键鼠映
 
 在营地或委托暂停时点击「设置」。语言可切换中英文，音乐和音效可分别调整。点击暂停键的当前值后输入字母键、`Esc` 或空格，再点击「应用并保存」。设置会用于当前战斗和之后载入的委托。若按键已被占用，窗口显示冲突。若写盘失败，当前会话继续使用已应用的值，可在窗口内重试保存。
 
-偏好存放在 `Application.persistentDataPath/RainPassSettings`，使用 `-contract-data` 时随隔离数据目录保存。营地持有设置服务，战斗宿主接收偏好并应用到输入和程序化音轨。文案在 [RainPassPreferences](src/Test.Application/Runtime/Combat/RainPassPreferences.cs) 中维护，缺少的中文词条回退到英文。布局在 `Assets/Resources/RainPassContract/Settings.prefab` 中维护。字体是 Noto Sans SC Regular 的 OFL 子集，新增中文文案时需检查子集字符覆盖。
+偏好存放在 `Application.persistentDataPath/RainPassSettings`，使用 `-contract-data` 时随隔离数据目录保存。营地持有设置服务，战斗宿主接收偏好并应用到输入和程序化音轨。文案在 [RainPassPreferences](src/Test.Application/Runtime/Combat/Contracts/RainPassPreferences.cs) 中维护，缺少的中文词条回退到英文。布局在 `Assets/Resources/RainPassContract/Settings.prefab` 中维护。字体是 Noto Sans SC Regular 的 OFL 子集，新增中文文案时需检查子集字符覆盖。
 
 Windows Player 回归沿用下方下载委托的构建和发布步骤，在 `verify-contract-downloads.mjs` 命令末尾追加 `--settings`。它使用隔离存档，验证保存失败重试、跨场景应用、离线重开、输入模态和音轨增益。人工检查从营地进入 Play，试听暂停前后各音轨，实际操作重绑和长按移动键。
 
@@ -288,7 +290,7 @@ node games/Test/verify-expedition-webgl.mjs --player '<WebGL 输出目录>' --br
 
 原版 Rain Pass、杉林、盐风堤和余烬铸造厂各有一首循环配乐，分别使用弹拨、长笛、钟音和较低沉的金属音色。每张图都有自己的环境声和脚步音色。敌人出招时鼓点逐渐进入，Boss 区保留底鼓，胜负结算播放独立短曲。切换地图时停止上一张图的音乐和环境声。
 
-战斗音效覆盖剑、长柄和重武器挥动、格挡、弹反、破势、倒地、处决、闪避、开闸、拉弓、放箭和命中。常用音效在三个合成版本之间轮换。在 `Rain Pass` 根节点的 Inspector 用 `Sound Volume` 调整总音量，用 `Music Volume` 单独调整配乐和胜负短曲。旋律与编排位于 [PassScore.cs](client/Unity/Assets/Scripts/Combat/PassScore.cs)，音效合成位于 [PassSound.cs](client/Unity/Assets/Scripts/Combat/PassSound.cs)。
+战斗音效覆盖剑、长柄和重武器挥动、格挡、弹反、破势、倒地、处决、闪避、开闸、拉弓、放箭和命中。常用音效在三个合成版本之间轮换。在 `Rain Pass` 根节点的 Inspector 用 `Sound Volume` 调整总音量，用 `Music Volume` 单独调整配乐和胜负短曲。旋律与编排位于 [PassScore.cs](client/Unity/Assets/Scripts/Combat/Arena/PassScore.cs)，音效合成位于 [PassSound.cs](client/Unity/Assets/Scripts/Combat/Arena/PassSound.cs)。
 
 ### 环境资产工作流
 

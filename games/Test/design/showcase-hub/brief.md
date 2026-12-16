@@ -4,7 +4,7 @@ Windows Player 冷启动后显示四张玩法卡片。玩家可用鼠标、键�
 
 ## 选题依据
 
-Test 的 Windows 默认构建场景首项是 SampleScene。特效库和雨夜营地有独立场景，BBads 退出固定返回 SampleScene，擂台赛从 CombatShowcase 的 Online PvP 进入。BBads 导航与雨夜营地分别创建场景服务。玩家从同一个 Player 依次试玩这四项，可以实际检验顶层导航与玩法内部转场能否配合，以及失败后是否还能进入另一玩法。 [演示入口](../../README.md#演示场景) · [构建场景列表](../../client/Unity/ProjectSettings/EditorBuildSettings.asset) · [BBads 转场](../../client/Unity/Assets/BBads/Runtime/UI/BBadsSceneActions.cs) · [雨夜营地](../../client/Unity/Assets/Scripts/Combat/RainPassCamp.cs) · [擂台赛](../dual-mode-tournament/brief.md)
+Test 的 Windows 默认构建场景首项是 SampleScene。特效库和雨夜营地有独立场景，BBads 退出固定返回 SampleScene，擂台赛从 CombatShowcase 的 Online PvP 进入。BBads 导航与雨夜营地分别创建场景服务。玩家从同一个 Player 依次试玩这四项，可以实际检验顶层导航与玩法内部转场能否配合，以及失败后是否还能进入另一玩法。 [演示入口](../../README.md#演示场景) · [构建场景列表](../../client/Unity/ProjectSettings/EditorBuildSettings.asset) · [BBads 转场](../../client/Unity/Assets/BBads/Runtime/UI/BBadsSceneActions.cs) · [雨夜营地](../../client/Unity/Assets/Scripts/Combat/Camp/RainPassCamp.cs) · [擂台赛](../dual-mode-tournament/brief.md)
 
 ## 玩家流程
 

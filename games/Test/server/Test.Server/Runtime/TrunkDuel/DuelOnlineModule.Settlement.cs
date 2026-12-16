@@ -95,8 +95,8 @@ namespace Test.Server.TrunkDuel
                 profiles.SettleAsync(intent.Second, intent.MatchId, Outcome(intent.Winner, 1), token, intent.CompletedAt, intent.First,
                     competitive: intent.Competitive));
             await Task.WhenAll(
-                SaveReplayAsync(intent.First, intent.MatchId, intent.ReplayJson, intent.CompletedAt, 0, receipts[0].Competitive, token),
-                SaveReplayAsync(intent.Second, intent.MatchId, intent.ReplayJson, intent.CompletedAt, 1, receipts[1].Competitive, token));
+                replayArchive.SaveAsync(intent.First, intent.MatchId, intent.ReplayJson, intent.CompletedAt, 0, receipts[0].Competitive, token),
+                replayArchive.SaveAsync(intent.Second, intent.MatchId, intent.ReplayJson, intent.CompletedAt, 1, receipts[1].Competitive, token));
             await store.DeleteAsync(0, token);
             try { Directory.Delete(store.RootDirectory); }
             catch (IOException) { }
@@ -121,7 +121,7 @@ namespace Test.Server.TrunkDuel
         }
 
         private PendingSettlement CreateIntent(Room room) => new(room.MatchId, room.Seats[0].Profile,
-            room.Seats[1].Profile, room.Match.Winner, room.CompletedAt.Value, Competitive: true, ReplayJson: PrepareReplay(room));
+            room.Seats[1].Profile, room.Match.Winner, room.CompletedAt.Value, Competitive: true, ReplayJson: replayArchive.Serialize(room.MatchId, room.Replay));
 
         private sealed record PendingSettlement(Guid MatchId, string First, string Second, int Winner, DateTimeOffset CompletedAt,
             bool Competitive = false, string ReplayJson = null);

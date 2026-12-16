@@ -13,7 +13,7 @@
 
 现有真实双客户端验证已经分别跑通 Rain Pass 的输入帧与哈希检查，以及 BBads 的服务端推进与快照恢复。服务端集成测试也明确验证了进程重启后原对局凭据失效。现在把两种玩法串在同一赛程里，可以测试同一玩家身份跨对局、旧消息隔离、结果落盘与状态恢复。 [PvP 实测](../../../../docs/validation/latest.md) · [重启测试](../../server/Test.Server.Tests/PvpServerIntegrationTests.cs)
 
-Test 的委托成绩已经用 `VersionedSaveService` 持久化，委托回放已有内容指纹。擂台赛需要进一步验证，在一个结果同时影响比分、下一阶段和战报时，服务端能否让三者一起恢复。优先复用现有存储、协议生成和实时客户端入口。实现中如果出现存储提交、消息分发或后台验证的具体缺口，用可复现的用例判断是否由公共框架补齐。 [成绩服务](../../server/Test.Server/Runtime/ContractScoresModule.cs) · [委托回放](../../src/Test.Application/Runtime/Combat/ContractReplayStore.cs) · [已有 PvP 框架反馈](../pvp-framework-validation/framework-feedback.md)
+Test 的委托成绩已经用 `VersionedSaveService` 持久化，委托回放已有内容指纹。擂台赛需要进一步验证，在一个结果同时影响比分、下一阶段和战报时，服务端能否让三者一起恢复。优先复用现有存储、协议生成和实时客户端入口。实现中如果出现存储提交、消息分发或后台验证的具体缺口，用可复现的用例判断是否由公共框架补齐。 [成绩服务](../../server/Test.Server/Runtime/ContractScoresModule.cs) · [委托回放](../../src/Test.Application/Runtime/Combat/Contracts/ContractReplayStore.cs) · [已有 PvP 框架反馈](../pvp-framework-validation/framework-feedback.md)
 
 ## 职责与任务依赖
 

@@ -4,7 +4,7 @@
 
 ## 选题依据
 
-现有雨夜委托通过 RainPassGamepad 把键鼠和 Gamepad.current 读数合成一份输入，CombatRun.Step 每步接收一名玩家的移动、朝向和防御。两个连接到同一个 Player 的手柄没有独立席位。已有 Rain Pass PvP 实测则由两个 Windows Player 各控制自己的席位。双人同屏会让两人同时在同一进程操作，还要共用镜头和菜单，因此能检验设备归属、动作隔离和两套输入上下文同时活动时的生命周期。 [委托手柄入口](../../README.md#手柄委托) · [现有手柄映射](../../client/Unity/Assets/Scripts/Combat/RainPassGamepad.cs) · [近战编排](../../src/Test.Application/Runtime/Combat/CombatRun.cs) · [双客户端验证](../pvp-framework-validation/integration.md)
+现有雨夜委托通过 RainPassGamepad 把键鼠和 Gamepad.current 读数合成一份输入，CombatRun.Step 每步接收一名玩家的移动、朝向和防御。两个连接到同一个 Player 的手柄没有独立席位。已有 Rain Pass PvP 实测则由两个 Windows Player 各控制自己的席位。双人同屏会让两人同时在同一进程操作，还要共用镜头和菜单，因此能检验设备归属、动作隔离和两套输入上下文同时活动时的生命周期。 [委托手柄入口](../../README.md#手柄委托) · [现有手柄映射](../../client/Unity/Assets/Scripts/Combat/Arena/RainPassGamepad.cs) · [近战编排](../../src/Test.Application/Runtime/Combat/CombatRun.cs) · [双客户端验证](../pvp-framework-validation/integration.md)
 
 ## 玩家体验
 

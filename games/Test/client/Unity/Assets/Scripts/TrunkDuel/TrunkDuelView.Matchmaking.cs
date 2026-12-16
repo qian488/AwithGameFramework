@@ -231,7 +231,7 @@ namespace Test.Client.TrunkDuel
                 row.GetComponent<LayoutElement>().preferredHeight = 44;
                 AddText(row, "M001 Match History Entry " + index, caption, 44).GetComponent<LayoutElement>().flexibleWidth = 4;
                 AddButton(row, "M001 Watch Replay " + index, "Replay",
-                    () => BeginReplay(name, entry, () => RenderMatchHistory(name, matches, offset)))
+                    () => replayPanel.Begin(name, entry, () => RenderMatchHistory(name, matches, offset)))
                     .GetComponent<LayoutElement>().flexibleWidth = 1;
             }
 

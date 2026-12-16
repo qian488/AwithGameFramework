@@ -4,7 +4,7 @@
 
 ## 选题依据
 
-擂台赛已经通过两个 Windows Player 的赛程验证。现有大厅和战报由 `PvpClientShowcase` 通过 IMGUI 绘制，连续运行验证覆盖了比分、恢复和战报数据，布局与可读性留给了人工。选用这个页面可以让原型针对实际状态及交互，并把长玩家名、掉线提示和战报滚动纳入自动验收。 [擂台赛界面](../../client/Unity/Assets/Scripts/Combat/PvpClientShowcase.Tournament.cs) · [现有验收记录](../../../../docs/validation/latest.md)
+擂台赛已经通过两个 Windows Player 的赛程验证。现有大厅和战报由 `PvpClientShowcase` 通过 IMGUI 绘制，连续运行验证覆盖了比分、恢复和战报数据，布局与可读性留给了人工。选用这个页面可以让原型针对实际状态及交互，并把长玩家名、掉线提示和战报滚动纳入自动验收。 [擂台赛界面](../../client/Unity/Assets/Scripts/Combat/Pvp/PvpClientShowcase.Tournament.cs) · [现有验收记录](../../../../docs/validation/latest.md)
 
 DevPanel 已能按游戏选择构建、同步和检查，路线图也已列出可编辑、可版本化的 Web 原型。Test 的委托面板已经具备 uGUI Prefab 和后台 Overlay 截图流程。这个试点要验证从 Web 编辑到原生资源交付的一段缺口，包括更新设计时能否保住场景引用，以及浏览器预览通过后能否在真实 Unity 布局中复验。 [DevPanel](../../../../tools/DevPanel/README.md) · [路线图](../../../../docs/roadmap.md#长期方向与待定事项) · [Rain Pass 界面验证](../../README.md#雨夜委托)
 

@@ -95,7 +95,7 @@ namespace Test.Server.TrunkDuel
             do { code = Convert.ToHexString(RandomNumberGenerator.GetBytes(4)); }
             while (rooms.ContainsKey(code));
 
-            var match = new DuelSession(rules, MatchSeed, versusHuman: true);
+            var match = new DuelSession(rules, DuelReplayArchive.MatchSeed, versusHuman: true);
             if (profile != null)
                 match.TrySetRoster(0, useFormation ? profile.CreateFormationRoster(rules) : profile.CreateRoster(rules));
             var room = new Room(code, match, new Seat(0, clock, profile?.Name));
@@ -108,7 +108,7 @@ namespace Test.Server.TrunkDuel
             if (room.QueueEntries == null || room.Match.Phase != DuelPhase.WaitingForOpponent) return;
             seat.AssignmentAcknowledged = true;
             if (room.Seats.All(member => member.AssignmentAcknowledged) && room.Match.Start())
-                StartReplay(room, new[] { room.Match.Player.Roster.ToArray(), room.Match.Opponent.Roster.ToArray() });
+                room.Replay = DuelReplayArchive.Begin(room.Match, new[] { room.Match.Player.Roster.ToArray(), room.Match.Opponent.Roster.ToArray() });
         }
 
         private IResult CancelMatch(CancelQueueRequest request)
@@ -189,10 +189,10 @@ namespace Test.Server.TrunkDuel
             }
         }
 
-        private Task<IResult> HistoryAsync(ProfileRequest request, CancellationToken token) =>
+        private Task<IResult> HistoryAsync(DuelProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.HistoryAsync(request.Profile, token));
 
-        private Task<IResult> LeaderboardAsync(ProfileRequest request, CancellationToken token) =>
+        private Task<IResult> LeaderboardAsync(DuelProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.CompetitiveLeaderboardAsync(request.Profile, token));
 
         private Task<IResult> ClaimSeasonTaskAsync(SeasonTaskRequest request, CancellationToken token)

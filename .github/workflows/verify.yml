@@ -205,7 +205,7 @@ jobs:
           ./tools/game.ps1 publish-server -Name Test -Configuration Release -Version ci
           $server = 'artifacts/games/Test/Release/server/ci'
           Copy-Item -LiteralPath "$server/server-package.json" -Destination artifacts/TestResults/Test
-          node games/Test/verify-online.mjs "$server/Test.Server.dll" artifacts/TestResults/Test/Online
+          node games/Test/scripts/verify/verify-online.mjs "$server/Test.Server.dll" artifacts/TestResults/Test/Online
       - name: Publish Test TRX summary and failure annotations
         if: always()
         run: ./tools/report-trx-summary.ps1 -ResultsDirectory artifacts/TestResults/Test -Title 'Test Workspace Integration'

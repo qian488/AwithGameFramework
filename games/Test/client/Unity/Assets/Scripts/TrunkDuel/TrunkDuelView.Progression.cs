@@ -33,6 +33,22 @@ namespace Test.Client.TrunkDuel
         private bool showingProfile;
         private int progressionVersion;
         internal string TrialDataDirectory { get; set; }
+        internal bool IsMounted => mounted;
+        internal bool IsProgressionOpen => ProgressionOpen;
+        internal bool IsProgressionBusy => progressionBusy;
+        internal int ProgressionVersion => progressionVersion;
+        internal RectTransform ProgressionRows => progressionRows;
+        internal DuelProfile CurrentProfile => profile;
+        internal Test.Domain.TrunkDuel.DuelRules SoloRules => soloMatch.Rules;
+        internal bool IsProgressionPage(int view) => mounted && ProgressionOpen && progressionVersion == view;
+        internal bool IsProfileProgressionPage(string name, int view) => mounted && profile?.Name == name && ProgressionOpen && progressionVersion == view;
+        internal void OpenProgressionPage(string title) => OpenProgression(title);
+        internal void SetProgressionStatus(string text) => progressionStatus.text = text;
+        internal void SetProfileSnapshot(DuelProfile value) => SetDuelProfile(value);
+        internal void ShowProfilePage() => RenderProfile();
+        internal Task RunProgressionOperationAsync(Func<Task> action) => RunProgressionAsync(action);
+        internal RectTransform CreateProfileButtonRow(string name) => AddProfileButtonRow(name);
+        internal void FocusControl(GameObject control) => input.SetSelectedGameObject(control);
         private bool ProgressionOpen => progressionPanel != null && progressionPanel.activeSelf;
         private bool CanClaimMatch => !isQueuedRoom && OnlineState?.Match.Phase == DuelPhase.Finished &&
             profile != null && string.Equals(profile.Name, OnlineSeatedProfileName, StringComparison.OrdinalIgnoreCase);
@@ -227,11 +243,23 @@ namespace Test.Client.TrunkDuel
             public string Accent = "";
         }
 
+        private void TryStartProfileTrial(int id)
+        {
+            if (!trialSession.Catalog.TryGet(id, out var trial) ||
+                !TryLoadTrialTheme(trial.ThemeKey, out var colors)) return;
+            if (!trialSession.TryStart(id, profile?.CreateFormationRoster(soloMatch.Rules))) return;
+            if (!trialActive) soloMatch = Match;
+            collectionPanel.RecordTrialProfile(profile?.Name);
+            trialActive = true;
+            board.SetTheme(colors.Background, colors.Panel, colors.Accent);
+            UseTrialMatch();
+        }
+
         private Task SettleTrialAsync() => RunProgressionAsync(async () =>
         {
             var result = await trialSession.SettleAsync(OnlineLifetimeToken);
             if (!mounted || !trialActive) return;
-            bool synced = await SyncTrialCollectionAsync(result);
+            bool synced = await collectionPanel.SyncTrialResultAsync(result);
             if (!mounted || !trialActive) return;
             feedback = $"Trial complete: {result.Stars} / 3 stars. Best: {result.BestStars} / 3.";
             if (!synced) feedback += " Open Hero collection to retry profile sync.";
@@ -270,13 +298,13 @@ namespace Test.Client.TrunkDuel
                 _ = ChangeProfileAsync(() => OnlineClient.SaveCandidatesAsync(profile.Name,
                     profile.Candidates.Skip(1).Concat(profile.Candidates.Take(1)).ToArray(), OnlineLifetimeToken)));
             string activityProfile = profile.Name;
-            AddButton(rosterActions, "M001 Activities", "Activities", () => _ = OpenActivitiesAsync(activityProfile));
+            AddButton(rosterActions, "M001 Activities", "Activities", () => _ = activitiesPanel.OpenAsync(activityProfile));
             AddButton(rosterActions, "M001 Alien Realm", "Alien Realm", () => _ = OpenRealmAsync(activityProfile))
                 .interactable = CanEnterRealm;
-            AddButton(rosterActions, "M001 Journey", "Main Journey", () => _ = LoadJourneyAsync(activityProfile));
+            AddButton(rosterActions, "M001 Journey", "Main Journey", () => _ = journeyPanel.OpenAsync(activityProfile));
             var profileActions = AddProfileButtonRow("M001 Profile Actions");
             AddButton(profileActions, "M001 Match History", "Match history", () => _ = OpenMatchHistoryAsync());
-            AddCollectionEntry(profileActions);
+            collectionPanel.AddProfileEntry(profileActions);
             if (profile.Competitive != null)
             {
                 AddButton(profileActions, "M001 Season Tasks", "Season tasks", RenderCompetitiveTasks);
@@ -373,65 +401,16 @@ namespace Test.Client.TrunkDuel
             Render();
         }
 
-        private static RectTransform AddRect(Transform parent, string name)
-        {
-            var rect = new GameObject(name, typeof(RectTransform)).GetComponent<RectTransform>();
-            rect.SetParent(parent, false);
-            return rect;
-        }
+        private static RectTransform AddRect(Transform parent, string name) =>
+            TrunkDuelUiWidgets.AddRect(parent, name);
 
-        private static Text AddText(Transform parent, string name, string caption, float height)
-        {
-            var rect = AddRect(parent, name);
-            rect.gameObject.AddComponent<LayoutElement>().preferredHeight = height;
-            var text = rect.gameObject.AddComponent<Text>();
-            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            text.fontSize = 19;
-            text.color = new Color32(231, 244, 226, 255);
-            text.alignment = TextAnchor.MiddleCenter;
-            text.raycastTarget = false;
-            text.text = caption;
-            return text;
-        }
+        private static Text AddText(Transform parent, string name, string caption, float height) =>
+            TrunkDuelUiWidgets.AddText(parent, name, caption, height);
 
-        private static Button AddButton(Transform parent, string name, string caption, Action action)
-        {
-            var rect = AddRect(parent, name);
-            rect.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = new Color32(73, 113, 91, 255);
-            var button = rect.gameObject.AddComponent<Button>();
-            button.targetGraphic = image;
-            button.onClick.AddListener(() => action());
-            var label = AddText(rect, name + " Caption", caption, 40).rectTransform;
-            label.anchorMin = Vector2.zero;
-            label.anchorMax = Vector2.one;
-            label.offsetMin = label.offsetMax = Vector2.zero;
-            return button;
-        }
+        private static Button AddButton(Transform parent, string name, string caption, Action action) =>
+            TrunkDuelUiWidgets.AddButton(parent, name, caption, action);
 
-        private static InputField AddInput(Transform parent, string name)
-        {
-            var rect = AddRect(parent, "M001 Profile Name");
-            rect.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
-            var image = rect.gameObject.AddComponent<Image>();
-            image.color = new Color32(47, 79, 63, 255);
-            var field = rect.gameObject.AddComponent<InputField>();
-            var value = AddText(rect, "Name", "", 40);
-            var placeholder = AddText(rect, "Placeholder", "Local profile name", 40);
-            foreach (var element in new[] { value.rectTransform, placeholder.rectTransform })
-            {
-                element.anchorMin = Vector2.zero;
-                element.anchorMax = Vector2.one;
-                element.offsetMin = element.offsetMax = Vector2.zero;
-            }
-            placeholder.color = new Color32(166, 189, 174, 255);
-            field.targetGraphic = image;
-            field.textComponent = value;
-            field.placeholder = placeholder;
-            field.characterLimit = 24;
-            field.text = name;
-            return field;
-        }
+        private static InputField AddInput(Transform parent, string name) =>
+            TrunkDuelUiWidgets.AddInput(parent, name);
     }
 }

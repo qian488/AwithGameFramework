@@ -27,6 +27,10 @@ namespace Test.Client.TrunkDuel
         private const double SecondsPerTick = 1d / DuelSession.TicksPerSecond;
         private DuelBoardUi board;
         private EventSystem input;
+        private TrunkDuelActivitiesPanel activitiesPanel;
+        private TrunkDuelJourneyPanel journeyPanel;
+        private TrunkDuelReplayPanel replayPanel;
+        private TrunkDuelCollectionPanel collectionPanel;
         private Action returnToHub;
         private Action<string> rememberDuelProfile;
         private bool leavingStandalone;
@@ -79,7 +83,12 @@ namespace Test.Client.TrunkDuel
             var trialConfiguration = await scope.LoadAsync<TextAsset>(TrialConfigurationKey, token);
             var collection = await scope.LoadAsync<TextAsset>(HeroCollectionKey, token);
             trialConfigurationBytes = trialConfiguration.Value.bytes;
-            heroCollectionCatalog = HeroCollectionCatalog.Load(collection.Value.text);
+            var heroCollectionCatalog = HeroCollectionCatalog.Load(collection.Value.text);
+            activitiesPanel = new TrunkDuelActivitiesPanel(this);
+            journeyPanel = new TrunkDuelJourneyPanel(this);
+            replayPanel = new TrunkDuelReplayPanel(this);
+            collectionPanel = new TrunkDuelCollectionPanel(this);
+            collectionPanel.SetCatalog(heroCollectionCatalog);
             var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, heroCollectionCatalog, token);
             token.ThrowIfCancellationRequested();
             Match = new DuelSession(rules, Seed);

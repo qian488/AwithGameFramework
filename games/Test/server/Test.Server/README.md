@@ -15,7 +15,7 @@ Tick 使用固定秒数并有限追赶；严重卡顿时丢弃积压并写警告
 本机联调使用 `OnlineProbePort` 启用探针。`/healthz` 返回进程健康状态，`/readyz` 在全部宿主模块启动后返回 200，启动或停止期间返回 503。`/status` 返回相同状态字段。验证脚本启动进程，检查健康、就绪、心跳、命令、按序推送和断线后补查。使用 Node 22+，传入已构建的 Test.Server DLL 和新报告目录。
 
 ```powershell
-node games/Test/verify-online.mjs artifacts/bin/Test.Server/Debug/net8.0/Test.Server.dll artifacts/TestOnlineCheck
+node games/Test/scripts/verify/verify-online.mjs artifacts/bin/Test.Server/Debug/net8.0/Test.Server.dll artifacts/TestOnlineCheck
 ```
 
 ## M001 本机双人
@@ -59,8 +59,8 @@ Test.Server 的探针、PvP 和成绩服务分别在各自端口监听 IPv4 回�
 
 ```powershell
 dotnet '<Test.Server.dll>' --config '<staging.json>'
-node games/Test/verify-online.mjs --url 'https://127.0.0.1:17820/' '<新证据目录>'
-node games/Test/verify-pvp.mjs --url 'https://127.0.0.1:17840/' '<Windows Release Player>' '<新证据目录>' rain-pass
+node games/Test/scripts/verify/verify-online.mjs --url 'https://127.0.0.1:17820/' '<新证据目录>'
+node games/Test/scripts/verify/verify-pvp.mjs --url 'https://127.0.0.1:17840/' '<Windows Release Player>' '<新证据目录>' rain-pass
 ```
 
 探针报告记录 Node 版本、目标地址、宿主实例、无效凭据的 401、WSS 心跳和断线后的补查结果。PvP 报告保存两个客户端的对局结果。来自其他主机的请求可以通过配置了 HTTPS 上游的反向代理进入，代理负责转发 WebSocket 升级和授权头。

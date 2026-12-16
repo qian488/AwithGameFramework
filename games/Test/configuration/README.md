@@ -18,4 +18,13 @@ powershell -File tools/game.ps1 sync -Name Test
 
 生成产物位于 `src/Test.Application/Runtime/Generated/Configuration`。使用 `config -Name Test -Check` 检查源文件和产物是否一致，可在启动 Unity 前定位表和字段。
 
+## 配置管线总览
+
+| 分组 | 源文件位置 | 生成 / 接入位置 | 校验方式 |
+| --- | --- | --- | --- |
+| 核心强类型表（Boss / TrunkDuel / Trial） | `schema.json` + `Data/` | `src/Test.Application/Runtime/Generated/Configuration/` + `game.json` `unityConfiguration` | `game.ps1 config -Name Test -Check` |
+| BBads 战斗表（CSV 拷贝） | `BBads/*.csv` + `copies.json` | 同步至 Unity 客户端资源（保留 `.meta`） | `game.ps1 config -Name Test -Check` |
+| 子域独立表（Activities / Journey / Realm） | `Activities/`、`Journey/`、`Realm/` 各自 `schema.json` + `Data/` | `src/Test.Application/Runtime/Generated/{Activities,Journey,Realm}/`（`Realm` 同步副本至 `Realm/Generated/` 供客户端读取） | 各自 ConfigGen 与单元测试 |
+| 静态 JSON 规则表 | `rain-pass-opponents.json`、`expedition.json`、`rain-pass-coop.json`、`coop-guard.json`、`hero-collection.json`、`contracts.json` | 嵌入 `Test.Application.dll` 或通过 `game.json` 同步到客户端 `Resources` | 应用层 `ConfigTable<T>` / Catalog 校验 |
+
 `rain-pass-opponents.json` is the editable source for Rain Pass trials. It is embedded in `Test.Application.dll` by the normal game build. The application loads the file with the framework's `ConfigTable<T>` and validates each row before exposing it to Unity. The hash identifies the `RainPassOpponents/v1` document contract and stays the same when only rows change. Use unique, positive IDs since local best times are keyed by opponent ID. See the [trial workflow](../README.md#雨夜试炼) for build and sync steps.

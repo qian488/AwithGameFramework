@@ -34,6 +34,11 @@ namespace Test.Server.TrunkDuel
         private DuelProfileStore profiles;
         private CoopGuardEndpoints coop;
         private CoopGuardProgressStore coopProgress;
+        private DuelActivitiesEndpoints activitiesEndpoints;
+        private DuelCollectionEndpoints collectionEndpoints;
+        private DuelRealmEndpoints realmEndpoints;
+        private DuelJourneyEndpoints journeyEndpoints;
+        private DuelReplayArchive replayArchive;
         private long clock;
         private double elapsed;
 
@@ -55,40 +60,45 @@ namespace Test.Server.TrunkDuel
             profiles = new DuelProfileStore(profileDirectory, rules, utcNow);
             coop = new CoopGuardEndpoints(await CoopGuardCatalog.LoadAsync(rules, token), profileDirectory, utcNow, readiness);
             coopProgress = new CoopGuardProgressStore(profileDirectory);
-            await LoadActivitiesAsync(token);
-            await LoadRealmAsync(token);
-            await LoadJourneyAsync(token);
+            activitiesEndpoints = new DuelActivitiesEndpoints(profiles, coopProgress);
+            collectionEndpoints = new DuelCollectionEndpoints(profiles, coopProgress);
+            realmEndpoints = new DuelRealmEndpoints(profiles, rules);
+            journeyEndpoints = new DuelJourneyEndpoints(profiles, coopProgress, () => realmEndpoints.Catalog);
+            replayArchive = new DuelReplayArchive(profileDirectory, rules);
+            await activitiesEndpoints.LoadAsync(token);
+            await realmEndpoints.LoadAsync(token);
+            await journeyEndpoints.LoadAsync(token);
             await ReplayPendingSettlementsAsync(token);
             web = hosting.Build(port, localDuel: true);
             web.Use(async (request, next) =>
             {
                 var limits = request.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpMaxRequestBodySizeFeature>();
                 if (limits is { IsReadOnly: false })
-                    limits.MaxRequestBodySize = request.Request.Path == RealmSettlePath ? 12288 : 4096;
+                    limits.MaxRequestBodySize = request.Request.Path == DuelRealmEndpoints.SettlePath ? 12288 : 4096;
                 request.Response.Headers.CacheControl = "no-store";
                 await next(request);
             });
             web.MapGet("/trunk-duel/status", (Func<IResult>)(() => Results.Ok(new { ready = readiness.Snapshot().Ready })));
-            web.MapPost("/trunk-duel/create", (Func<ProfileRequest, CancellationToken, Task<IResult>>)CreateAsync);
+            web.MapPost("/trunk-duel/create", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)CreateAsync);
             web.MapPost("/trunk-duel/join", (Func<JoinRequest, CancellationToken, Task<IResult>>)JoinAsync);
             web.MapPost("/trunk-duel/state", (Func<SeatRequest, IResult>)State);
             web.MapPost("/trunk-duel/command", (Func<CommandRequest, IResult>)Command);
             web.MapPost("/trunk-duel/leave", (Func<SeatRequest, IResult>)Leave);
-            web.MapPost("/trunk-duel/profile", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ProfileAsync);
+            web.MapPost("/trunk-duel/profile", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)ProfileAsync);
             web.MapPost("/trunk-duel/roster", (Func<RosterRequest, CancellationToken, Task<IResult>>)RosterAsync);
             web.MapPost("/trunk-duel/upgrade", (Func<UpgradeRequest, CancellationToken, Task<IResult>>)UpgradeAsync);
-            MapHeroCollection();
-            MapActivities();
-            MapRealm();
-            MapJourney();
+            collectionEndpoints.Map(web);
+            activitiesEndpoints.Map(web);
+            realmEndpoints.Map(web);
+            journeyEndpoints.Map(web);
             web.MapPost("/trunk-duel/settle", (Func<SeatRequest, CancellationToken, Task<IResult>>)SettleAsync);
-            web.MapPost("/trunk-duel/claim-mail", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
-            web.MapPost("/trunk-duel/claim-activity", (Func<ProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);
+            web.MapPost("/trunk-duel/claim-mail", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)ClaimMailAsync);
+            web.MapPost("/trunk-duel/claim-activity", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)ClaimActivityAsync);
             web.MapPost("/trunk-duel/queue", (Func<QueueRequest, CancellationToken, Task<IResult>>)QueueMatchAsync);
             web.MapPost("/trunk-duel/cancel-queue", (Func<CancelQueueRequest, IResult>)CancelMatch);
-            web.MapPost("/trunk-duel/history", (Func<ProfileRequest, CancellationToken, Task<IResult>>)HistoryAsync);
-            web.MapPost("/trunk-duel/replay", (Func<ReplayRequest, CancellationToken, Task<IResult>>)ReadReplayAsync);
-            web.MapPost("/trunk-duel/leaderboard", (Func<ProfileRequest, CancellationToken, Task<IResult>>)LeaderboardAsync);
+            web.MapPost("/trunk-duel/history", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)HistoryAsync);
+            replayArchive.Map(web);
+            web.MapPost("/trunk-duel/leaderboard", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)LeaderboardAsync);
             web.MapPost("/trunk-duel/claim-season-task", (Func<SeasonTaskRequest, CancellationToken, Task<IResult>>)ClaimSeasonTaskAsync);
             coop.Map(web);
             await web.StartAsync(token);
@@ -149,11 +159,19 @@ namespace Test.Server.TrunkDuel
             bool guestExpired = clock - room.Seats[1].LastSeen > ReconnectTicks;
             if (hostExpired && guestExpired) RemoveRoom(room);
             else if (hostExpired || guestExpired) room.Match.Forfeit(hostExpired ? 0 : 1);
-            else if (!IsPaused(room)) StepWithReplay(room);
+            else if (!IsPaused(room))
+            {
+                var capture = room.Replay;
+                DuelReplayArchive.Step(ref capture, room.Match);
+                room.Replay = capture;
+            }
             StampCompleted(room);
         }
 
-        private Task<IResult> CreateAsync(ProfileRequest request, CancellationToken token) =>
+        internal static Task VerifyReplayAsync(string directory, string profile, Guid match) =>
+            DuelReplayArchive.VerifyAsync(directory, profile, match);
+
+        private Task<IResult> CreateAsync(DuelProfileRequest request, CancellationToken token) =>
             WithOptionalProfileAsync(request.Profile, Create, token);
 
         private IResult Create(DuelProfile profile)
@@ -221,7 +239,12 @@ namespace Test.Server.TrunkDuel
 
                 var command = new DuelCommand(kind, request.Source, request.Target);
                 seat.Accepted = !IsPaused(room) && room.Match.Apply(seat.Index, command);
-                if (seat.Accepted) RecordReplay(room, seat.Index, command);
+                if (seat.Accepted)
+                {
+                    var capture = room.Replay;
+                    DuelReplayArchive.Record(ref capture, room.Match, seat.Index, command);
+                    room.Replay = capture;
+                }
                 StampCompleted(room);
                 seat.Sequence = request.Sequence;
                 seat.LastCommand = request;
@@ -276,7 +299,7 @@ namespace Test.Server.TrunkDuel
             return await ProfileOperationAsync(() => profiles.SettleAsync(profile, matchId, outcome, token, completedAt, opponent));
         }
 
-        private Task<IResult> ProfileAsync(ProfileRequest request, CancellationToken token) =>
+        private Task<IResult> ProfileAsync(DuelProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.GetAsync(request.Profile, token));
 
         private Task<IResult> RosterAsync(RosterRequest request, CancellationToken token) =>
@@ -285,10 +308,10 @@ namespace Test.Server.TrunkDuel
         private Task<IResult> UpgradeAsync(UpgradeRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.UpgradeAsync(request.Profile, request.HeroId, token));
 
-        private Task<IResult> ClaimMailAsync(ProfileRequest request, CancellationToken token) =>
+        private Task<IResult> ClaimMailAsync(DuelProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.ClaimWelcomeMailAsync(request.Profile, token));
 
-        private Task<IResult> ClaimActivityAsync(ProfileRequest request, CancellationToken token) =>
+        private Task<IResult> ClaimActivityAsync(DuelProfileRequest request, CancellationToken token) =>
             ProfileOperationAsync(() => profiles.ClaimActivityAsync(request.Profile, token));
 
         private void StampCompleted(Room room)
@@ -306,13 +329,8 @@ namespace Test.Server.TrunkDuel
             catch (IOException) { return Results.StatusCode(500); }
         }
 
-        private static async Task<IResult> ProfileOperationAsync<T>(Func<Task<T>> action)
-        {
-            try { return Results.Ok(await action()); }
-            catch (ArgumentException error) { return Results.BadRequest(new { error = error.Message }); }
-            catch (InvalidOperationException error) { return Results.Conflict(new { error = error.Message }); }
-            catch (IOException) { return Results.StatusCode(500); }
-        }
+        private static Task<IResult> ProfileOperationAsync<T>(Func<Task<T>> action) =>
+            DuelEndpointResults.ExecuteAsync(action);
 
         private IResult Reply(Room room, Seat seat, bool accepted = false) => Results.Ok(Capture(room, seat, accepted));
 
@@ -367,7 +385,7 @@ namespace Test.Server.TrunkDuel
 
             internal string Code { get; }
             internal Guid MatchId { get; } = Guid.NewGuid();
-            internal ReplayCapture Replay { get; set; }
+            internal DuelReplayCapture Replay { get; set; }
             internal DateTimeOffset? CompletedAt { get; set; }
             internal DuelSession Match { get; }
             internal Seat[] Seats { get; }
@@ -393,7 +411,6 @@ namespace Test.Server.TrunkDuel
             internal bool AssignmentAcknowledged { get; set; }
         }
 
-        private sealed record ProfileRequest(string Profile);
         private sealed record JoinRequest(string RoomCode, string Profile);
         private sealed record RosterRequest(string Profile, int[] Candidates);
         private sealed record UpgradeRequest(string Profile, int HeroId);

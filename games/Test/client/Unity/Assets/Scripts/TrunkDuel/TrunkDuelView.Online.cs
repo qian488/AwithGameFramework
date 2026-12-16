@@ -33,8 +33,8 @@ namespace Test.Client.TrunkDuel
         internal bool OnlineRoomEnded { get; private set; }
         internal DuelOnlineState OnlineState { get; private set; }
         internal string OnlineSeatedProfileName { get; private set; }
-        private DuelOnlineClient OnlineClient => onlineClient ??= CreateDuelOnlineClient();
-        private CancellationToken OnlineLifetimeToken => onlineLifetime.Token;
+        internal DuelOnlineClient OnlineClient => onlineClient ??= CreateDuelOnlineClient();
+        internal CancellationToken OnlineLifetimeToken => onlineLifetime.Token;
 
         private string OnlineProfileName
         {

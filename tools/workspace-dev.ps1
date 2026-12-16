@@ -197,9 +197,14 @@ function Invoke-WorkspaceDev($game) {
         if ($PlayerPath) {
             $playerEvidence = Join-Path $runRoot 'player-smoke'
             $playerArguments = @{ PlayerPath = $PlayerPath; EvidenceDirectory = $playerEvidence }
-            $phases['player-smoke'].commands = @(@{ executable = 'games/Test/verify-rain-pass.ps1'; arguments = $playerArguments })
+            $playerSmokeScript = Join-Path $gameRoot 'scripts/verify/verify-rain-pass.ps1'
+            if (-not (Test-Path -LiteralPath $playerSmokeScript -PathType Leaf)) {
+                $playerSmokeScript = Join-Path $gameRoot 'verify-rain-pass.ps1'
+            }
+            $relativeSmokeScript = $playerSmokeScript.Substring($repositoryRoot.Length + 1).Replace('\', '/')
+            $phases['player-smoke'].commands = @(@{ executable = $relativeSmokeScript; arguments = $playerArguments })
             Invoke-DevPhase 'player-smoke' 'Check player-smoke/Player-runtime.log for the Rain Pass result.' {
-                try { & (Join-Path $gameRoot 'verify-rain-pass.ps1') @playerArguments }
+                try { & $playerSmokeScript @playerArguments }
                 finally {
                     $path = Join-Path $playerEvidence 'result.json'
                     if (Test-Path -LiteralPath $path -PathType Leaf) { $report.playerSmokeReport = $path }
