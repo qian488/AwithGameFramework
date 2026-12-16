@@ -2,5 +2,6 @@
   "name": "Test.Client.Verification",
   "references": ["Test.Client", "AwithGameFrame.Unity", "AwithGameFrame.Extensions", "UnityEngine.UI", "Unity.InputSystem", "BBads.Runtime"],
   "overrideReferences": true,
-  "precompiledReferences": ["AwithGameFrame.Core.dll", "AwithGameFrame.Data.dll", "AwithGameFrame.Gameplay.dll", "AwithGameFrame.Networking.dll", "Test.Application.dll", "Test.Domain.dll"]
+  "precompiledReferences": ["AwithGameFrame.Core.dll", "AwithGameFrame.Data.dll", "AwithGameFrame.Gameplay.dll", "AwithGameFrame.Networking.dll", "Test.Application.dll", "Test.Domain.dll"],
+  "defineConstraints": ["!AWITH_STRIP_VERIFICATION"]
 }

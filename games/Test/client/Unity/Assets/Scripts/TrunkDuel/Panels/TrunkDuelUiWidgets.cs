@@ -73,5 +73,17 @@ namespace Test.Client.TrunkDuel
             if (shards == 0) return $"{gold} gold";
             return $"{gold} gold + {shards} shards";
         }
+
+        internal static RectTransform AddButtonRow(Transform parent, string name)
+        {
+            var row = AddRect(parent, name);
+            row.gameObject.AddComponent<LayoutElement>().preferredHeight = 40;
+            var layout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 7;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            return row;
+        }
     }
 }

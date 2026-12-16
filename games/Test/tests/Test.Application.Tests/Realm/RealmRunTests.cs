@@ -108,6 +108,12 @@ namespace Test.Application.Tests.Realm
         [Test]
         public async Task SyncedUnityConfigurationMatchesTheEmbeddedServerConfiguration()
         {
+            using var manifestStream = typeof(RealmRunTests).Assembly.GetManifestResourceStream("Test.GameManifest.json");
+            using var manifestReader = new StreamReader(manifestStream);
+            string manifestJson = await manifestReader.ReadToEndAsync();
+            Assert.That(manifestJson, Does.Contain("\"TrunkDuelRealm\": \"src/Test.Application/Runtime/Generated/Realm/RealmChapter.json\""),
+                "game.json should bind TrunkDuelRealm directly to the generated RealmChapter.json output.");
+
             using var server = typeof(RealmCatalog).Assembly.GetManifestResourceStream("Test.TrunkDuel.Realm.json");
             using var client = typeof(RealmRunTests).Assembly.GetManifestResourceStream("Test.TrunkDuel.Realm.Client.json");
             using var serverBytes = new MemoryStream();
@@ -116,7 +122,7 @@ namespace Test.Application.Tests.Realm
             await client.CopyToAsync(clientBytes);
 
             Assert.That(clientBytes.ToArray(), Is.EqualTo(serverBytes.ToArray()),
-                "Copy the generated RealmChapter.json into configuration/Realm/Generated before syncing Unity.");
+                "Generated RealmChapter.json must match the embedded server configuration.");
             var rules = await DuelCatalog.LoadAsync();
             var copyCatalog = await RealmCatalog.LoadAsync(rules, clientBytes.ToArray());
             Assert.That(copyCatalog.Fingerprint, Is.EqualTo((await RealmCatalog.LoadAsync(rules)).Fingerprint));

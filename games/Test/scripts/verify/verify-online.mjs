@@ -1,9 +1,8 @@
-import { spawn } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 import { setTimeout } from 'node:timers/promises';
+import { allocateLoopbackPort, buildAwrtFrame, startLocalDotNetServer } from './lib/probe-runtime.mjs';
 
 const [serverOrFlag, sourceOrDirectory, targetDirectory] = process.argv.slice(2);
 const staging = serverOrFlag === '--url';
@@ -15,7 +14,7 @@ const token = staging ? process.env.AWITH_TEST_STAGING_TOKEN : undefined;
 if (staging && !token) throw new Error('Set AWITH_TEST_STAGING_TOKEN for the staging probe.');
 const headers = token ? { Authorization: 'Bearer ' + token } : {};
 const output = resolve(reportDirectory);
-const logs = [];
+let logs = [];
 let baseUrl;
 let stopped;
 if (staging) {
@@ -27,16 +26,10 @@ if (staging) {
 }
 await mkdir(output);
 if (!staging) {
-    const probe = createServer();
-    await new Promise((ready, fail) => probe.once('error', fail).listen(0, '127.0.0.1', ready));
-    const { port } = probe.address();
-    await new Promise(ready => probe.close(ready));
-    const config = join(output, 'server.json');
-    await writeFile(config, JSON.stringify({ onlineProbePort: port }));
-    const child = spawn('dotnet', [resolve(serverOrFlag), '--config', config, '--run-for-seconds', '30'], { windowsHide: true });
-    stopped = new Promise(resolveStopped => child.once('error', () => resolveStopped(-1)).once('close', resolveStopped));
-    child.stdout.on('data', data => logs.push(data.toString()));
-    child.stderr.on('data', data => logs.push(data.toString()));
+    const port = await allocateLoopbackPort();
+    const server = await startLocalDotNetServer(serverOrFlag, output, { onlineProbePort: port }, 30);
+    stopped = server.stopped;
+    logs = server.logs;
     baseUrl = new URL('http://127.0.0.1:' + port + '/');
 }
 const ws = new URL('session', baseUrl);
@@ -50,15 +43,7 @@ function request(path, requestHeaders = {}, timeout = 5000) {
     return fetch(new URL(path, baseUrl), { headers: requestHeaders, signal: AbortSignal.timeout(timeout), redirect: 'error' });
 }
 
-function frame(kind, payload = Buffer.alloc(0), heartbeat = 0) {
-    const data = Buffer.alloc(26);
-    data.write('AWRT', 0);
-    data[4] = 1;
-    data[5] = kind;
-    data.writeBigInt64LE(BigInt(heartbeat), 14);
-    data.writeInt32LE(payload.length, 22);
-    return Buffer.concat([data, payload]);
-}
+const frame = buildAwrtFrame;
 
 function event(socket, type) {
     return new Promise((ready, fail) => {

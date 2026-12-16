@@ -287,7 +287,7 @@ namespace Test.Client.TrunkDuel
             AddCoopEntry(profileForm);
             if (profile == null) return;
 
-            AddCompetitiveProfileSummary(profile);
+            competitivePanel.AddProfileSummary(profile);
 
             var goals = profile.Goals;
             var heroes = profile.Candidates.Select(id => soloMatch.Rules.Heroes.First(hero => hero.Id == id)).ToArray();
@@ -307,8 +307,8 @@ namespace Test.Client.TrunkDuel
             collectionPanel.AddProfileEntry(profileActions);
             if (profile.Competitive != null)
             {
-                AddButton(profileActions, "M001 Season Tasks", "Season tasks", RenderCompetitiveTasks);
-                AddButton(profileActions, "M001 Leaderboard", "Leaderboard", () => _ = OpenCompetitiveLeaderboardAsync());
+                AddButton(profileActions, "M001 Season Tasks", "Season tasks", () => competitivePanel.ShowTasks());
+                AddButton(profileActions, "M001 Leaderboard", "Leaderboard", () => _ = competitivePanel.OpenLeaderboardAsync());
             }
             int upgrade = profile.Candidates.FirstOrDefault(id => profile.Heroes.Any(hero => hero.HeroId == id && hero.Level < DuelProfile.MaxHeroLevel));
             if (upgrade != 0)
@@ -400,6 +400,9 @@ namespace Test.Client.TrunkDuel
             if (!OnlineActive) input.SetSelectedGameObject(board.SummonButton.gameObject);
             Render();
         }
+
+        private RectTransform AddProfileButtonRow(string name) =>
+            TrunkDuelUiWidgets.AddButtonRow(progressionRows, name);
 
         private static RectTransform AddRect(Transform parent, string name) =>
             TrunkDuelUiWidgets.AddRect(parent, name);

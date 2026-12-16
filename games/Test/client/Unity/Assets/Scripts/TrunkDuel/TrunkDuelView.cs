@@ -31,6 +31,7 @@ namespace Test.Client.TrunkDuel
         private TrunkDuelJourneyPanel journeyPanel;
         private TrunkDuelReplayPanel replayPanel;
         private TrunkDuelCollectionPanel collectionPanel;
+        private TrunkDuelCompetitivePanel competitivePanel;
         private Action returnToHub;
         private Action<string> rememberDuelProfile;
         private bool leavingStandalone;
@@ -89,6 +90,7 @@ namespace Test.Client.TrunkDuel
             replayPanel = new TrunkDuelReplayPanel(this);
             collectionPanel = new TrunkDuelCollectionPanel(this);
             collectionPanel.SetCatalog(heroCollectionCatalog);
+            competitivePanel = new TrunkDuelCompetitivePanel(this);
             var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, heroCollectionCatalog, token);
             token.ThrowIfCancellationRequested();
             Match = new DuelSession(rules, Seed);
@@ -320,7 +322,9 @@ namespace Test.Client.TrunkDuel
             board.Render(match, seatIndex, dragSource, dragTarget, selectedCell, PreviewedCells,
                 TutorialFeedback() ?? FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive,
                 showPreparation: !OnlineActive || state != null);
-            board.SetCompetitiveResult(CompetitiveResultText(state), CompetitiveResultProgress(state));
+            board.SetCompetitiveResult(
+                TrunkDuelCompetitivePanel.FormatMatchResult(state, isQueuedRoom, OnlineConnectionInterrupted),
+                TrunkDuelCompetitivePanel.FormatMatchProgress(state, isQueuedRoom));
             RenderOnlineControls();
             RenderTutorialControls();
             if (realmRun != null)

@@ -4,6 +4,23 @@
     "engine":  "unity",
     "applicationProject":  "src/Test.Application/Test.Application.csproj",
     "serverProject":  "server/Test.Server/Test.Server.csproj",
+    "configurations": [
+        {
+            "schema": "configuration/Activities/schema.json",
+            "data": "configuration/Activities/Data",
+            "output": "Runtime/Generated/Activities"
+        },
+        {
+            "schema": "configuration/Journey/schema.json",
+            "data": "configuration/Journey/Data",
+            "output": "Runtime/Generated/Journey"
+        },
+        {
+            "schema": "configuration/Realm/schema.json",
+            "data": "configuration/Realm/Data",
+            "output": "Runtime/Generated/Realm"
+        }
+    ],
     "unityConfiguration": {
         "Opponents": "configuration/rain-pass-opponents.json",
         "BossStrike": "src/Test.Application/Runtime/Generated/Configuration/BossStrike.json",
@@ -12,6 +29,6 @@
         "TrunkDuel": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuel.json",
         "TrunkDuelTrial": "src/Test.Application/Runtime/Generated/Configuration/TrunkDuelTrial.json",
         "HeroCollection": "configuration/hero-collection.json",
-        "TrunkDuelRealm": "configuration/Realm/Generated/RealmChapter.json"
+        "TrunkDuelRealm": "src/Test.Application/Runtime/Generated/Realm/RealmChapter.json"
     }
 }
