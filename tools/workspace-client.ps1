@@ -278,7 +278,7 @@ try {
             foreach ($binding in $game.unityConfiguration.PSObject.Properties) {
                 if ($binding.Name -notmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $binding.Value -isnot [string] -or
                     [IO.Path]::GetExtension($binding.Value) -cne '.json' -or
-                    $binding.Value -notmatch '^(configuration/|src/[^/]+/Runtime/Generated/Configuration/)' -or
+                    $binding.Value -notmatch '^(configuration/|src/[^/]+/Runtime/Generated/)' -or
                     $binding.Value -match '(^|[/\\])\.\.([/\\]|$)') {
                     throw "Invalid Unity configuration binding: $($binding.Name)"
                 }

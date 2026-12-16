@@ -67,7 +67,7 @@ powershell -File tools/verify-game-unity.ps1 -Name Test -EditorPath '<Unity.exe>
 
 编辑器自动化脚本在独立工程导入现代 UPM 包，生成验证 Prefab 和序列化组件。默认用批处理通过公共 CLI 验证查找与放置、字段读写与预览、白名单、原生粒子字段落盘，以及场景与 Prefab 的重启恢复。成功标记为 `UNITY_EDITOR_AUTOMATION_BATCH_PASSED`。
 
-`verify-game-unity.ps1` 在 `<Game>-Unity-Verification` 隔离工作区构建和同步 DLL，使用 Unity 后台导入并编译客户端。加 `-RunTests` 才运行 EditMode 和 PlayMode，加 `-BuildScene` 才构建 Player。脚本退出时默认清理验证副本，保留 `summary.json`、日志、报告和 Player。使用 `-KeepProject` 可以保留供后续步骤使用的工程副本。使用结束后可清理 `verificationProject` 指向的目录。游戏可另设后台 Player 冒烟入口。 [Test 的 Rain Pass 验证](../../games/Test/README.md#rain-pass-近战演示)
+`verify-game-unity.ps1` 在 `<Game>-Unity-Verification` 隔离工作区构建和同步 DLL，使用 Unity 后台导入并编译客户端。加 `-RunTests` 才运行 EditMode 和 PlayMode，加 `-BuildScene` 才构建 Player。追加 `-CleanRelease` 会以 Release 模式构建并注入 `AWITH_STRIP_VERIFICATION` 宏，将声明了 `"defineConstraints": ["!AWITH_STRIP_VERIFICATION"]` 的验证程序集（如 `*.Verification.asmdef`）彻底剥离出发行包并校验 `Managed/` 无残留；也可通过 `-ExtraScriptingDefines` 传入自定义构建宏。脚本退出时默认清理验证副本，保留 `summary.json`、日志、报告和 Player。使用 `-KeepProject` 可以保留供后续步骤使用的工程副本。使用结束后可清理 `verificationProject` 指向的目录。游戏可另设后台 Player 冒烟入口。 [Test 的 Rain Pass 验证](../../games/Test/README.md#rain-pass-近战演示)
 
 共享示例、最小适配、编辑器自动化、迁移预检、Addressables 和 HybridCLR 命令退出时也会清理各自的临时工程文件与 Unity 缓存。日志、截图、报告和构建产物仍位于验证输出目录。编辑器自动化将操作证据移至 `AutomationEvidence`。
 

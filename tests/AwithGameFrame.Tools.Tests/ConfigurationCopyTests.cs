@@ -57,6 +57,79 @@ namespace AwithGameFrame.Tests
             }
         }
 
+        [Test]
+        public async Task DeclaredConfigurationGroupsGenerateCheckAndRejectDuplicateOutputs()
+        {
+            string root = Path.Combine(Path.GetTempPath(), "AwithMultiConfig", Guid.NewGuid().ToString("N"));
+            var location = new DirectoryInfo(TestContext.CurrentContext.TestDirectory);
+            while (location != null && !File.Exists(Path.Combine(location.FullName, "tools", "game.ps1")))
+                location = location.Parent;
+            Assert.That(location, Is.Not.Null);
+            try
+            {
+                var tools = Directory.CreateDirectory(Path.Combine(root, "tools"));
+                foreach (string name in new[] { "game.ps1", "build-identity.ps1" })
+                    File.Copy(Path.Combine(location.FullName, "tools", name), Path.Combine(tools.FullName, name));
+                CopyDirectory(Path.Combine(location.FullName, "tools", "ConfigGen"), Path.Combine(tools.FullName, "ConfigGen"));
+                File.Copy(Path.Combine(location.FullName, ".editorconfig"), Path.Combine(root, ".editorconfig"));
+                File.Copy(Path.Combine(location.FullName, "Directory.Build.props"), Path.Combine(root, "Directory.Build.props"));
+                File.Copy(Path.Combine(location.FullName, "tools", "Directory.Build.props"), Path.Combine(tools.FullName, "Directory.Build.props"));
+
+                var game = Directory.CreateDirectory(Path.Combine(root, "games", "Pilot"));
+                Directory.CreateDirectory(Path.Combine(game.FullName, "src", "Pilot.Application"));
+                Directory.CreateDirectory(Path.Combine(game.FullName, "configuration", "Extra", "Data"));
+                File.WriteAllText(Path.Combine(game.FullName, "configuration", "Extra", "schema.json"),
+                    "{\"namespace\":\"Pilot.Extra\",\"tables\":[{\"name\":\"Quest\",\"fields\":[{\"name\":\"Id\",\"type\":\"int\"},{\"name\":\"Title\",\"type\":\"string\"}]}]}");
+                File.WriteAllText(Path.Combine(game.FullName, "configuration", "Extra", "Data", "Quest.json"),
+                    "[{\"Id\":1,\"Title\":\"First\"}]");
+
+                string manifestPath = Path.Combine(game.FullName, "game.json");
+                File.WriteAllText(manifestPath,
+                    "{\"schemaVersion\":1,\"name\":\"Pilot\",\"engine\":\"unity\"," +
+                    "\"applicationProject\":\"src/Pilot.Application/Pilot.Application.csproj\"," +
+                    "\"serverProject\":\"server/Pilot.Server/Pilot.Server.csproj\"," +
+                    "\"configurations\":[{\"schema\":\"configuration/Extra/schema.json\",\"data\":\"configuration/Extra/Data\",\"output\":\"Runtime/Generated/Extra\"}]}");
+
+                var generated = await Run(tools.FullName);
+                Assert.That(generated.ExitCode, Is.Zero, generated.Output);
+                Assert.That(File.Exists(Path.Combine(game.FullName, "src", "Pilot.Application", "Runtime", "Generated", "Extra", "Quest.cs")), Is.True);
+                Assert.That(File.Exists(Path.Combine(game.FullName, "src", "Pilot.Application", "Runtime", "Generated", "Extra", "Quest.json")), Is.True);
+
+                var verified = await Run(tools.FullName, "-Check");
+                Assert.That(verified.ExitCode, Is.Zero, verified.Output);
+
+                File.WriteAllText(manifestPath,
+                    "{\"schemaVersion\":1,\"name\":\"Pilot\",\"engine\":\"unity\"," +
+                    "\"applicationProject\":\"src/Pilot.Application/Pilot.Application.csproj\"," +
+                    "\"serverProject\":\"server/Pilot.Server/Pilot.Server.csproj\"," +
+                    "\"configurations\":[" +
+                    "{\"schema\":\"configuration/Extra/schema.json\",\"data\":\"configuration/Extra/Data\",\"output\":\"Runtime/Generated/Extra\"}," +
+                    "{\"schema\":\"configuration/Extra/schema.json\",\"data\":\"configuration/Extra/Data\",\"output\":\"Runtime/Generated/Extra\"}]}");
+
+                var duplicate = await Run(tools.FullName, "-Check");
+                Assert.That(duplicate.ExitCode, Is.Not.Zero, duplicate.Output);
+                Assert.That(duplicate.Output, Does.Contain("Duplicate configuration output directory"));
+            }
+            finally
+            {
+                if (Directory.Exists(root)) Directory.Delete(root, true);
+            }
+        }
+
+        private static void CopyDirectory(string source, string destination)
+        {
+            Directory.CreateDirectory(destination);
+            foreach (string file in Directory.EnumerateFiles(source))
+                File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            foreach (string directory in Directory.EnumerateDirectories(source))
+            {
+                string name = Path.GetFileName(directory);
+                if (string.Equals(name, "bin", StringComparison.OrdinalIgnoreCase) ||
+                    string.Equals(name, "obj", StringComparison.OrdinalIgnoreCase)) continue;
+                CopyDirectory(directory, Path.Combine(destination, name));
+            }
+        }
+
         private static async Task<(int ExitCode, string Output)> Run(string tools, params string[] options)
         {
             var start = new ProcessStartInfo(OperatingSystem.IsWindows() ? "powershell.exe" : "pwsh")
