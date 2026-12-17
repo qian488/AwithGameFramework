@@ -37,6 +37,16 @@ namespace AwithGameFrame.Cli
                 return RunCheck(args, stdout, stderr);
             }
 
+            if (command == "skills")
+            {
+                return RunSkills(args, stdout, stderr);
+            }
+
+            if (command == "upm")
+            {
+                return RunUpm(args, stdout, stderr);
+            }
+
             stderr.WriteLine("Unknown command: " + args[0]);
             PrintHelp(stderr);
             return 2;
@@ -173,6 +183,170 @@ namespace AwithGameFrame.Cli
             return 0;
         }
 
+        private static int RunSkills(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length < 2 || IsHelp(args[1]))
+            {
+                PrintSkillsHelp(stdout);
+                return args.Length < 2 ? 2 : 0;
+            }
+
+            string subcommand = args[1].ToLowerInvariant();
+            string[] rest = new string[args.Length - 2];
+            Array.Copy(args, 2, rest, 0, rest.Length);
+
+            try
+            {
+                switch (subcommand)
+                {
+                    case "list":
+                        IReadOnlyList<BundledSkill> skills = SkillInstaller.ListBundledSkills();
+                        foreach (BundledSkill skill in skills)
+                            stdout.WriteLine($"{skill.Name} - {skill.Description}");
+                        return 0;
+                    case "init":
+                        return RunSkillsInit(rest, stdout, stderr);
+                    default:
+                        stderr.WriteLine("Unknown skills command: " + args[1]);
+                        PrintSkillsHelp(stderr);
+                        return 2;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
+            {
+                stderr.WriteLine("Error: " + ex.Message);
+                return 1;
+            }
+        }
+
+        private static int RunSkillsInit(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length > 0 && IsHelp(args[0]))
+            {
+                PrintSkillsHelp(stdout);
+                return 0;
+            }
+
+            string root = ReadOption(args, "--root") ?? Directory.GetCurrentDirectory();
+            List<string> targets = ReadMultiOption(args, "--target");
+            List<string> skillFilter = ReadMultiOption(args, "--skill");
+            bool force = HasFlag(args, "--force");
+
+            SkillInstallReport report = SkillInstaller.Install(root, targets, skillFilter, force);
+            foreach (string created in report.Created) stdout.WriteLine("  [created] " + created);
+            foreach (string overwritten in report.Overwritten) stdout.WriteLine("  [updated] " + overwritten);
+            foreach (string skipped in report.Skipped) stdout.WriteLine("  [skipped] " + skipped);
+            stdout.WriteLine($"Skills sync complete: {report.Created.Count} created, {report.Overwritten.Count} updated, {report.Skipped.Count} skipped.");
+            return 0;
+        }
+
+        private static int RunUpm(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length < 2 || IsHelp(args[1]))
+            {
+                PrintUpmHelp(stdout);
+                return args.Length < 2 ? 2 : 0;
+            }
+
+            string subcommand = args[1].ToLowerInvariant();
+            string[] rest = new string[args.Length - 2];
+            Array.Copy(args, 2, rest, 0, rest.Length);
+
+            try
+            {
+                switch (subcommand)
+                {
+                    case "list":
+                        foreach (UpmPackageDescriptor pkg in UpmManifestLinker.GetCatalog())
+                            stdout.WriteLine($"{pkg.Alias,-20} {pkg.PackageId,-40} {pkg.RelativeRepoPath}");
+                        return 0;
+                    case "link":
+                        return RunUpmLink(rest, stdout, stderr);
+                    default:
+                        stderr.WriteLine("Unknown upm command: " + args[1]);
+                        PrintUpmHelp(stderr);
+                        return 2;
+                }
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is System.Text.Json.JsonException)
+            {
+                stderr.WriteLine("Error: " + ex.Message);
+                return 1;
+            }
+        }
+
+        private static int RunUpmLink(string[] args, TextWriter stdout, TextWriter stderr)
+        {
+            if (args.Length > 0 && IsHelp(args[0]))
+            {
+                PrintUpmHelp(stdout);
+                return 0;
+            }
+
+            string manifestPath = ReadOption(args, "--manifest");
+            if (string.IsNullOrWhiteSpace(manifestPath))
+            {
+                stderr.WriteLine("Missing required --manifest <UnityProject/Packages/manifest.json>.");
+                PrintUpmHelp(stderr);
+                return 2;
+            }
+
+            string mode = ReadOption(args, "--mode") ?? "file";
+            string frameworkRoot = ReadOption(args, "--framework");
+            string repoUrl = ReadOption(args, "--repo");
+            string gitRef = ReadOption(args, "--ref");
+            bool verificationOnly = HasFlag(args, "--verification-only");
+            bool dryRun = HasFlag(args, "--dry-run");
+
+            List<string> packages = ReadMultiOption(args, "--packages");
+            if (verificationOnly)
+            {
+                packages.Clear();
+                packages.Add("unity-verification");
+            }
+
+            UpmLinkReport report = UpmManifestLinker.Link(
+                manifestPath,
+                mode,
+                frameworkRoot,
+                repoUrl,
+                gitRef,
+                packages,
+                dryRun);
+
+            string verb = dryRun ? "Would link" : "Linked";
+            stdout.WriteLine($"{verb} {report.AppliedDependencies.Count} UPM package(s) in {report.ManifestPath}:");
+            foreach (KeyValuePair<string, string> kv in report.AppliedDependencies)
+                stdout.WriteLine($"  {kv.Key}: {kv.Value}");
+            return 0;
+        }
+
+        private static List<string> ReadMultiOption(string[] args, string optionName)
+        {
+            var values = new List<string>();
+            for (int i = 0; i < args.Length - 1; i++)
+            {
+                if (!string.Equals(args[i], optionName, StringComparison.OrdinalIgnoreCase)) continue;
+                string raw = args[++i];
+                foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
+                {
+                    string trimmed = part.Trim();
+                    if (trimmed.Length > 0) values.Add(trimmed);
+                }
+            }
+            return values;
+        }
+
+        private static bool HasFlag(string[] args, string flagName)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (string.Equals(args[i], flagName, StringComparison.OrdinalIgnoreCase))
+                    return true;
+            }
+            return false;
+        }
+
         private static string ReadOption(string[] args, string optionName)
         {
             for (int i = 0; i < args.Length - 1; i++)
@@ -211,12 +385,32 @@ namespace AwithGameFrame.Cli
             writer.WriteLine("  awith check docs [--root <dir>]                   Verify local Markdown/MDC links stay valid inside root");
             writer.WriteLine("  awith check domain [--path <dir>]                 Audit *.Domain.csproj and sources for engine/IO leaks");
             writer.WriteLine("  awith check coverage --results <dir> --threshold <Pkg>=<0.80>");
+            writer.WriteLine("  awith skills list                                 List bundled low-token AI agent skills");
+            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--force]");
+            writer.WriteLine("  awith upm list                                    List available AwithGameFrame UPM packages");
+            writer.WriteLine("  awith upm link --manifest <manifest.json> --framework <dir> [--verification-only] [--dry-run]");
+            writer.WriteLine("  awith upm link --manifest <manifest.json> --mode git --ref <tag> [--packages <a,b>]");
             writer.WriteLine("  awith version                                     Print CLI version");
         }
 
         private static void PrintCheckHelp(TextWriter writer)
         {
             writer.WriteLine("Usage: awith check <unity-meta|docs|domain|coverage> [options]");
+        }
+
+        private static void PrintSkillsHelp(TextWriter writer)
+        {
+            writer.WriteLine("Usage:");
+            writer.WriteLine("  awith skills list");
+            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--skill <name>] [--force]");
+        }
+
+        private static void PrintUpmHelp(TextWriter writer)
+        {
+            writer.WriteLine("Usage:");
+            writer.WriteLine("  awith upm list");
+            writer.WriteLine("  awith upm link --manifest <Packages/manifest.json> --framework <FrameworkRoot> [--packages <core,unity,...>] [--verification-only] [--dry-run]");
+            writer.WriteLine("  awith upm link --manifest <Packages/manifest.json> --mode git --ref <v0.2.0> [--repo <gitUrl>] [--packages <core,unity,...>] [--dry-run]");
         }
     }
 }

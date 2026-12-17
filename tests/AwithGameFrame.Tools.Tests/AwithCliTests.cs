@@ -104,6 +104,100 @@ namespace AwithGameFrame.Tests
             Assert.That(failErr, Does.Contain("System.IO"));
         }
 
+        [Test]
+        public void SkillsListAndInitInstallPortableSkillsAcrossTargetsWithoutClobbering()
+        {
+            var (listCode, listOut, listErr) = Invoke("skills", "list");
+            Assert.That(listCode, Is.Zero, listErr);
+            Assert.That(listOut, Does.Contain("awith-architecture-guardrails"));
+            Assert.That(listOut, Does.Contain("awith-unity-verification"));
+            Assert.That(listOut, Does.Contain("awith-safe-delivery"));
+            Assert.That(listOut, Does.Contain("awith-diagnose-repro"));
+
+            string repoDir = Path.Combine(tempRoot, "ExternalGame");
+            Directory.CreateDirectory(repoDir);
+
+            var (initCode, initOut, initErr) = Invoke("skills", "init", "--target", "all", "--root", repoDir);
+            Assert.That(initCode, Is.Zero, initErr);
+            Assert.That(initOut, Does.Contain("12 created, 0 updated, 0 skipped"));
+
+            string agentsSkill = Path.Combine(repoDir, ".agents", "skills", "awith-unity-verification", "SKILL.md");
+            string claudeSkill = Path.Combine(repoDir, ".claude", "skills", "awith-architecture-guardrails", "SKILL.md");
+            string cursorRule = Path.Combine(repoDir, ".cursor", "rules", "awith-unity-verification.mdc");
+
+            Assert.That(File.Exists(agentsSkill), Is.True);
+            Assert.That(File.Exists(claudeSkill), Is.True);
+            Assert.That(File.Exists(cursorRule), Is.True);
+
+            string cursorText = File.ReadAllText(cursorRule);
+            Assert.That(cursorText, Does.StartWith("---\ndescription:"));
+            Assert.That(cursorText, Does.Contain("alwaysApply: false"));
+            Assert.That(cursorText, Does.Contain("AWITH_STRIP_VERIFICATION"));
+
+            File.WriteAllText(agentsSkill, "custom local edit");
+            var (skipCode, skipOut, skipErr) = Invoke("skills", "init", "--target", "agents", "--skill", "awith-unity-verification", "--root", repoDir);
+            Assert.That(skipCode, Is.Zero, skipErr);
+            Assert.That(skipOut, Does.Contain("0 created, 0 updated, 1 skipped"));
+            Assert.That(File.ReadAllText(agentsSkill), Is.EqualTo("custom local edit"));
+
+            var (forceCode, forceOut, forceErr) = Invoke("skills", "init", "--target", "agents", "--skill", "awith-unity-verification", "--root", repoDir, "--force");
+            Assert.That(forceCode, Is.Zero, forceErr);
+            Assert.That(forceOut, Does.Contain("0 created, 1 updated, 0 skipped"));
+            Assert.That(File.ReadAllText(agentsSkill), Does.Contain("com.awithgameframe.unity.verification"));
+        }
+
+        [Test]
+        public void UpmLinkSupportsLocalFilePathsVerificationOnlyDryRunAndGitTagPinning()
+        {
+            string fakeFramework = Path.Combine(tempRoot, "AwithGameFramework");
+            string verificationPkg = Path.Combine(fakeFramework, "adapters", "unity-verification");
+            string corePkg = Path.Combine(fakeFramework, "src", "AwithGameFrame.Core");
+            Directory.CreateDirectory(verificationPkg);
+            Directory.CreateDirectory(corePkg);
+            File.WriteAllText(Path.Combine(verificationPkg, "package.json"), "{ \"name\": \"com.awithgameframe.unity.verification\" }");
+            File.WriteAllText(Path.Combine(corePkg, "package.json"), "{ \"name\": \"com.awithgameframe.core\" }");
+
+            string packagesDir = Path.Combine(tempRoot, "MyGame", "client", "Packages");
+            Directory.CreateDirectory(packagesDir);
+            string manifestPath = Path.Combine(packagesDir, "manifest.json");
+            string initialManifest = "{\n  \"dependencies\": {\n    \"com.unity.ugui\": \"1.0.0\"\n  }\n}\n";
+            File.WriteAllText(manifestPath, initialManifest);
+
+            var (dryCode, dryOut, dryErr) = Invoke(
+                "upm", "link",
+                "--manifest", manifestPath,
+                "--framework", fakeFramework,
+                "--verification-only",
+                "--dry-run");
+            Assert.That(dryCode, Is.Zero, dryErr);
+            Assert.That(dryOut, Does.Contain("Would link 1 UPM package(s)"));
+            Assert.That(File.ReadAllText(manifestPath), Is.EqualTo(initialManifest));
+
+            var (fileCode, _, fileErr) = Invoke(
+                "upm", "link",
+                "--manifest", manifestPath,
+                "--framework", fakeFramework,
+                "--packages", "core,unity-verification");
+            Assert.That(fileCode, Is.Zero, fileErr);
+
+            string afterFile = File.ReadAllText(manifestPath);
+            Assert.That(afterFile, Does.Contain("\"com.unity.ugui\": \"1.0.0\""));
+            Assert.That(afterFile, Does.Contain("\"com.awithgameframe.core\": \"file:../../../AwithGameFramework/src/AwithGameFrame.Core\""));
+            Assert.That(afterFile, Does.Contain("\"com.awithgameframe.unity.verification\": \"file:../../../AwithGameFramework/adapters/unity-verification\""));
+
+            var (gitCode, _, gitErr) = Invoke(
+                "upm", "link",
+                "--manifest", manifestPath,
+                "--mode", "git",
+                "--ref", "v0.2.0",
+                "--packages", "core,unity-verification");
+            Assert.That(gitCode, Is.Zero, gitErr);
+
+            string afterGit = File.ReadAllText(manifestPath);
+            Assert.That(afterGit, Does.Contain("\"com.awithgameframe.core\": \"https://github.com/qian488/AwithGameFramework.git?path=src/AwithGameFrame.Core#v0.2.0\""));
+            Assert.That(afterGit, Does.Contain("\"com.awithgameframe.unity.verification\": \"https://github.com/qian488/AwithGameFramework.git?path=adapters/unity-verification#v0.2.0\""));
+        }
+
         private static (int Code, string Stdout, string Stderr) Invoke(params string[] args)
         {
             using var stdout = new StringWriter();

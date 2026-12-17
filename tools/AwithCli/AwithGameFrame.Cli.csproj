@@ -9,12 +9,16 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>awith</ToolCommandName>
     <PackageId>AwithGameFrame.Cli</PackageId>
-    <Description>Cross-platform CLI guardrails for Unity, Godot, and .NET game repositories: Unity .meta/GUID integrity, local Markdown link checks, Domain purity audit, and Cobertura coverage gates.</Description>
-    <PackageTags>gamedev;cli;dotnet-tool;unity;godot;ci;guardrails;ai-workflow</PackageTags>
+    <Description>Cross-platform CLI guardrails, portable Agent Skills installer, and Unity UPM linker for Unity, Godot, and .NET game repositories.</Description>
+    <PackageTags>gamedev;cli;dotnet-tool;unity;godot;ci;guardrails;ai-workflow;agent-skills</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
   <ItemGroup>
+    <EmbeddedResource Include="Skills/awith-architecture-guardrails/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-architecture-guardrails.SKILL.md" />
+    <EmbeddedResource Include="Skills/awith-unity-verification/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-unity-verification.SKILL.md" />
+    <EmbeddedResource Include="Skills/awith-safe-delivery/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-safe-delivery.SKILL.md" />
+    <EmbeddedResource Include="Skills/awith-diagnose-repro/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-diagnose-repro.SKILL.md" />
     <None Include="README.md" Pack="true" PackagePath="" />
     <None Include="../../LICENSE" Pack="true" PackagePath="" />
   </ItemGroup>

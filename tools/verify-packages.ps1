@@ -287,6 +287,36 @@ namespace Sample.Domain
     & $awithBin check docs --root $repositoryRoot
     if ($LASTEXITCODE -ne 0) { throw "awith check docs failed on repository root (exit $LASTEXITCODE)." }
 
+    $skillsOut = (& $awithBin skills list | Out-String)
+    if ($LASTEXITCODE -ne 0 -or $skillsOut -notmatch 'awith-architecture-guardrails' -or $skillsOut -notmatch 'awith-unity-verification') {
+        throw "awith skills list failed (exit=$LASTEXITCODE, output='$skillsOut')."
+    }
+
+    $externalRepoDir = Join-Path $consumerDir 'ExternalGameRepo'
+    $externalPackagesDir = Join-Path $externalRepoDir 'Packages'
+    [IO.Directory]::CreateDirectory($externalPackagesDir) | Out-Null
+    & $awithBin skills init --target all --root $externalRepoDir
+    if ($LASTEXITCODE -ne 0) { throw "awith skills init failed (exit $LASTEXITCODE)." }
+    foreach ($expectedSkill in @(
+        '.agents/skills/awith-architecture-guardrails/SKILL.md',
+        '.claude/skills/awith-unity-verification/SKILL.md',
+        '.cursor/rules/awith-safe-delivery.mdc'
+    )) {
+        $skillPath = Join-Path $externalRepoDir $expectedSkill
+        if (-not (Test-Path -LiteralPath $skillPath -PathType Leaf)) {
+            throw "Expected installed skill file not found: $skillPath"
+        }
+    }
+
+    $externalManifest = Join-Path $externalPackagesDir 'manifest.json'
+    [IO.File]::WriteAllText($externalManifest, "{ `"dependencies`": { `"com.unity.ugui`": `"1.0.0`" } }`n", $utf8)
+    & $awithBin upm link --manifest $externalManifest --framework $repositoryRoot --verification-only
+    if ($LASTEXITCODE -ne 0) { throw "awith upm link failed (exit $LASTEXITCODE)." }
+    $manifestContent = Get-Content -LiteralPath $externalManifest -Raw
+    if ($manifestContent -notmatch 'com\.awithgameframe\.unity\.verification' -or $manifestContent -notmatch 'file:') {
+        throw "awith upm link did not write expected local file: dependency. Manifest:`n$manifestContent"
+    }
+
     Write-Host "External package verification passed (version $version, packages: $($allIds -join ', '))."
 }
 finally {

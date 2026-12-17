@@ -2,6 +2,11 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## M3 AI-Native 开发体验与外部接入验证（2026-12-17）
+
+- 仓库外 NuGet 打包与独立消费实测（`tools/verify-packages.ps1 -Configuration Release -IncludeGodot`）通过：除 M2 的 7 个 NuGet 包校验与 `AwithGameFrame.Analyzers` `AWITH001` 编译拦截外，新增验证了外部安装的 `awith` 全局工具执行 `awith skills list`、`awith skills init --target all`（在仓库外临时目录生成 12 份 `.agents`/`.claude`/`.cursor` 技能文件）及 `awith upm link --verification-only`（向外部 Unity `Packages/manifest.json` 注入 `com.awithgameframe.unity.verification` 本地 `file:` 依赖）。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）通过：文档 104 篇 / 462 处本地目标通过，Release 构建 0 警告 0 错误，`dotnet format --verify-no-changes --severity warn` 通过，分模块测试共 **617/617**（含 `Tools` 153 项），功能模板 **13/13**，AgentKit 契约与 Headless 通过；4 个核心包行覆盖率全部达标。
+
 ## M2 护栏与独立验收分包验证（2026-12-17）
 
 - 仓库外 NuGet 打包与独立消费实测（`tools/verify-packages.ps1 -Configuration Release -IncludeGodot`）通过：打包全部 **7** 个 `0.2.0` NuGet 包（`Core`、`Data`、`Gameplay`、`Networking`、`Analyzers`、`Cli`、`Godot`），验证外部消费者编译运行（`PACKAGE_CONSUMER_PASSED`）、外部 `Sample.Domain` 引入 `AwithGameFrame.Analyzers` 后编译期拦截 `System.IO.File.Exists`（`AWITH001`）且纯净代码零警告通过，以及 `dotnet tool install AwithGameFrame.Cli` 安装并执行 `awith version`、`awith check unity-meta`（27 份 `.meta` / 27 个唯一 GUID）与 `awith check docs`（99 篇文档 / 457 处本地目标）。

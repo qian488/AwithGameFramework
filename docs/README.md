@@ -5,7 +5,8 @@
 | 任务 | 文档 |
 | --- | --- |
 | 了解产品形态、范围与框架调整依据 | [产品方向](product-direction.md) |
-| 建立自己的游戏、接入客户端和启动服务端 | [游戏工作区入门](getting-started/game-workspace.md)、[games](../games/README.md) |
+| 在外部独立游戏仓库中按需接入包、护栏、Skills 与干净发行 | [外部接入与发行指南](getting-started/external-adoption.md) |
+| 在同仓工作区建立游戏、接入客户端和启动服务端 | [游戏工作区入门](getting-started/game-workspace.md)、[games](../games/README.md) |
 | 第一次运行，不安装引擎 | [Headless 入门](getting-started/headless.md) |
 | 运行双引擎示例 | [Unity](../samples/Unity/README.md)、[Godot](../samples/Godot/README.md) |
 | 查找模块、依赖和数据流 | [架构概览](architecture/overview.md)、[当前架构和数据流](architecture/current-system.md)、[通用运行时](../src/README.md)、[引擎适配](../adapters/README.md) |

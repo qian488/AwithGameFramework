@@ -96,8 +96,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
   - [x] 将 `adapters/unity/Editor` 中的自动画面验收、资源/图集审计、纹理导入规范、迁移预检与编辑器事务自动化拆分为可脱离运行时独立安装的 `com.awithgameframe.unity.verification` UPM 包。
   - [x] 新建跨平台 .NET Tool `AwithGameFrame.Cli`（`awith`），承接元数据、文档、架构与覆盖率检查及引擎验证编排。
 - **M3 AI-Native 开发体验打磨**
-  - [ ] 将 `.agents/skills/` 整理为可通过 `awith skills init` 安装到任意外部仓库的低 Token 技能包，兼容 Unity 2022.3 与 Unity 6 CLI/MCP 协同工作流。
-  - [ ] 优化开发期 UPM 本地 `file:` 源码直连体验与 `-CleanRelease` 干净发行包流程。
+  - [x] 将 `.agents/skills/` 整理为可通过 `awith skills init` 安装到任意外部仓库的低 Token 技能包，兼容 Unity 2022.3 与 Unity 6 CLI/MCP 协同工作流。
+  - [x] 优化开发期 UPM 本地 `file:` 源码直连体验与 `-CleanRelease` 干净发行包流程。
 - **M4 外部独立仓库真实验证与 `v0.2.0` 发布**
   - [ ] 在脱离本仓库的独立游戏仓库中，仅通过 NuGet / UPM / `awith` CLI / Skills 跑通开发、调试、升级与目标平台发布闭环。
   - [ ] 升级根 README 门面并正式发布 `v0.2.0`（GitHub Release + NuGet + OpenUPM）。
