@@ -341,6 +341,14 @@ foreach ($domainProject in $domainProjects) {
     [xml]$domainXml = Get-Content -LiteralPath $domainProject.FullName -Raw
     foreach ($ref in $domainXml.SelectNodes("//*[local-name()='ProjectReference' or local-name()='Reference' or local-name()='PackageReference']")) {
         $include = $ref.GetAttribute('Include')
+        $privateAssets = $ref.GetAttribute('PrivateAssets')
+        if ([string]::IsNullOrWhiteSpace($privateAssets)) {
+            $paNode = $ref.SelectSingleNode("./*[local-name()='PrivateAssets']")
+            if ($null -ne $paNode) { $privateAssets = $paNode.InnerText }
+        }
+        if ($ref.LocalName -eq 'PackageReference' -and $include -ieq 'AwithGameFrame.Analyzers' -and $privateAssets -ieq 'all') {
+            continue
+        }
         if ($include -match 'AwithGameFrame\.|Unity|Godot|UniTask|Cysharp') {
             throw "Domain project must depend on BCL only: $($domainProject.FullName) -> $include"
         }

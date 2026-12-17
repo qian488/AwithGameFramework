@@ -91,13 +91,21 @@ namespace AwithGameFrame.Tests
             string runtimeDir = Path.Combine(domainDir, "Runtime");
             Directory.CreateDirectory(runtimeDir);
             File.WriteAllText(Path.Combine(domainDir, "Game.Domain.csproj"),
-                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup></Project>");
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include=\"AwithGameFrame.Analyzers\" Version=\"0.2.0\" PrivateAssets=\"all\" /></ItemGroup></Project>");
             File.WriteAllText(Path.Combine(runtimeDir, "Rules.cs"), "namespace Game.Domain { public static class Rules { public static int Add(int a, int b) => a + b; } }");
 
             var (okCode, okOut, okErr) = Invoke("check", "domain", "--path", tempRoot);
             Assert.That(okCode, Is.Zero, okErr);
             Assert.That(okOut, Does.Contain("1 *.Domain projects"));
 
+            File.WriteAllText(Path.Combine(domainDir, "Game.Domain.csproj"),
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include=\"AwithGameFrame.Core\" Version=\"0.2.0\" /></ItemGroup></Project>");
+            var (refFailCode, _, refFailErr) = Invoke("check", "domain", "--path", tempRoot);
+            Assert.That(refFailCode, Is.EqualTo(1));
+            Assert.That(refFailErr, Does.Contain("AwithGameFrame.Core"));
+
+            File.WriteAllText(Path.Combine(domainDir, "Game.Domain.csproj"),
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup></Project>");
             File.WriteAllText(Path.Combine(runtimeDir, "Leak.cs"), "using System.IO; namespace Game.Domain { public static class Leak {} }");
             var (failCode, _, failErr) = Invoke("check", "domain", "--path", tempRoot);
             Assert.That(failCode, Is.EqualTo(1));

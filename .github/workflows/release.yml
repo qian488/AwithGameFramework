@@ -1,0 +1,100 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      publish_nuget:
+        description: 'Push .nupkg/.snupkg to NuGet.org (requires NUGET_API_KEY secret)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+
+      - name: Validate version alignment with Directory.Build.props
+        id: version
+        shell: pwsh
+        run: |
+          [xml]$props = Get-Content -LiteralPath 'Directory.Build.props' -Raw
+          $pkgVer = $props.SelectSingleNode('//PropertyGroup/AwithPackageVersion').InnerText.Trim()
+          if ([string]::IsNullOrWhiteSpace($pkgVer)) {
+              throw 'Missing AwithPackageVersion in Directory.Build.props.'
+          }
+          if ('${{ github.ref_type }}' -eq 'tag') {
+              $tagName = '${{ github.ref_name }}'
+              $expectedTag = "v$pkgVer"
+              if ($tagName -ne $expectedTag) {
+                  throw "Git tag '$tagName' does not match Directory.Build.props AwithPackageVersion '$pkgVer' (expected '$expectedTag')."
+              }
+          }
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "version=$pkgVer"
+          Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "tag=v$pkgVer"
+
+      - name: Run full quality gate and external package verification
+        shell: pwsh
+        run: |
+          ./tools/verify.ps1 -CheckFormat -CollectCoverage
+          ./tools/verify-packages.ps1 -Configuration Release -IncludeGodot
+          ./tools/verify-external-dogfood.ps1 -Configuration Release
+
+      - name: Pack release NuGet artifacts
+        shell: pwsh
+        run: ./tools/pack-packages.ps1 -Configuration Release -IncludeGodot -OutputDirectory artifacts/release/nuget
+
+      - name: Upload release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: awithgameframe-${{ steps.version.outputs.tag }}-nuget
+          path: artifacts/release/nuget
+
+      - name: Push packages to NuGet.org (if secret configured)
+        if: github.ref_type == 'tag' || inputs.publish_nuget == true
+        env:
+          NUGET_API_KEY: ${{ secrets.NUGET_API_KEY }}
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:NUGET_API_KEY)) {
+              Write-Host 'NUGET_API_KEY secret is not configured; skipping NuGet.org push.'
+              return
+          }
+          foreach ($pkg in Get-ChildItem -LiteralPath 'artifacts/release/nuget' -Filter '*.nupkg') {
+              dotnet nuget push $pkg.FullName --api-key $env:NUGET_API_KEY --source https://api.nuget.org/v3/index.json --skip-duplicate
+              if ($LASTEXITCODE -ne 0) { throw "Failed to push $($pkg.Name) to NuGet.org." }
+          }
+
+      - name: Publish GitHub Release
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: pwsh
+        run: |
+          $tag = '${{ steps.version.outputs.tag }}'
+          $ver = [Regex]::Escape($tag.TrimStart('v'))
+          $notesFile = 'artifacts/release/release-notes.md'
+          $changelog = Get-Content -LiteralPath 'CHANGELOG.md' -Raw
+          $pattern = "(?ms)^## \[$ver\][^\n]*\n(.*?)(?=^## \[|\z)"
+          $m = [Regex]::Match($changelog, $pattern)
+          if ($m.Success) {
+              $notes = $m.Groups[1].Value.Trim()
+          } else {
+              $notes = "Release $tag. See CHANGELOG.md for full details."
+          }
+          [IO.File]::WriteAllText($notesFile, $notes + "`n")
+          $files = @(Get-ChildItem -LiteralPath 'artifacts/release/nuget' -File | ForEach-Object { $_.FullName })
+          gh release create $tag @files --title "AwithGameFrame $tag" --notes-file $notesFile

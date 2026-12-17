@@ -181,7 +181,7 @@ jobs:
 
   test-integration:
     needs: [quality-gate, framework-core]
-    if: needs.quality-gate.outputs.run-test-integration == 'true'
+    if: needs.quality-gate.outputs.run_test_integration == 'true'
     runs-on: windows-latest
     defaults:
       run:

@@ -2,6 +2,13 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## M4 外部独立仓库全闭环狗食实测与 v0.2.0 发布准备（2026-12-17）
+
+- 外部独立游戏仓库全闭环实测（`tools/verify-external-dogfood.ps1 -Configuration Release -EditorPath '<Unity 2022.3.16f1>'`）通过：
+  - 在仓库外独立目录仅通过本地打包的 `0.2.0` NuGet 包完成 `AwithGameFrame.Cli`（`awith`）工具安装、`awith skills init --target all`（生成 12 份 `.agents`/`.claude`/`.cursor` 技能文件）、`DogfoodGame.Domain` 引入 `AwithGameFrame.Analyzers` 编译期拦截 `AWITH001`、纯规则 + `DogfoodGame.Application` 单元测试及 `awith check domain` / `docs` / `coverage`（Domain/Application 行覆盖率 100.0% >= 80.0%）全通过。
+  - 实测期间定位并修复了两处真实外部消费边界：`awith check domain` / `verify.ps1` 允许 `*.Domain.csproj` 引用带 `PrivateAssets="all"` 的编译期分析器包 `AwithGameFrame.Analyzers`，以及 `awith check docs` 排除 `.nuget-packages`/`.tools`/`.godot`/`.vs` 等本地缓存目录。
+  - 外部 Unity **2022.3.16f1** 客户端经 `awith upm link` 写入 5 个本地 `file:` UPM 包（`core`、`data`、`gameplay`、`unity`、`unity-verification`），`--mode git --ref v0.2.0 --dry-run` 预演通过，`awith check unity-meta`（10 份 `.meta` / 10 个唯一 GUID）通过，并在后台批处理完成 Windows x64 `AWITH_STRIP_VERIFICATION` 干净发行构建，确认 `DogfoodGame.Client.Runtime.dll` 存在且 `DogfoodGame.Client.Verification.dll` 已从 `Managed/` 彻底剥离（证据位于 `artifacts/ExternalDogfoodValidation/20261217-190247-1b9b964b/report.json` 与 `UnityCleanRelease.log`）。
+
 ## M3 AI-Native 开发体验与外部接入验证（2026-12-17）
 
 - 仓库外 NuGet 打包与独立消费实测（`tools/verify-packages.ps1 -Configuration Release -IncludeGodot`）通过：除 M2 的 7 个 NuGet 包校验与 `AwithGameFrame.Analyzers` `AWITH001` 编译拦截外，新增验证了外部安装的 `awith` 全局工具执行 `awith skills list`、`awith skills init --target all`（在仓库外临时目录生成 12 份 `.agents`/`.claude`/`.cursor` 技能文件）及 `awith upm link --verification-only`（向外部 Unity `Packages/manifest.json` 注入 `com.awithgameframe.unity.verification` 本地 `file:` 依赖）。

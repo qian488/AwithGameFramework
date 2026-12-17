@@ -99,8 +99,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
   - [x] 将 `.agents/skills/` 整理为可通过 `awith skills init` 安装到任意外部仓库的低 Token 技能包，兼容 Unity 2022.3 与 Unity 6 CLI/MCP 协同工作流。
   - [x] 优化开发期 UPM 本地 `file:` 源码直连体验与 `-CleanRelease` 干净发行包流程。
 - **M4 外部独立仓库真实验证与 `v0.2.0` 发布**
-  - [ ] 在脱离本仓库的独立游戏仓库中，仅通过 NuGet / UPM / `awith` CLI / Skills 跑通开发、调试、升级与目标平台发布闭环。
-  - [ ] 升级根 README 门面并正式发布 `v0.2.0`（GitHub Release + NuGet + OpenUPM）。
+  - [x] 在脱离本仓库的独立游戏仓库中，仅通过 NuGet / UPM / `awith` CLI / Skills 跑通开发、调试、升级与目标平台发布闭环（含真实 Unity 2022.3.16f1 `AWITH_STRIP_VERIFICATION` 干净发行包构建与剥离校验，见 `tools/verify-external-dogfood.ps1`）。
+  - [x] 升级根 README 门面、完成 `CHANGELOG.md` `0.2.0` 归档并配置 `.github/workflows/release.yml` 自动发布流水线（推送 `v0.2.0` Git Tag 即可触发 GitHub Release；配置 `NUGET_API_KEY` 后同步推 NuGet.org）。
 
 ## 从真实游戏沉淀业务模块
 

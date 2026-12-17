@@ -12,6 +12,7 @@
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |
 | 检查依赖、`*.Domain` 纯净性、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查；支持 `-StaticOnly` 与 `-CheckFormat -CollectCoverage` |
 | 打包并验证 NuGet 分发产物与仓库外独立消费者 | [pack-packages.ps1](pack-packages.ps1)、[verify-packages.ps1](verify-packages.ps1) | 生成核心包、`AwithGameFrame.Analyzers`、`AwithGameFrame.Cli`（及可选 Godot 包）产物与清单，并在仓库外验证编译、分析器拦截与 CLI 运行 |
+| 外部独立游戏仓库全闭环狗食验证 | [verify-external-dogfood.ps1](verify-external-dogfood.ps1) | 在仓库外新建独立游戏工程，实测 NuGet、`AwithGameFrame.Analyzers`、`awith skills/upm/check` 与可选真实 Unity `AWITH_STRIP_VERIFICATION` 干净发行构建 |
 | 编译期架构护栏分析器（NuGet 包） | [AwithGameFrame.Analyzers](Analyzers/README.md) | 拦截 `*.Domain` 引擎/IO 越界（`AWITH001`）、跨层引擎依赖（`AWITH002`）、`async void`（`AWITH003`）与 Domain 非确定性调用（`AWITH004`） |
 | 跨平台护栏命令行工具（.NET Tool `awith`） | [AwithGameFrame.Cli](AwithCli/README.md) | 独立安装 `awith`，在任意游戏仓库运行 `unity-meta`、`docs`、`domain` 与 `coverage` 检查 |
 | 检查核心包 Cobertura 行覆盖率门槛 | [verify-coverage.ps1](verify-coverage.ps1) | 由 `verify.ps1 -CollectCoverage` 调用；检查 4 个核心包最低覆盖率基线 |

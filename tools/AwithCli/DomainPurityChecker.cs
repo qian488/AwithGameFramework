@@ -46,6 +46,9 @@ namespace AwithGameFrame.Cli
                         continue;
 
                     string include = (string)reference.Attribute("Include") ?? string.Empty;
+                    if (localName == "PackageReference" && IsAllowedAnalyzerPackage(reference, include))
+                        continue;
+
                     if (ForbiddenRefRegex.IsMatch(include))
                     {
                         report.Failures.Add($"Domain project must depend on BCL only: {projectFile} -> {include}");
@@ -71,6 +74,28 @@ namespace AwithGameFrame.Cli
             }
 
             return report;
+        }
+
+        private static bool IsAllowedAnalyzerPackage(XElement packageReference, string include)
+        {
+            if (!include.Equals("AwithGameFrame.Analyzers", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string privateAssets = (string)packageReference.Attribute("PrivateAssets");
+            if (string.IsNullOrWhiteSpace(privateAssets))
+            {
+                foreach (XElement child in packageReference.Elements())
+                {
+                    if (child.Name.LocalName.Equals("PrivateAssets", StringComparison.OrdinalIgnoreCase))
+                    {
+                        privateAssets = child.Value;
+                        break;
+                    }
+                }
+            }
+
+            return !string.IsNullOrWhiteSpace(privateAssets) &&
+                   privateAssets.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
         }
 
         private static bool IsBuildArtifact(string path)

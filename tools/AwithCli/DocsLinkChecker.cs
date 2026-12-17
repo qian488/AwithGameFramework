@@ -16,7 +16,8 @@ namespace AwithGameFrame.Cli
     {
         private static readonly HashSet<string> ExcludedDirs = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
         {
-            ".git", "artifacts", "Library", "Temp", "Logs", "obj", "bin", "node_modules", "legacy", "Packages"
+            ".git", ".godot", ".nuget", ".nuget-packages", ".tools", ".dotnet", ".vs", ".idea",
+            "artifacts", "Library", "Temp", "Logs", "obj", "bin", "node_modules", "legacy", "Packages"
         };
 
         private static readonly Regex FenceRegex = new Regex(@"^\s*(`{3,}|~{3,})", RegexOptions.Compiled);
