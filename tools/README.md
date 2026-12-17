@@ -11,6 +11,7 @@
 | 查询和编辑 Unity 场景 | [unity-editor.ps1](unity-editor.ps1) | 用真实编辑器检查层级、放置 Prefab 和修改对象。见[操作说明](../docs/reference/unity-editor-automation.md) |
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |
 | 检查依赖、`*.Domain` 纯净性、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查；支持 `-StaticOnly` 与 `-CheckFormat -CollectCoverage` |
+| 打包并验证 NuGet 分发产物与仓库外独立消费者 | [pack-packages.ps1](pack-packages.ps1)、[verify-packages.ps1](verify-packages.ps1) | 生成 `.nupkg`/`.snupkg` 与清单，并在仓库外临时项目安装运行验证 |
 | 检查核心包 Cobertura 行覆盖率门槛 | [verify-coverage.ps1](verify-coverage.ps1) | 由 `verify.ps1 -CollectCoverage` 调用；检查 4 个核心包最低覆盖率基线 |
 | 检查游戏 Unity `.meta` 与 GUID 完整性 | [verify-game-unity-metadata.ps1](verify-game-unity-metadata.ps1) | 由 `verify.ps1` 静态阶段调用 |
 | 检查维护中文档的本地链接 | [verify-docs.ps1](verify-docs.ps1) | 由标准验证调用；检查 Markdown/MDC 行内链接和引用定义的本地目标及仓库范围，跳过代码块；不联网，不检查锚点或 HTML |

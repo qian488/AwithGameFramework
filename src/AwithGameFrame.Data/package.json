@@ -2,8 +2,20 @@
   "name": "com.awithgameframe.data",
   "version": "0.2.0",
   "displayName": "AwithGameFrame Data",
-  "description": "Engine-independent persistence contracts, JSON and binary storage.",
+  "description": "Engine-independent persistence contracts, JSON/binary storage, ADO.NET provider, strongly typed ConfigTable, GeneratedAssetManifest, and HostEventJournal.",
   "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "framework", "persistence", "serialization", "configuration"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "src/AwithGameFrame.Data"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/src/AwithGameFrame.Data/README.md",
   "dependencies": {
     "com.awithgameframe.core": "0.2.0",
     "com.unity.nuget.newtonsoft-json": "3.2.1"

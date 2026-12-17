@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageId>AwithGameFrame.Data</PackageId>
+    <Description>Engine-independent data persistence, JSON/binary storage, ADO.NET provider contracts, strongly typed ConfigTable, GeneratedAssetManifest, and HostEventJournal.</Description>
+    <PackageTags>gamedev;unity;godot;dotnet;persistence;serialization;configuration</PackageTags>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>

@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageId>AwithGameFrame.Gameplay</PackageId>
+    <Description>Engine-independent gameplay services: views, navigation stack, scenes, input routing, audio, localization, user settings, and atomic versioned saves.</Description>
+    <PackageTags>gamedev;unity;godot;dotnet;gameplay;save-system;ui-navigation;input</PackageTags>
     <TargetFramework>netstandard2.1</TargetFramework>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

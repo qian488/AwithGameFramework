@@ -2,8 +2,20 @@
   "name": "com.awithgameframe.gameplay",
   "version": "0.2.0",
   "displayName": "AwithGameFrame Gameplay",
-  "description": "Engine-independent localization and save slots.",
+  "description": "Engine-independent gameplay services: views, navigation stack, scenes, input routing, audio, localization, user settings, and atomic versioned saves.",
   "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "framework", "gameplay", "save-system", "ui-navigation"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "src/AwithGameFrame.Gameplay"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/src/AwithGameFrame.Gameplay/README.md",
   "dependencies": {
     "com.awithgameframe.core": "0.2.0",
     "com.awithgameframe.data": "0.2.0"

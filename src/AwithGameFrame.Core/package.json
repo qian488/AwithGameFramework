@@ -2,9 +2,18 @@
   "name": "com.awithgameframe.core",
   "version": "0.2.0",
   "displayName": "AwithGameFrame Core",
-  "description": "Engine-independent modules, services, events, logging and utility contracts.",
+  "description": "Engine-independent C# runtime core: GameHost, async modules, FlowMachine, EventBus, GameClock/Timers, ObjectPool, ResourceStore, and DeterministicReplay.",
   "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "framework", "core", "engine-independent", "deterministic-replay"],
   "author": {
-    "name": "AwithGameFrame"
-  }
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "src/AwithGameFrame.Core"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/src/AwithGameFrame.Core/README.md"
 }

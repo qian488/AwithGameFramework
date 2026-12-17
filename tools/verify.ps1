@@ -291,9 +291,32 @@ foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
     if ($package.name -ne $dependency.Name) { throw "UPM package name does not match manifest: $($dependency.Name)" }
     $localFrameworkPackages[$package.name] = $true
 }
+[xml]$rootBuildProps = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Directory.Build.props') -Raw
+$versionNode = $rootBuildProps.SelectSingleNode('//PropertyGroup/AwithPackageVersion')
+if ($null -eq $versionNode -or [string]::IsNullOrWhiteSpace($versionNode.InnerText)) {
+    throw 'Missing <AwithPackageVersion> in Directory.Build.props.'
+}
+$expectedPackageVersion = $versionNode.InnerText.Trim()
+if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -PathType Leaf)) {
+    throw 'Missing repository root LICENSE file.'
+}
 foreach ($packagePath in (@($sourceFiles | Where-Object { $_.Name -eq 'package.json' }) +
     @($unityPackageRoots | ForEach-Object { Get-Item -LiteralPath (Join-Path $_ 'package.json') }))) {
     $package = Read-Json $packagePath.FullName
+    if ($package.version -cne $expectedPackageVersion) {
+        throw "UPM package version mismatch in $($packagePath.FullName): expected $expectedPackageVersion, got $($package.version)"
+    }
+    if ((Get-JsonProperty $package 'license') -cne 'MIT') {
+        throw "UPM package must declare MIT license: $($packagePath.FullName)"
+    }
+    if ([string]::IsNullOrWhiteSpace([string](Get-JsonProperty $package 'description'))) {
+        throw "UPM package must declare a description: $($packagePath.FullName)"
+    }
+    $repoMeta = Get-JsonProperty $package 'repository'
+    $expectedRelativeDir = (Split-Path $packagePath.FullName).Substring($repositoryRoot.Length + 1).Replace('\', '/')
+    if ($null -eq $repoMeta -or (Get-JsonProperty $repoMeta 'directory') -cne $expectedRelativeDir) {
+        throw "UPM package repository.directory mismatch in $($packagePath.FullName): expected $expectedRelativeDir"
+    }
     $modulePath = Join-Path (Split-Path $packagePath.FullName) 'module.json'
     if (Test-Path -LiteralPath $modulePath -PathType Leaf) {
         $module = Read-Json $modulePath

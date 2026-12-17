@@ -27,6 +27,7 @@
 - [引擎无关运行时的架构决定](architecture/decisions/0001-engine-independent-runtime.md)保留背景与后果。
 - [游戏工作区与外部程序集接入](architecture/decisions/0002-game-workspace-and-binary-integration.md)记录游戏、客户端、服务端和生成产物的边界。
 - [游戏工作区的联机服务与发布](architecture/decisions/0003-online-workspace-delivery.md)记录连接、恢复、运行环境与版本产物的边界。
+- [三层标准分包与 AI 工程护栏](architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)记录 MIT 开源分发、NuGet/UPM 双发及独立护栏套件的演进方向。
 - [仓库组织调研](research/repository-organization.md)记录参考项目、固定版本及采纳范围。
 
 模块 API 和限制在各包 README 维护。新链接指向上表对应的文档。
