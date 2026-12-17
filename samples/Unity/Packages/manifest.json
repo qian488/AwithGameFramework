@@ -5,6 +5,7 @@
     "com.awithgameframe.gameplay": "file:../../../src/AwithGameFrame.Gameplay",
     "com.awithgameframe.networking": "file:../../../src/AwithGameFrame.Networking",
     "com.awithgameframe.unity": "file:../../../adapters/unity",
+    "com.awithgameframe.unity.verification": "file:../../../adapters/unity-verification",
     "com.awithgameframe.samples.shared": "file:../../Shared",
     "com.unity.cinemachine": "2.10.4",
     "com.unity.collab-proxy": "2.5.2",

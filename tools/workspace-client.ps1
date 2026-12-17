@@ -298,7 +298,9 @@ try {
             $sourceMeta = $sourcePath + '.meta'
             if (Test-Path -LiteralPath $sourceMeta) { Copy-Item -LiteralPath $sourceMeta -Destination (Join-Path $stage ($source + '.meta')) }
         }
-        $optionalAdapters = [ordered]@{}
+        $optionalAdapters = [ordered]@{
+            'Editor/Verification' = 'adapters/unity-verification/Editor'
+        }
         if ($addressables) { $optionalAdapters['Runtime/Addressables'] = 'adapters/unity-addressables/Runtime' }
         if ($hybridClr) {
             $optionalAdapters['Runtime/HybridCLR'] = 'adapters/unity-hybridclr/Runtime'

@@ -22,7 +22,8 @@ try {
     & (Join-Path $PSScriptRoot 'pack-packages.ps1') -Configuration $Configuration -OutputDirectory $feedDir -IncludeGodot:$IncludeGodot
 
     $portableIds = @('AwithGameFrame.Core', 'AwithGameFrame.Data', 'AwithGameFrame.Gameplay', 'AwithGameFrame.Networking')
-    $allIds = if ($IncludeGodot) { $portableIds + @('AwithGameFrame.Godot') } else { $portableIds }
+    $toolIds = @('AwithGameFrame.Analyzers', 'AwithGameFrame.Cli')
+    $allIds = if ($IncludeGodot) { $portableIds + $toolIds + @('AwithGameFrame.Godot') } else { $portableIds + $toolIds }
 
     Write-Host 'Inspecting NuGet package archive contents...'
     foreach ($id in $allIds) {
@@ -40,6 +41,14 @@ try {
                     if ($entries -notcontains $libEntry) {
                         throw "Portable package $id is missing '$libEntry'."
                     }
+                }
+            } elseif ($id -eq 'AwithGameFrame.Analyzers') {
+                if ($entries -notcontains 'analyzers/dotnet/cs/AwithGameFrame.Analyzers.dll') {
+                    throw "Analyzer package $id is missing 'analyzers/dotnet/cs/AwithGameFrame.Analyzers.dll'."
+                }
+            } elseif ($id -eq 'AwithGameFrame.Cli') {
+                if ($entries -notcontains 'tools/net8.0/any/DotnetToolSettings.xml') {
+                    throw "CLI tool package $id is missing 'tools/net8.0/any/DotnetToolSettings.xml'."
                 }
             } else {
                 if ($entries -notcontains "lib/net8.0/$id.dll") {
@@ -197,6 +206,87 @@ internal static class Program
     if ($joined -notmatch 'PACKAGE_CONSUMER_PASSED') {
         throw "External consumer did not report PACKAGE_CONSUMER_PASSED. Output:`n$joined"
     }
+
+    Write-Host 'Verifying AwithGameFrame.Analyzers guardrail in external Domain project...'
+    $analyzerConsumerDir = Join-Path $consumerDir 'Sample.Domain'
+    [IO.Directory]::CreateDirectory($analyzerConsumerDir) | Out-Null
+    $analyzerCsproj = @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwithGameFrame.Analyzers" Version="$version" PrivateAssets="all" />
+  </ItemGroup>
+</Project>
+"@
+    $analyzerProjectPath = Join-Path $analyzerConsumerDir 'Sample.Domain.csproj'
+    [IO.File]::WriteAllText($analyzerProjectPath, $analyzerCsproj, $utf8)
+    $badDomainCs = @'
+using System.IO;
+
+namespace Sample.Domain
+{
+    public sealed class BadRule
+    {
+        public bool Check(string path) => File.Exists(path);
+    }
+}
+'@
+    $domainSourcePath = Join-Path $analyzerConsumerDir 'Rule.cs'
+    [IO.File]::WriteAllText($domainSourcePath, $badDomainCs, $utf8)
+
+    & dotnet restore $analyzerProjectPath --packages $packagesCache --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Analyzer consumer restore failed (exit $LASTEXITCODE)." }
+
+    $previousErrorAction = $ErrorActionPreference
+    $ErrorActionPreference = 'Continue'
+    $analyzerBuildOut = & dotnet build $analyzerProjectPath --no-restore --configuration $Configuration --nologo 2>&1
+    $analyzerExit = $LASTEXITCODE
+    $ErrorActionPreference = $previousErrorAction
+    $analyzerText = ($analyzerBuildOut | Out-String)
+    if ($analyzerExit -eq 0 -or $analyzerText -notmatch 'AWITH001') {
+        throw "Expected AwithGameFrame.Analyzers to fail build with AWITH001 on impure Domain code (exit=$analyzerExit). Output:`n$analyzerText"
+    }
+
+    $cleanDomainCs = @'
+namespace Sample.Domain
+{
+    public sealed class CleanRule
+    {
+        public int Add(int a, int b) => a + b;
+    }
+}
+'@
+    [IO.File]::WriteAllText($domainSourcePath, $cleanDomainCs, $utf8)
+    & dotnet build $analyzerProjectPath --no-restore --configuration $Configuration --nologo
+    if ($LASTEXITCODE -ne 0) { throw "Clean Sample.Domain build failed unexpectedly (exit $LASTEXITCODE)." }
+
+    Write-Host 'Verifying AwithGameFrame.Cli (awith) global tool installation and commands...'
+    $toolDir = Join-Path $consumerDir 'tool-bin'
+    $nugetConfigPath = Join-Path $consumerDir 'nuget.config'
+    & dotnet tool install AwithGameFrame.Cli --tool-path $toolDir --version $version --configfile $nugetConfigPath --no-cache
+    if ($LASTEXITCODE -ne 0) { throw "dotnet tool install AwithGameFrame.Cli failed (exit $LASTEXITCODE)." }
+
+    $isWin = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
+    $awithBin = Join-Path $toolDir ($(if ($isWin) { 'awith.exe' } else { 'awith' }))
+    if (-not (Test-Path -LiteralPath $awithBin -PathType Leaf)) {
+        throw "Installed awith executable was not found at $awithBin"
+    }
+
+    $verOut = (& $awithBin version | Out-String).Trim()
+    if ($LASTEXITCODE -ne 0 -or $verOut -notmatch [Regex]::Escape($version)) {
+        throw "awith version check failed (exit=$LASTEXITCODE, output='$verOut')."
+    }
+
+    & $awithBin check unity-meta --assets (Join-Path $repositoryRoot 'adapters/unity-verification')
+    if ($LASTEXITCODE -ne 0) { throw "awith check unity-meta failed on adapters/unity-verification (exit $LASTEXITCODE)." }
+
+    & $awithBin check docs --root $repositoryRoot
+    if ($LASTEXITCODE -ne 0) { throw "awith check docs failed on repository root (exit $LASTEXITCODE)." }
+
     Write-Host "External package verification passed (version $version, packages: $($allIds -join ', '))."
 }
 finally {

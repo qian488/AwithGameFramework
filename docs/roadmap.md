@@ -92,9 +92,9 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
   - [x] 补全 4 个核心包与 `AwithGameFrame.Godot` 的 NuGet（含 `.snupkg`）及 UPM 元数据，归档 `PublicAPI.Shipped.txt` 基线。
   - [x] 提供 `tools/pack-packages.ps1` 与 `tools/verify-packages.ps1`，在 CI 中实测仓库外独立消费者项目安装并运行打包产物。
 - **M2 护栏与自动验收独立分包**
-  - [ ] 新建 `AwithGameFrame.Analyzers`（Roslyn Analyzer NuGet 包），在编译期与 IDE 中直接拦截 `*.Domain` 引擎/IO 越界、跨层依赖与生命周期常见缺陷。
-  - [ ] 将 `adapters/unity/Editor` 中的自动画面验收、资源/图集审计、纹理导入规范、迁移预检与编辑器事务自动化拆分为可脱离运行时独立安装的 `com.awithgameframe.unity.verification` UPM 包。
-  - [ ] 新建跨平台 .NET Tool `AwithGameFrame.Cli`（`awith`），承接元数据、文档、架构与覆盖率检查及引擎验证编排。
+  - [x] 新建 `AwithGameFrame.Analyzers`（Roslyn Analyzer NuGet 包），在编译期与 IDE 中直接拦截 `*.Domain` 引擎/IO 越界、跨层依赖与生命周期常见缺陷。
+  - [x] 将 `adapters/unity/Editor` 中的自动画面验收、资源/图集审计、纹理导入规范、迁移预检与编辑器事务自动化拆分为可脱离运行时独立安装的 `com.awithgameframe.unity.verification` UPM 包。
+  - [x] 新建跨平台 .NET Tool `AwithGameFrame.Cli`（`awith`），承接元数据、文档、架构与覆盖率检查及引擎验证编排。
 - **M3 AI-Native 开发体验打磨**
   - [ ] 将 `.agents/skills/` 整理为可通过 `awith skills init` 安装到任意外部仓库的低 Token 技能包，兼容 Unity 2022.3 与 Unity 6 CLI/MCP 协同工作流。
   - [ ] 优化开发期 UPM 本地 `file:` 源码直连体验与 `-CleanRelease` 干净发行包流程。

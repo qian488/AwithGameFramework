@@ -23,17 +23,21 @@ $output = [IO.Path]::GetFullPath($OutputDirectory)
 [IO.Directory]::CreateDirectory($output) | Out-Null
 
 $projects = @(
-    'src/AwithGameFrame.Core/AwithGameFrame.Core.csproj',
-    'src/AwithGameFrame.Data/AwithGameFrame.Data.csproj',
-    'src/AwithGameFrame.Gameplay/AwithGameFrame.Gameplay.csproj',
-    'src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj'
+    @{ Path = 'src/AwithGameFrame.Core/AwithGameFrame.Core.csproj'; ExpectSymbols = $true },
+    @{ Path = 'src/AwithGameFrame.Data/AwithGameFrame.Data.csproj'; ExpectSymbols = $true },
+    @{ Path = 'src/AwithGameFrame.Gameplay/AwithGameFrame.Gameplay.csproj'; ExpectSymbols = $true },
+    @{ Path = 'src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj'; ExpectSymbols = $true },
+    @{ Path = 'tools/Analyzers/AwithGameFrame.Analyzers.csproj'; ExpectSymbols = $false },
+    @{ Path = 'tools/AwithCli/AwithGameFrame.Cli.csproj'; ExpectSymbols = $false }
 )
 if ($IncludeGodot) {
-    $projects += 'adapters/godot/AwithGameFrame.Godot.csproj'
+    $projects += @{ Path = 'adapters/godot/AwithGameFrame.Godot.csproj'; ExpectSymbols = $true }
 }
 
 $manifestItems = @()
-foreach ($relativeProject in $projects) {
+foreach ($entry in $projects) {
+    $relativeProject = $entry.Path
+    $expectSymbols = [bool]$entry.ExpectSymbols
     $projectPath = Join-Path $repositoryRoot $relativeProject
     $packageId = [IO.Path]::GetFileNameWithoutExtension($projectPath)
     Write-Host "Packing $packageId $packageVersion ($Configuration)..."
@@ -47,8 +51,14 @@ foreach ($relativeProject in $projects) {
     if (-not (Test-Path -LiteralPath $nupkgPath -PathType Leaf)) {
         throw "Expected NuGet package was not produced: $nupkgPath"
     }
-    if (-not (Test-Path -LiteralPath $snupkgPath -PathType Leaf)) {
-        throw "Expected symbol package was not produced: $snupkgPath"
+    $snupkgFile = $null
+    $snupkgSha = $null
+    if ($expectSymbols) {
+        if (-not (Test-Path -LiteralPath $snupkgPath -PathType Leaf)) {
+            throw "Expected symbol package was not produced: $snupkgPath"
+        }
+        $snupkgFile = [IO.Path]::GetFileName($snupkgPath)
+        $snupkgSha = (Get-FileHash -LiteralPath $snupkgPath -Algorithm SHA256).Hash.ToLowerInvariant()
     }
 
     $manifestItems += [ordered]@{
@@ -56,8 +66,8 @@ foreach ($relativeProject in $projects) {
         version = $packageVersion
         nupkg = [IO.Path]::GetFileName($nupkgPath)
         nupkgSha256 = (Get-FileHash -LiteralPath $nupkgPath -Algorithm SHA256).Hash.ToLowerInvariant()
-        snupkg = [IO.Path]::GetFileName($snupkgPath)
-        snupkgSha256 = (Get-FileHash -LiteralPath $snupkgPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        snupkg = $snupkgFile
+        snupkgSha256 = $snupkgSha
     }
 }
 

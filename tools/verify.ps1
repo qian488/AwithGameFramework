@@ -259,7 +259,7 @@ foreach ($file in $projectFiles) {
     }
 }
 
-foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithGameFrame.Unity.Editor')) {
+foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithGameFrame.Unity.Editor', 'AwithGameFrame.Unity.Verification')) {
     foreach ($reference in @(Get-JsonProperty $assemblyDefinitions[$name].Definition 'references')) {
         $resolved = $reference
         if ($reference.StartsWith('GUID:') -and $assemblyGuids.ContainsKey($reference.Substring(5))) {
@@ -268,12 +268,17 @@ foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithG
         if ($resolved -match 'Foundation|Legacy|Compatibility|UniTask|DOTween|SQLite') {
             throw "Modern Unity adapter depends on a compatibility/plugin assembly: $name -> $reference"
         }
+        if ($name -eq 'AwithGameFrame.Unity.Verification' -and $resolved -match '^AwithGameFrame\.') {
+            throw "Standalone Unity verification package must not depend on AwithGameFrame runtime assemblies: $name -> $resolved"
+        }
     }
 }
-foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'adapters/unity') -Recurse -Filter '*.cs' -File) {
-    $code = [regex]::Replace([IO.File]::ReadAllText($file.FullName), $nonCodePattern, ' ')
-    if ($code -match '\b(Cysharp|DOTween|Sqlite)\b') {
-        throw "Modern Unity adapter contains an optional plugin dependency: $($file.FullName)"
+foreach ($adapterDir in @('adapters/unity', 'adapters/unity-verification')) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot $adapterDir) -Recurse -Filter '*.cs' -File) {
+        $code = [regex]::Replace([IO.File]::ReadAllText($file.FullName), $nonCodePattern, ' ')
+        if ($code -match '\b(Cysharp|DOTween|Sqlite)\b') {
+            throw "Modern Unity adapter contains an optional plugin dependency: $($file.FullName)"
+        }
     }
 }
 

@@ -6,8 +6,9 @@
 
 | 引擎 | 包与目录 | 职责 |
 | --- | --- | --- |
-| Unity | [unity](unity/README.md) / `com.awithgameframe.unity` | 实例宿主、Resources/AssetBundle、视图、场景、输入、音频及通用 Unity 编辑器工具 |
-| Godot .NET | [godot](godot/README.md) | .NET 宿主、资源/PCK、Control、场景、输入和音频 |
+| Unity | [unity](unity/README.md) / `com.awithgameframe.unity` | 实例宿主、Resources/AssetBundle、视图、场景、输入、音频及内容构建/UI 原型编辑器工具 |
+| Unity（独立验收套件） | [unity-verification](unity-verification/README.md) / `com.awithgameframe.unity.verification` | **零运行时依赖**的编辑器事务自动化、离屏画面验收、资源/图集审计、纹理导入规范与迁移预检 |
+| Godot .NET | [godot](godot/README.md) / `AwithGameFrame.Godot` | .NET 宿主、资源/PCK、Control、场景、输入和音频 |
 
 ## Unity 项目可选集成
 

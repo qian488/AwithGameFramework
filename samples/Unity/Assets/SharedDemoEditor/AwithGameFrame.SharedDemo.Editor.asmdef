@@ -1,6 +1,6 @@
 {
   "name": "AwithGameFrame.SharedDemo.Editor",
-  "references": ["AwithGameFrame.Samples", "AwithGameFrame.Unity", "AwithGameFrame.Unity.Editor", "UnityEngine.UI"],
+  "references": ["AwithGameFrame.Samples", "AwithGameFrame.Unity", "AwithGameFrame.Unity.Editor", "AwithGameFrame.Unity.Verification", "UnityEngine.UI"],
   "includePlatforms": ["Editor"],
   "autoReferenced": false
 }

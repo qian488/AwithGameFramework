@@ -1,6 +1,6 @@
 # Unity 纹理导入 Profile
 
-项目用 JSON 维护纹理分组、导入设置和单资产例外。Unity 适配包提供预览、应用和报告，可在使用 `com.awithgameframe.unity` 的 Unity 2022.3 工程中直接运行。 [编辑器源码](../../adapters/unity/Editor/Content/UnityArtImportProfileProcessor.cs)
+项目用 JSON 维护纹理分组、导入设置和单资产例外。Unity 验证与编辑器自动化包提供预览、应用和报告，可在安装了 `com.awithgameframe.unity.verification` 的 Unity 2022.3 工程中直接运行。 [编辑器源码](../../adapters/unity-verification/Editor/Content/UnityArtImportProfileProcessor.cs)
 
 ## 配置
 

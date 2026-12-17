@@ -2,6 +2,14 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## M2 护栏与独立验收分包验证（2026-12-17）
+
+- 仓库外 NuGet 打包与独立消费实测（`tools/verify-packages.ps1 -Configuration Release -IncludeGodot`）通过：打包全部 **7** 个 `0.2.0` NuGet 包（`Core`、`Data`、`Gameplay`、`Networking`、`Analyzers`、`Cli`、`Godot`），验证外部消费者编译运行（`PACKAGE_CONSUMER_PASSED`）、外部 `Sample.Domain` 引入 `AwithGameFrame.Analyzers` 后编译期拦截 `System.IO.File.Exists`（`AWITH001`）且纯净代码零警告通过，以及 `dotnet tool install AwithGameFrame.Cli` 安装并执行 `awith version`、`awith check unity-meta`（27 份 `.meta` / 27 个唯一 GUID）与 `awith check docs`（99 篇文档 / 457 处本地目标）。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）通过：Release 构建 0 警告 0 错误，`dotnet format --verify-no-changes --severity warn` 通过，分模块测试共 **615/615**（`Core` 101、`Data` 132、`Gameplay` 126、`Networking` 105、`Tools` 151 含 Roslyn Analyzer 与 `awith` CLI 单测），功能模板 **13/13**，AgentKit 契约与 Headless 通过；行覆盖率 `Core` **89.1%**、`Data` **85.0%**、`Gameplay` **95.6%**、`Networking` **93.5%** 全部达标。
+- Unity **2022.3.16f1** 后台批处理实测通过：
+  - 独立验证包 `com.awithgameframe.unity.verification`（零 AwithGameFrame 运行时包依赖）通过 `tools/verify-unity-editor-automation.ps1`，输出 `UNITY_EDITOR_AUTOMATION_BATCH_PASSED`（证据位于 `artifacts/UnityAutomationValidation/ccfce01bff5249feb620baf542968be8`）。
+  - 瘦身后的 `com.awithgameframe.unity` 通过 `tools/verify-unity-minimal.ps1` 无插件导入与模块生命周期验证（日志位于 `artifacts/UnityMinimalValidation/f1b9deb897ce4860b83a085991f459c1/Editor.log`）。
+
 ## 框架质量收尾与 Unity 2022.3.16f1 回归（2026-12-14）
 
 - Unity **2022.3.16f1** 后台批处理实测通过：无插件最小适配验证（`tools/verify-unity-minimal.ps1`）通过 UPM 导入与模块生命周期校验，实测同时定位并修复了 [UiPrototypeDocument.cs](../../adapters/unity/Editor/UiPrototype/UiPrototypeDocument.cs) 在无 `ImplicitUsings` 的 Unity 环境下缺少显式 `using` 的回归（日志位于 `artifacts/UnityMinimalValidation/fe867e9ceac345ba82810710b41f9ae5/Editor.log`）。

@@ -9,8 +9,11 @@
     <Compile Include="../../samples/Protocol/Generated/GameProtocol.cs" Link="Generated/GameProtocol.cs" />
     <ProjectReference Include="../../tools/ConfigGen/AwithGameFrame.ConfigGen.csproj" />
     <ProjectReference Include="../../tools/AgentKit/AwithGameFrame.AgentKit.csproj" />
+    <ProjectReference Include="../../tools/Analyzers/AwithGameFrame.Analyzers.csproj" />
+    <ProjectReference Include="../../tools/AwithCli/AwithGameFrame.Cli.csproj" />
     <ProjectReference Include="../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
     <ProjectReference Include="../../src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.12.0" />
     <PackageReference Include="NUnit" Version="4.3.2" />
     <PackageReference Include="NUnit3TestAdapter" Version="5.0.0" />

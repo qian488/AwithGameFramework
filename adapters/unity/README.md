@@ -1,6 +1,6 @@
 # Unity 适配包
 
-`Editor/Automation` 提供项目内的场景和资产操作。使用现代包或通过游戏工作区同步生成的程序集接入，命令与范围见 [Unity 编辑器自动化](../../docs/reference/unity-editor-automation.md)。
+编辑器事务自动化、离屏画面验收、资源/图集审计、纹理导入规则与迁移预检已拆分为可独立安装的 [unity-verification](../unity-verification/README.md)（`com.awithgameframe.unity.verification`，不依赖本运行时包）。
 
 `Editor/UiPrototype` 将项目声明的布局、资源键和控件绑定编译为 uGUI Prefab。运行时的 `UnityPrototypeView` 提供对应的原生控件引用，游戏通过自己的 MonoBehaviour 接线；可在 [开发控制台](../../tools/DevPanel/README.md) 中预览并触发 Unity 预检。
 
@@ -10,7 +10,7 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 | --- | --- |
 | Runtime/Engine | 实例宿主、资源后端、时间/日志接入、Unity 动画契约与数学工具；AwithGameFrame.Unity |
 | Runtime/Features | 实例 UI/场景/输入/音频后端、本地化 ScriptableObject/Resources 数据源；AwithGameFrame.Extensions |
-| Editor | AssetBundle 构建与地址目录、[资源与图集审计](../../docs/reference/unity-resource-audit.md)、[纹理导入规则](../../docs/reference/unity-art-import-profiles.md)、[离屏画面与布局验收](../../docs/reference/unity-visual-verification.md)，由 AwithGameFrame.Unity.Editor 提供 |
+| Editor | AssetBundle 构建与地址目录、`UiPrototype` uGUI 导入器，由 `AwithGameFrame.Unity.Editor` 提供；自动验收与编辑器自动化见 [unity-verification](../unity-verification/README.md) |
 
 `UnityPlatform` 将框架日志接到 Unity Console，`GameHostBehaviour` 驱动实例宿主。
 

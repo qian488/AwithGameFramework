@@ -412,7 +412,7 @@ flowchart LR
 | 视图、场景、导航、输入、音频、设置和存档的共享契约 | Gameplay 与引擎适配 | `src/AwithGameFrame.Gameplay` 与 adapters |
 | HTTP、内容更新、WebSocket 恢复 | 可选 Networking 包 | `src/AwithGameFrame.Networking` |
 | Unity/Godot 宿主和原生表现接线 | 引擎适配 | `adapters/unity`、`adapters/godot` |
-| Unity 编辑器命令和后台验证 | Unity 适配与开发工具 | `adapters/unity/Editor`、`tools` |
+| Unity 编辑器命令和后台验证 | Unity 适配与开发工具 | `adapters/unity-verification/Editor`、`adapters/unity/Editor`、`tools` |
 | AgentKit 任务上下文、计划和证据 | 开发工具 | `tools/AgentKit`、`agent` |
 | 浏览器触发构建、生成和测试 | 开发工具 | [开发控制台](../../tools/DevPanel/README.md) |
 | 粒子公式、公式资产、粒子预设和特效库 | Test Domain 与客户端 | `games/Test/src/Test.Domain`、`games/Test/client/Unity` |

@@ -128,7 +128,7 @@ function Copy-Project($Project, [string]$Destination) {
         throw 'The copied project already has Assets/AwithMigrationPreflightProbe.'
     }
     [IO.Directory]::CreateDirectory($probeFolder) | Out-Null
-    $probeSource = Join-Path $PSScriptRoot '../adapters/unity/Editor/UnityMigrationAudit.cs'
+    $probeSource = Join-Path $PSScriptRoot '../adapters/unity-verification/Editor/UnityMigrationAudit.cs'
     $probe = [IO.File]::ReadAllText($probeSource).Replace(
         'namespace AwithGameFrame.Unity.Editor', 'namespace AwithGameFrame.MigrationPreflight')
     [IO.File]::WriteAllText((Join-Path $probeFolder 'UnityMigrationAudit.cs'), $probe, $utf8)

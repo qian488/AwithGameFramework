@@ -14,7 +14,7 @@ foreach ($directory in @('Assets/Editor', 'Assets/Scenes', 'Packages', 'ProjectS
     [IO.Directory]::CreateDirectory((Join-Path $isolatedProject $directory)) | Out-Null
 }
 $dependencies = [ordered]@{}
-foreach ($package in @('src/AwithGameFrame.Core', 'src/AwithGameFrame.Data', 'src/AwithGameFrame.Gameplay', 'adapters/unity')) {
+foreach ($package in @('adapters/unity-verification')) {
     $packageRoot = Join-Path $repository $package
     $manifest = Get-Content -LiteralPath (Join-Path $packageRoot 'package.json') -Raw | ConvertFrom-Json
     $dependencies[$manifest.name] = 'file:' + $packageRoot.Replace([char]92, [char]47)

@@ -31,7 +31,7 @@ dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj
 [.github/workflows/verify.yml](../../.github/workflows/verify.yml) 将门禁拆分为 5 个分层 Job（启用 `concurrency` 自动取消同分支旧运行）：
 
 1. **`quality-gate`（Ubuntu，前置必跑）**：执行 `./tools/verify.ps1 -StaticOnly`、`dotnet format --verify-no-changes --severity warn`、配置/协议 `-Check` 与 `AgentKit contracts`。
-2. **`framework-core`（Ubuntu + Windows 矩阵）**：构建 `AwithGameFrame.sln`（含 `PublicApiAnalyzers`），运行 5 个拆分测试工程并采集/校验 Cobertura 覆盖率，运行功能模板与 `Headless`，并执行 `tools/verify-packages.ps1 -IncludeGodot` 验证 NuGet 打包与仓库外独立消费者。
+2. **`framework-core`（Ubuntu + Windows 矩阵）**：构建 `AwithGameFrame.sln`（含 `PublicApiAnalyzers`），运行 5 个拆分测试工程并采集/校验 Cobertura 覆盖率，运行功能模板与 `Headless`，并执行 `tools/verify-packages.ps1 -IncludeGodot` 验证全部 NuGet 打包产物（核心运行时、`AwithGameFrame.Analyzers` 编译拦截、`AwithGameFrame.Cli` 工具安装执行与 `AwithGameFrame.Godot`）在仓库外的独立使用。
 3. **`workspace-template-probe`（Windows）**：从 `templates/game-workspace` 独立创建并构建 Unity/Godot 骨架工程及服务端发布包，不依赖 `games/Test`。
 4. **`godot-runtime`（Ubuntu）**：下载固定校验的 Godot 4.5.2 .NET 运行真实宿主验证。
 5. **`test-integration`（Windows，条件触发）**：仅当当前分支包含 `games/Test/game.json`（如 `dev` 分支）且改动涉及框架/工作区/Test 或直接推送时触发，运行 `games/Test` 的 Domain/Application/Server 测试与 `verify-online.mjs`；不含 `games/Test` 的精简 `main` 分支自动跳过。
