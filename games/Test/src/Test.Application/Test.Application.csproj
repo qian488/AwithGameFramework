@@ -26,5 +26,6 @@
     <ProjectReference Include="../../../../src/AwithGameFrame.Data/AwithGameFrame.Data.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Gameplay/AwithGameFrame.Gameplay.csproj" />
     <ProjectReference Include="../../../../src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj" />
+    <ProjectReference Include="../../../../tools/Analyzers/AwithGameFrame.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>

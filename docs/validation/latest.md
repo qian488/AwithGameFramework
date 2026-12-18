@@ -2,6 +2,16 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## `dev` 分支 `games/Test` 接入 M1–M4 护栏与 Unity 2022.3.16f1 回归（2026-12-18）
+
+- 在 `dev` 分支合入 `main` 的 M1–M4 全部能力（保留 `games/Test`），并将 `AwithGameFrame.Analyzers` 编译期分析器直接接入 `Test.Domain`、`Test.Application` 与 `templates/game-workspace` 模板。
+- 通过真实工程压测捕获并修复两处框架工具缺口（已同步回 `main`）：
+  1. `tools/game.ps1`、`tools/verify.ps1` 与 `awith check domain` 支持 `OutputItemType="Analyzer" ReferenceOutputAssembly="false"` 形式的本地分析器项目引用。
+  2. `tools/game.ps1` 改由 `Application` 独立输出目录收集便携产物再拷贝至 `stage`，避免 `dotnet build --output` 将分析器 DLL 与多语言卫星目录混入客户端 DLL 分发包。
+- `awith check` 扫描 `games/Test` 全量通过：`domain`（1 项目 / 18 源文件）、`unity-meta`（1415 份 `.meta` / 1415 唯一 GUID）、`docs`（172 篇文档 / 757 处本地目标）；`Test.Domain.Tests` **67/67**、`Test.Application.Tests` **192/192**、`Test.Server.Tests` **32/32**（共 **291/291**）全通过。
+- `tools/verify.ps1 -CheckFormat -CollectCoverage` 全通过（617/617 框架/工具单测 + 13/13 模板单测，`dotnet format` 0 告警，4 核心包覆盖率达标）。
+- Unity **2022.3.16f1** 实测 `tools/verify-game-unity.ps1 -Name Test -RunTests` 通过：同步拆分后的 `com.awithgameframe.unity.verification` 与外部 DLL 后，EditMode **16/16**、PlayMode **44/44**（共 **60/60**）全通过（证据位于 `artifacts/game-unity/Test/20261218-103831-865eadb7/summary.json`）。
+
 ## M4 外部独立仓库全闭环狗食实测与 v0.2.0 发布准备（2026-12-17）
 
 - 外部独立游戏仓库全闭环实测（`tools/verify-external-dogfood.ps1 -Configuration Release -EditorPath '<Unity 2022.3.16f1>'`）通过：
