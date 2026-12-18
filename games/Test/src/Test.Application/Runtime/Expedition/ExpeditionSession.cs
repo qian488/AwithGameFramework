@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
 using AwithGameFrame.Foundation.DataPersistence;
@@ -38,13 +39,16 @@ namespace Test.Application.Expedition
 
     public sealed partial class ExpeditionSession
     {
+        public const int CurrentSchemaVersion = 2;
+        private static readonly JsonSerializer Serializer = new JsonSerializer();
         private readonly VersionedSaveService<Profile> saves;
         private readonly string replayRoot;
         private Profile profile = new Profile();
 
         public ExpeditionSession(string directory, string replayRoot)
         {
-            saves = new VersionedSaveService<Profile>(directory, new JsonSerializer(), 1);
+            saves = new VersionedSaveService<Profile>(directory, Serializer, CurrentSchemaVersion,
+                new[] { new SaveMigration(1, 2, MigrateV1ToV2Async) });
             this.replayRoot = replayRoot ?? throw new ArgumentNullException(nameof(replayRoot));
         }
 
@@ -53,20 +57,25 @@ namespace Test.Application.Expedition
         public ExpeditionCheckpoint Checkpoint => profile.Checkpoint;
         public ExpeditionResult Latest => profile.Results.LastOrDefault();
         public ExpeditionResult NextPending => profile.Results.FirstOrDefault(result => result.Pending);
+        public bool WasMigrated { get; private set; }
+        public bool RecoveredFromBackup { get; private set; }
         public bool Owns(string gear) => profile.Owned.Contains(gear);
+        public Task<SaveMetadata> TryReadMetadataAsync(CancellationToken token = default) => saves.TryReadMetadataAsync(0, token);
 
         public async Task OpenAsync()
         {
             var result = await saves.LoadAsync(0);
-            if (result.Status == SaveLoadStatus.NotFound) return;
+            if (result.Status == SaveLoadStatus.NotFound)
+            {
+                WasMigrated = false;
+                RecoveredFromBackup = false;
+                return;
+            }
             var restored = result.Data;
-            if (restored?.Owned == null || restored.Results == null || restored.Marks < 0 ||
-                !restored.Owned.Contains("standard") || !restored.Owned.Contains(restored.Gear) ||
-                restored.Owned.Any(gear => !ExpeditionRules.IsGear(gear)) ||
-                (restored.Checkpoint != null && !Valid(restored.Checkpoint)) ||
-                restored.Results.Any(item => item == null || !Valid(item.Checkpoint) || item.SecondTicks <= 0))
-                throw new InvalidDataException("The expedition profile contains invalid saved progress.");
+            ValidateProfile(restored);
             profile = restored;
+            WasMigrated = result.WasMigrated;
+            RecoveredFromBackup = result.Status == SaveLoadStatus.RecoveredFromBackup;
         }
 
         public async Task SelectGearAsync(string gear, int price)
@@ -155,7 +164,30 @@ namespace Test.Application.Expedition
             profile = next;
         }
 
+        private static void ValidateProfile(Profile restored)
+        {
+            if (restored?.Owned == null || restored.Results == null || restored.Marks < 0 ||
+                !restored.Owned.Contains("standard") || !restored.Owned.Contains(restored.Gear) ||
+                restored.Owned.Any(gear => !ExpeditionRules.IsGear(gear)) ||
+                (restored.Checkpoint != null && !Valid(restored.Checkpoint)) ||
+                restored.Results.Any(item => item == null || item.Checkpoint == null || !Valid(item.Checkpoint) || item.SecondTicks <= 0))
+                throw new InvalidDataException("The expedition profile contains invalid saved progress.");
+        }
+
+        private static async Task<byte[]> MigrateV1ToV2Async(byte[] payload, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            Profile legacy = await Serializer.DeserializeAsync<Profile>(payload).ConfigureAwait(false);
+            if (legacy == null) throw new InvalidDataException("Legacy expedition profile is empty.");
+            if (legacy.Owned == null) legacy.Owned = new List<string> { "standard" };
+            if (legacy.Results == null) legacy.Results = new List<ExpeditionResult>();
+            if (string.IsNullOrWhiteSpace(legacy.Gear)) legacy.Gear = "standard";
+            ValidateProfile(legacy);
+            return await Serializer.SerializeAsync(legacy).ConfigureAwait(false);
+        }
+
         private static bool Valid(ExpeditionCheckpoint checkpoint) =>
+            checkpoint != null &&
             Guid.TryParseExact(checkpoint.Id, "N", out _) && !string.IsNullOrWhiteSpace(checkpoint.Version) &&
             ExpeditionRules.IsRoute(checkpoint.Route) && ExpeditionRules.IsGear(checkpoint.Gear) &&
             ExpeditionRules.IsSupply(checkpoint.Supply) && checkpoint.FirstTicks > 0 && checkpoint.Arrows >= 0 &&

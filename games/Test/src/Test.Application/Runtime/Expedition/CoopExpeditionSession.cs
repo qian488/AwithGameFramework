@@ -31,6 +31,8 @@ namespace Test.Application.Expedition
         public string Supply => Checkpoint?.Supply;
         public ExpeditionBattle Battle => activeBattle;
         public ExpeditionResult NextPending => session.NextPending;
+        public bool WasMigrated => session.WasMigrated;
+        public bool RecoveredFromBackup => session.RecoveredFromBackup;
         public Task ConfirmAsync(string id) => session.ConfirmAsync(id);
         public ContractReplayStore ReplaysFor(ExpeditionResult result) => session.ReplaysFor(result);
         public ExpeditionCatalog Catalog => catalog;

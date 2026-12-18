@@ -35,7 +35,11 @@ namespace Test.Server.Tests
             await Until(() => player.State != null, deadline.Token);
             Assert.That(player.State.TournamentId, Is.EqualTo(room));
             Assert.That(File.ReadAllText(primary), Is.Not.EqualTo("broken primary"));
-            Assert.That((await store.LoadAsync(0, deadline.Token)).Data.Tournament.Version, Is.EqualTo(2));
+            var reader = new VersionedSaveService<SavedTournament>(
+                Path.Combine(directory.Path, room), new SaveSerializer(), 2, maxSlots: 1);
+            var loaded = await reader.LoadAsync(0, deadline.Token);
+            Assert.That(loaded.Metadata.SchemaVersion, Is.EqualTo(2));
+            Assert.That(loaded.Data.Tournament.Version, Is.EqualTo(2));
         }
 
         [Test]

@@ -2,6 +2,15 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 主线 3：远征与擂台旧档迁移、备份恢复与 `VersionedSaveService` 增强（2026-12-18）
+
+- 反向打磨并同步回 `main` 的框架增强（[VersionedSaveService.cs](../../src/AwithGameFrame.Gameplay/Runtime/GameSave/VersionedSaveService.cs) + [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)）：新增只读非变更的 `TryReadMetadataAsync()`（校验 SHA-256 封包并支持主档损坏时只读回退 `.bak`，不触发迁移或改写磁盘）。
+- `.NET` 与真实 `Test.Server` 回归通过：
+  - `AwithGameFrame.Gameplay.Tests` **127/127**。
+  - `ExpeditionSaveCompatibilityTests` **3/3**：覆盖远征 v1→v2 单次迁移、旧内容指纹（`salt-v1-legacy-fp`）保留与错版本拒绝、主档损坏从 v1 `.bak` 恢复、双损坏拒绝、未来 v3 拒绝（及 `TryReadMetadataAsync` 只读探测）与非法 v1 迁移拒绝。
+  - `Test.Server.Tests` 定向擂台兼容与集成测试 **5/5**：真实 `Test.Server` 启动将 v1 擂台旧档（含可验证的 Rain Pass 回合帧）迁移至 v2、保留 `.bak` 原始字节、通过 `VerifyRainPass()` 并按原席位令牌恢复会话，同时验证未来 v3 与非法 v1 拒绝。
+  - `dotnet format` 与 `verify.ps1 -StaticOnly`（172 篇文档 / 761 处目标）全过。
+
 ## 主线 2：双客户端帧录制、首分歧离线复跑与 `Core.Replay` 增强（2026-12-18）
 
 - 反向打磨并同步回 `main` 的框架增强（[DeterministicReplay.cs](../../src/AwithGameFrame.Core/Runtime/Replay/DeterministicReplay.cs) + [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Core/PublicApi~/PublicAPI.Unshipped.txt)）：`ReplayLog<TFrame>` 新增 `DroppedCount` / `IsTruncated` 截断计数，`DeterministicTickVerifier` 自动保留根因 `FirstDivergence`，`ReplayDivergence.ToString()` 提供单行结构化诊断摘要。

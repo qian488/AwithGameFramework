@@ -109,7 +109,7 @@ namespace Test.Server.Tests
             Assert.That(second.State.Rounds[1].StateHash, Is.EqualTo(first.State.Rounds[1].StateHash));
 
             var store = new VersionedSaveService<SavedTournament>(System.IO.Path.Combine(save.Path, TournamentRoom),
-                new SaveSerializer(), 1);
+                new SaveSerializer(), 2);
             var saved = await store.LoadAsync(0, token);
             saved.Data.Tournament.Rounds[0].VerifyRainPass();
 
@@ -143,7 +143,7 @@ namespace Test.Server.Tests
             {
                 await first.DisposeAsync();
                 var store = new VersionedSaveService<SavedTournament>(System.IO.Path.Combine(save.Path, TournamentRoom),
-                    new SaveSerializer(), 1);
+                    new SaveSerializer(), 2);
                 while ((await store.LoadAsync(0, token)).Data.Tournament.EndReason == null)
                     await Task.Delay(100, token);
                 await using var reader = new TournamentPlayer(server.Session);

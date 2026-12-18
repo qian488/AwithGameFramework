@@ -15,11 +15,35 @@ namespace Test.Server.Pvp
 {
     internal sealed partial class PvpRealtimeModule
     {
+        internal const int TournamentSchemaVersion = 2;
         private readonly string tournamentDirectory;
         private static readonly SaveSerializer TournamentSerializer = new SaveSerializer();
 
-        private static VersionedSaveService<TournamentSave> TournamentStore(string directory, string roomId) =>
-            new VersionedSaveService<TournamentSave>(Path.Combine(directory, roomId), TournamentSerializer, 1, maxSlots: 1);
+        internal static VersionedSaveService<TournamentSave> TournamentStore(string directory, string roomId) =>
+            new VersionedSaveService<TournamentSave>(
+                Path.Combine(directory, roomId),
+                TournamentSerializer,
+                TournamentSchemaVersion,
+                new[] { new SaveMigration(1, 2, MigrateTournamentV1ToV2Async) },
+                maxSlots: 1);
+
+        private static async Task<byte[]> MigrateTournamentV1ToV2Async(byte[] payload, CancellationToken token)
+        {
+            token.ThrowIfCancellationRequested();
+            TournamentSave legacy = await TournamentSerializer.DeserializeAsync<TournamentSave>(payload).ConfigureAwait(false);
+            if (legacy?.Tournament == null || string.IsNullOrWhiteSpace(legacy.Tournament.Id) ||
+                legacy.Seats == null || legacy.Seats.Length != 2)
+            {
+                throw new InvalidDataException("Legacy tournament save is missing required tournament or seat data.");
+            }
+            if (legacy.Tournament.Rounds == null) legacy.Tournament.Rounds = Array.Empty<PvpTournamentRound>();
+            foreach (var round in legacy.Tournament.Rounds)
+            {
+                if (round?.Summary == null || string.IsNullOrWhiteSpace(round.Summary.Mode))
+                    throw new InvalidDataException("Legacy tournament save contains an invalid round record.");
+            }
+            return await TournamentSerializer.SerializeAsync(legacy).ConfigureAwait(false);
+        }
 
         internal static async Task<IReadOnlyList<PvpTournamentRoundSummary>> VerifyTournamentAsync(string directory, string roomId)
         {
