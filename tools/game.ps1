@@ -351,8 +351,15 @@ function Assert-PortableProjects([string]$Project) {
             $compile[0].Attributes.Count -ne 1) {
             throw "Portable projects must target netstandard2.1 and compile only Runtime/**/*.cs: $path"
         }
+        $analyzersProject = [IO.Path]::GetFullPath((Join-Path $repositoryRoot 'tools/Analyzers/AwithGameFrame.Analyzers.csproj'))
         foreach ($reference in $projectXml.SelectNodes('//ProjectReference')) {
-            $pending.Push([IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetDirectoryName($path)) $reference.GetAttribute('Include'))))
+            $refPath = [IO.Path]::GetFullPath((Join-Path ([IO.Path]::GetDirectoryName($path)) $reference.GetAttribute('Include')))
+            if ($refPath.Equals($analyzersProject, [StringComparison]::OrdinalIgnoreCase) -and
+                $reference.GetAttribute('OutputItemType') -ieq 'Analyzer' -and
+                $reference.GetAttribute('ReferenceOutputAssembly') -ieq 'false') {
+                continue
+            }
+            $pending.Push($refPath)
         }
         foreach ($reference in $projectXml.SelectNodes('//Reference | //PackageReference | //FrameworkReference')) {
             if ($reference.GetAttribute('Include') -match '(?i)Unity|Godot|UniTask|Cysharp') {
@@ -397,7 +404,16 @@ function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
     Assert-NoReparsePoint $outputRoot
     [IO.Directory]::CreateDirectory($stage) | Out-Null
     try {
-        $appArguments = @('build', $applicationPath, '--configuration', $Configuration, '--output', $stage,
+        $appProjectName = [IO.Path]::GetFileNameWithoutExtension($applicationPath)
+        $appBinRoot = if ($DevRoot) {
+            Join-Path $DevRoot "msbuild/bin/$appProjectName/$Configuration/netstandard2.1"
+        } else {
+            Join-Path $repositoryRoot "artifacts/bin/$appProjectName/$Configuration/netstandard2.1"
+        }
+        if (Test-Path -LiteralPath $appBinRoot) {
+            Remove-Item -LiteralPath $appBinRoot -Recurse -Force
+        }
+        $appArguments = @('build', $applicationPath, '--configuration', $Configuration,
             '--nologo', '-p:CopyLocalLockFileAssemblies=true')
         $serverArguments = @('build', $serverProject, '--configuration', $Configuration, '--nologo')
         if ($DevRoot) {
@@ -408,6 +424,12 @@ function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
             Assert-NoReparsePoint $serverProject
         }
         Invoke-DotNet $appArguments
+        if (-not (Test-Path -LiteralPath $appBinRoot -PathType Container)) {
+            throw "Expected portable application output directory was not created: $appBinRoot"
+        }
+        Get-ChildItem -LiteralPath $appBinRoot -Force | ForEach-Object {
+            Copy-Item -LiteralPath $_.FullName -Destination $stage -Recurse -Force
+        }
         Invoke-DotNet $serverArguments
         if (@(Get-ChildItem -LiteralPath $stage -Directory -Force).Count -gt 0) {
             throw 'Client distribution currently supports flat managed DLL/PDB dependencies. Native runtimes and satellite/resource directories need explicit engine integration.'

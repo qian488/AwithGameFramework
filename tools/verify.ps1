@@ -349,6 +349,14 @@ foreach ($domainProject in $domainProjects) {
         if ($ref.LocalName -eq 'PackageReference' -and $include -ieq 'AwithGameFrame.Analyzers' -and $privateAssets -ieq 'all') {
             continue
         }
+        $outputItemType = $ref.GetAttribute('OutputItemType')
+        $refOutputAsm = $ref.GetAttribute('ReferenceOutputAssembly')
+        if ($ref.LocalName -eq 'ProjectReference' -and
+            $include.Replace('\', '/') -like '*AwithGameFrame.Analyzers.csproj' -and
+            $outputItemType -ieq 'Analyzer' -and
+            $refOutputAsm -ieq 'false') {
+            continue
+        }
         if ($include -match 'AwithGameFrame\.|Unity|Godot|UniTask|Cysharp') {
             throw "Domain project must depend on BCL only: $($domainProject.FullName) -> $include"
         }

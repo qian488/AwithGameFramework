@@ -48,6 +48,8 @@ namespace AwithGameFrame.Cli
                     string include = (string)reference.Attribute("Include") ?? string.Empty;
                     if (localName == "PackageReference" && IsAllowedAnalyzerPackage(reference, include))
                         continue;
+                    if (localName == "ProjectReference" && IsAllowedAnalyzerProject(reference, include))
+                        continue;
 
                     if (ForbiddenRefRegex.IsMatch(include))
                     {
@@ -96,6 +98,30 @@ namespace AwithGameFrame.Cli
 
             return !string.IsNullOrWhiteSpace(privateAssets) &&
                    privateAssets.Trim().Equals("all", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static bool IsAllowedAnalyzerProject(XElement projectReference, string include)
+        {
+            string normalized = include.Replace('\\', '/');
+            if (!normalized.EndsWith("AwithGameFrame.Analyzers.csproj", StringComparison.OrdinalIgnoreCase))
+                return false;
+
+            string outputItemType = GetMetadata(projectReference, "OutputItemType");
+            string refOutput = GetMetadata(projectReference, "ReferenceOutputAssembly");
+            return string.Equals(outputItemType, "Analyzer", StringComparison.OrdinalIgnoreCase) &&
+                   string.Equals(refOutput, "false", StringComparison.OrdinalIgnoreCase);
+        }
+
+        private static string GetMetadata(XElement element, string name)
+        {
+            string attr = (string)element.Attribute(name);
+            if (!string.IsNullOrWhiteSpace(attr)) return attr.Trim();
+            foreach (XElement child in element.Elements())
+            {
+                if (child.Name.LocalName.Equals(name, StringComparison.OrdinalIgnoreCase))
+                    return child.Value?.Trim();
+            }
+            return null;
         }
 
         private static bool IsBuildArtifact(string path)
