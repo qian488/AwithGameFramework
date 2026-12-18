@@ -4,7 +4,9 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Core.Replay;
 using AwithGameFrame.Gameplay.Input;
+using AwithGameFrame.Networking.Realtime;
 using Test.Application.Combat;
 using Test.Application.Combat.Pvp;
 using Test.Application.Protocol;
@@ -65,7 +67,12 @@ namespace Test.Client.Combat
         private PvpButtons backpackCommand;
         private Vector2Int backpackCell;
         private BBadsPvpLaneView bbadsLane;
+        private ReplayDivergence lastDivergence;
+        private RainPassClientTrace lastTrace;
         internal BBadsPvpLaneView BBadsLane => bbadsLane;
+        internal IWebSocketTransportFactory TransportFactoryOverride { get; set; }
+        internal ReplayDivergence FirstDivergence => connection?.Session.FirstDivergence ?? lastDivergence;
+        internal RainPassClientTrace CaptureReplayTrace() => connection?.Session.CaptureClientTrace() ?? lastTrace;
 
         public bool IsConnected => connection?.Session.IsConnected == true;
         public string ServerUrl => serverUrl;
@@ -173,8 +180,10 @@ namespace Test.Client.Combat
             }.Uri;
             string accessToken = websocket.Scheme == "wss"
                 ? Environment.GetEnvironmentVariable("AWITH_TEST_STAGING_TOKEN") : null;
-            var current = new Connection(websocket, accessToken);
+            var current = new Connection(websocket, TransportFactoryOverride, accessToken);
             connection = current;
+            lastDivergence = null;
+            lastTrace = null;
             current.Session.RoomChanged += value => current.Post(() => ReceiveRoom(value));
             current.Session.SnapshotReceived += value =>
             {
@@ -186,6 +195,18 @@ namespace Test.Client.Combat
             current.Session.ArrowsReceived += value => current.Post(() => ReceiveArrows(value));
             current.Session.BBadsLaneReceived += (header, lane) => current.Post(() => ReceiveBBadsLane(header, lane));
             current.Session.TournamentChanged += value => current.Post(() => ReceiveTournament(value));
+            current.Session.DivergenceDetected += value =>
+            {
+                var captured = current.Session.CaptureClientTrace();
+                current.Post(() =>
+                {
+                    lastDivergence = value;
+                    lastTrace = captured;
+                    error = value.ToString();
+                    Debug.LogWarning("PvP deterministic divergence: " + error, this);
+                    smoke?.RecordFailure(error);
+                });
+            };
             current.Session.RecoveryReceived += value => current.Post(() =>
             {
                 error = value.Reason;
@@ -225,7 +246,12 @@ namespace Test.Client.Combat
         {
             var current = connection;
             connection = null;
-            if (current != null) disconnect = DisposeConnectionAsync(current, disconnect, leave && joined != null);
+            if (current != null)
+            {
+                lastDivergence = current.Session.FirstDivergence ?? lastDivergence;
+                lastTrace = current.Session.CaptureClientTrace() ?? lastTrace;
+                disconnect = DisposeConnectionAsync(current, disconnect, leave && joined != null);
+            }
             return disconnect;
         }
 
@@ -263,9 +289,12 @@ namespace Test.Client.Combat
         private void Update()
         {
             var current = connection;
-            if (current != null && joined != null)
+            if (current != null)
             {
                 while (current.Messages.TryDequeue(out var apply)) apply();
+            }
+            if (current != null && joined != null)
+            {
                 if (IsConnected)
                 {
                     disconnectedAt = -1;
@@ -804,9 +833,9 @@ namespace Test.Client.Combat
         private sealed class Connection : IDisposable
         {
             private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
-            public Connection(Uri websocket, string accessToken)
+            public Connection(Uri websocket, IWebSocketTransportFactory transportFactory, string accessToken)
             {
-                Session = new PvpClientSession(websocket, null, accessToken);
+                Session = new PvpClientSession(websocket, transportFactory, accessToken);
                 Token = lifetime.Token;
             }
 

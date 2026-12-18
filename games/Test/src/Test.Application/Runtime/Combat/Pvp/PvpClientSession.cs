@@ -6,6 +6,7 @@ using System.Numerics;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Core.Replay;
 using AwithGameFrame.Networking.Realtime;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -19,17 +20,25 @@ namespace Test.Application.Combat.Pvp
 {
     public sealed class PvpClientSession : IAsyncDisposable
     {
+        private const int DefaultMaxRecordedFrames = 36000;
+        private readonly object traceSync = new object();
         private readonly RealtimeClient realtime;
         private readonly IReadOnlyDictionary<string, string> headers;
         private readonly CancellationTokenSource lifetime = new CancellationTokenSource();
         private readonly TaskCompletionSource<PvpJoinResponse> initialJoin =
             new TaskCompletionSource<PvpJoinResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
         private PvpJoinResponse active;
+        private PvpJoinResponse lastAcceptedJoin;
         private Task running;
         private long sequence;
         private long lastSnapshot;
         private RainPassPvpNetworkMatch simulation;
+        private DeterministicTickVerifier tickVerifier;
+        private ReplayLog<PvpSimulationFrame> frameLog;
+        private ReplayDivergence firstDivergence;
+        private PvpFrameControls[] firstDivergenceControls;
         private string simulationMatchId;
+        private string rulesFingerprint;
         private bool tournament;
         private PvpTournamentState tournamentState;
         private int simulationTick;
@@ -61,6 +70,7 @@ namespace Test.Application.Combat.Pvp
         public string MatchId => Volatile.Read(ref active)?.MatchId;
         public int SimulationTick => Volatile.Read(ref simulationTick);
         public int ReplayedFrames => Volatile.Read(ref replayedFrames);
+        public ReplayDivergence FirstDivergence { get { lock (traceSync) return firstDivergence; } }
 
         public event Action<PvpRoomMessage> RoomChanged;
         public event Action<PvpSnapshotMessage> SnapshotReceived;
@@ -71,12 +81,38 @@ namespace Test.Application.Combat.Pvp
         public event Action<PvpMatchResultMessage> ResultReceived;
         public event Action<PvpTournamentState> TournamentChanged;
         public event Action<PvpSnapshotMessage, BBadsLaneState> BBadsLaneReceived;
+        public event Action<ReplayDivergence> DivergenceDetected;
+
+        public RainPassClientTrace CaptureClientTrace()
+        {
+            var current = Volatile.Read(ref active) ?? Volatile.Read(ref lastAcceptedJoin);
+            lock (traceSync)
+            {
+                var frames = frameLog == null ? new List<PvpSimulationFrame>() : new List<PvpSimulationFrame>(frameLog.Snapshot());
+                RainPassReplayDifference diff = firstDivergence == null ? null : new RainPassReplayDifference(
+                    firstDivergence.Reason, firstDivergence.ExpectedTick, firstDivergence.RecordedTick,
+                    firstDivergence.SimulatedTick, firstDivergence.ExpectedHash, firstDivergence.ActualHash,
+                    CloneControls(firstDivergenceControls));
+                return new RainPassClientTrace
+                {
+                    FormatVersion = frameLog?.FormatVersion ?? 1,
+                    RulesFingerprint = rulesFingerprint,
+                    RoomId = current?.RoomId,
+                    MatchId = simulationMatchId ?? current?.MatchId,
+                    PlayerId = current?.PlayerId,
+                    PlayerSlot = current?.PlayerSlot ?? -1,
+                    DroppedFrames = frameLog?.DroppedCount ?? 0,
+                    Frames = frames,
+                    FirstDivergence = diff
+                };
+            }
+        }
 
         public async Task<PvpJoinResponse> JoinAsync(string requestedRoomId, string requestedPlayerId, string mode = "rain-pass",
             CancellationToken cancellationToken = default, string resumeToken = null)
         {
             if (running != null) throw new InvalidOperationException("This PvP session has already been started.");
-            if (mode == "rain-pass" || mode == null) simulation = new RainPassPvpNetworkMatch();
+            if (mode == "rain-pass" || mode == null) ResetRainPassSimulation(null);
             tournament = mode == PvpTournamentRules.Tournament;
             using var cancelInitialJoin = cancellationToken.Register(() =>
             {
@@ -226,7 +262,13 @@ namespace Test.Application.Combat.Pvp
             {
                 case "joinResponse":
                     var join = message.ToObject<PvpJoinResponse>();
-                    if (join.Accepted) Volatile.Write(ref active, join);
+                    if (join.Accepted)
+                    {
+                        Volatile.Write(ref active, join);
+                        Volatile.Write(ref lastAcceptedJoin, join);
+                        if (simulation != null && string.IsNullOrEmpty(simulationMatchId))
+                            simulationMatchId = join.MatchId;
+                    }
                     reply.TrySetResult(join);
                     break;
                 case "tournamentState":
@@ -258,9 +300,10 @@ namespace Test.Application.Combat.Pvp
                 previous.TournamentVersion > state.TournamentVersion)) return;
             if (state.MatchId != simulationMatchId)
             {
-                simulation = state.Mode == PvpTournamentRules.RainPass && state.MatchId != null
-                    ? new RainPassPvpNetworkMatch() : null;
-                simulationMatchId = state.MatchId;
+                if (state.Mode == PvpTournamentRules.RainPass && state.MatchId != null)
+                    ResetRainPassSimulation(state.MatchId);
+                else
+                    ClearRainPassSimulation(state.MatchId);
                 Volatile.Write(ref simulationTick, 0);
                 Interlocked.Exchange(ref lastSnapshot, 0);
             }
@@ -307,9 +350,19 @@ namespace Test.Application.Combat.Pvp
             ApplyFrames(message["frames"].ToObject<PvpSimulationFrame[]>(), contacts);
             var local = simulation.Snapshot;
             if (local.Tick != header.ServerTick)
-                throw new FrameGapException($"Expected Rain Pass tick {header.ServerTick}, applied {local.Tick}.");
+            {
+                var gap = new ReplayDivergence("NonContinuousTick", (int)header.ServerTick, local.Tick, local.Tick, header.StateHash, local.StateHash,
+                    $"Expected Rain Pass tick {header.ServerTick}, applied {local.Tick}.");
+                RecordDivergence(gap, null);
+                throw new FrameGapException(gap.Detail);
+            }
             if (local.StateHash != header.StateHash)
-                throw new RealtimeProtocolException($"Rain Pass state differs at tick {local.Tick}.");
+            {
+                var mismatch = new ReplayDivergence("StateMismatch", local.Tick, (int)header.ServerTick, local.Tick, header.StateHash, local.StateHash,
+                    $"Rain Pass header hash differs at tick {local.Tick}.");
+                RecordDivergence(mismatch, null);
+                throw new RealtimeProtocolException(mismatch.ToString());
+            }
             header.StateHash = local.StateHash;
             header.CueCount = contacts.Count;
             var players = new[] { PvpFrameSync.Project(header, local.PlayerOne, playerIds[0]),
@@ -330,19 +383,115 @@ namespace Test.Application.Combat.Pvp
             if (simulation == null) throw new RealtimeProtocolException("Unexpected Rain Pass input frames.");
             foreach (var frame in frames)
             {
+                if (frame == null)
+                    throw new RealtimeProtocolException("Received null Rain Pass simulation frame.");
                 if (frame.Tick <= SimulationTick) continue;
-                if (frame.Tick != SimulationTick + 1)
-                    throw new FrameGapException($"Missing Rain Pass input before tick {frame.Tick}.");
-                if (frame.Controls?.Length != 2)
-                    throw new RealtimeProtocolException($"Rain Pass frame {frame.Tick} requires two inputs.");
-                var step = simulation.Advance(PvpFrameSync.Decode(frame.Tick, 0, frame.Controls[0]),
-                    PvpFrameSync.Decode(frame.Tick, 1, frame.Controls[1]));
-                if (step.Snapshot.Tick != frame.Tick || step.Snapshot.StateHash != frame.StateHash)
-                    throw new RealtimeProtocolException($"Rain Pass simulation diverged at tick {frame.Tick}.");
+
+                lock (traceSync)
+                {
+                    frameLog?.TryAppend(CloneFrame(frame));
+                }
+
+                PvpNetworkStepResult step = null;
+                ReplayDivergence divergence = tickVerifier.VerifyNextTick(frame.Tick, frame.StateHash, nextTick =>
+                {
+                    if (frame.Controls?.Length != 2 || frame.Controls[0] == null || frame.Controls[1] == null)
+                        return (false, null, "InvalidControls");
+                    step = simulation.Advance(
+                        PvpFrameSync.Decode(nextTick, 0, frame.Controls[0]),
+                        PvpFrameSync.Decode(nextTick, 1, frame.Controls[1]));
+                    if (step.Snapshot.Tick != nextTick)
+                        return (false, step.Snapshot.StateHash, "StateMismatch");
+                    return (true, step.Snapshot.StateHash, null);
+                });
+
+                if (divergence != null)
+                {
+                    RecordDivergence(divergence, frame.Controls);
+                    if (divergence.Reason == "NonContinuousTick")
+                        throw new FrameGapException($"Missing Rain Pass input before tick {frame.Tick}.");
+                    throw new RealtimeProtocolException(divergence.ToString());
+                }
+
                 Volatile.Write(ref simulationTick, frame.Tick);
                 if (contacts == null) Interlocked.Increment(ref replayedFrames);
-                else contacts.AddRange(step.Cues);
+                else if (step != null) contacts.AddRange(step.Cues);
             }
+        }
+
+        private void ResetRainPassSimulation(string matchId)
+        {
+            var nextSim = new RainPassPvpNetworkMatch();
+            var initial = nextSim.Snapshot;
+            string fp = DeterministicDigest.CombineFingerprint(RainPassReplayVerifier.RulesVersion, initial.StateHash);
+            lock (traceSync)
+            {
+                simulation = nextSim;
+                simulationMatchId = matchId;
+                rulesFingerprint = fp;
+                tickVerifier = new DeterministicTickVerifier(initial.Tick, initial.StateHash);
+                frameLog = new ReplayLog<PvpSimulationFrame>(1, fp, DefaultMaxRecordedFrames);
+                firstDivergence = null;
+                firstDivergenceControls = null;
+            }
+        }
+
+        private void ClearRainPassSimulation(string matchId)
+        {
+            lock (traceSync)
+            {
+                simulation = null;
+                simulationMatchId = matchId;
+                rulesFingerprint = null;
+                tickVerifier = null;
+                frameLog = null;
+                firstDivergence = null;
+                firstDivergenceControls = null;
+            }
+        }
+
+        private void RecordDivergence(ReplayDivergence divergence, PvpFrameControls[] controls)
+        {
+            bool isFirst = false;
+            lock (traceSync)
+            {
+                if (firstDivergence == null)
+                {
+                    firstDivergence = divergence;
+                    firstDivergenceControls = CloneControls(controls);
+                    isFirst = true;
+                }
+            }
+            if (isFirst) DivergenceDetected?.Invoke(divergence);
+        }
+
+        private static PvpSimulationFrame CloneFrame(PvpSimulationFrame frame) => new PvpSimulationFrame
+        {
+            Tick = frame.Tick,
+            StateHash = frame.StateHash,
+            Controls = CloneControls(frame.Controls)
+        };
+
+        private static PvpFrameControls[] CloneControls(PvpFrameControls[] controls)
+        {
+            if (controls == null) return null;
+            var copy = new PvpFrameControls[controls.Length];
+            for (int i = 0; i < controls.Length; i++)
+            {
+                var c = controls[i];
+                if (c != null)
+                {
+                    copy[i] = new PvpFrameControls
+                    {
+                        Buttons = c.Buttons,
+                        MoveX = c.MoveX,
+                        MoveY = c.MoveY,
+                        AimX = c.AimX,
+                        AimY = c.AimY
+                    };
+                }
+            }
+            return copy;
         }
 
         private bool IsCurrent(PvpSnapshotMessage header, PvpJoinResponse joined) =>

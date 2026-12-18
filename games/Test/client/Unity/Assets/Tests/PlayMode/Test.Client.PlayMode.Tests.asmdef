@@ -2,6 +2,6 @@
   "name": "Test.Client.PlayMode.Tests",
   "references": ["Test.Client", "Test.Client.Verification", "BBads.Runtime", "BBads.Quality", "AwithGameFrame.Unity", "AwithGameFrame.Extensions", "UnityEngine.UI", "Unity.InputSystem"],
   "overrideReferences": true,
-  "precompiledReferences": ["nunit.framework.dll", "AwithGameFrame.Core.dll", "AwithGameFrame.Gameplay.dll", "AwithGameFrame.Networking.dll", "Test.Application.dll", "Test.Domain.dll"],
+  "precompiledReferences": ["nunit.framework.dll", "Newtonsoft.Json.dll", "AwithGameFrame.Core.dll", "AwithGameFrame.Gameplay.dll", "AwithGameFrame.Networking.dll", "Test.Application.dll", "Test.Domain.dll"],
   "optionalUnityReferences": ["TestAssemblies"]
 }

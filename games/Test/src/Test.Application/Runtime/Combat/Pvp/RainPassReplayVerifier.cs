@@ -1,11 +1,14 @@
+using System;
+using System.Collections.Generic;
 using AwithGameFrame.Core.Replay;
+using Newtonsoft.Json;
 using Test.Application.Protocol;
 
 namespace Test.Application.Combat.Pvp
 {
     public sealed class RainPassReplayVerifier
     {
-        private const string RulesVersion = "rain-pass-pvp-1";
+        public const string RulesVersion = "rain-pass-pvp-1";
         private readonly RainPassPvpNetworkMatch match = new RainPassPvpNetworkMatch();
         private readonly DeterministicTickVerifier verifier;
 
@@ -18,6 +21,7 @@ namespace Test.Application.Combat.Pvp
 
         public string RulesFingerprint { get; }
         public PvpNetworkSnapshot Snapshot => match.Snapshot;
+        public ReplayDivergence FirstDivergence => verifier.FirstDivergence;
 
         public RainPassReplayDifference CheckNext(PvpSimulationFrame frame)
         {
@@ -34,11 +38,32 @@ namespace Test.Application.Combat.Pvp
                 divergence.Reason, divergence.ExpectedTick, divergence.RecordedTick, divergence.SimulatedTick,
                 divergence.ExpectedHash, divergence.ActualHash, frame?.Controls);
         }
+
+        public static RainPassReplayDifference VerifyTrace(RainPassClientTrace trace)
+        {
+            if (trace == null) throw new ArgumentNullException(nameof(trace));
+            var replay = new RainPassReplayVerifier();
+            if (!string.Equals(trace.RulesFingerprint, replay.RulesFingerprint, StringComparison.Ordinal))
+            {
+                return new RainPassReplayDifference(
+                    "RulesFingerprintMismatch", 0, 0, 0,
+                    trace.RulesFingerprint, replay.RulesFingerprint, null);
+            }
+
+            if (trace.Frames == null) return null;
+            foreach (var frame in trace.Frames)
+            {
+                var diff = replay.CheckNext(frame);
+                if (diff != null) return diff;
+            }
+            return null;
+        }
     }
 
     public sealed class RainPassReplayDifference
     {
-        internal RainPassReplayDifference(string reason, int tick, int? recordedTick, int simulatedTick,
+        [JsonConstructor]
+        public RainPassReplayDifference(string reason, int tick, int? recordedTick, int simulatedTick,
             string expectedHash, string actualHash, PvpFrameControls[] controls)
         {
             Reason = reason;
@@ -57,5 +82,28 @@ namespace Test.Application.Combat.Pvp
         public string ExpectedHash { get; }
         public string ActualHash { get; }
         public PvpFrameControls[] Controls { get; }
+    }
+
+    public sealed class RainPassClientTrace
+    {
+        public int FormatVersion { get; set; } = 1;
+        public string RulesFingerprint { get; set; }
+        public string RoomId { get; set; }
+        public string MatchId { get; set; }
+        public string PlayerId { get; set; }
+        public int PlayerSlot { get; set; } = -1;
+        public int DroppedFrames { get; set; }
+        public List<PvpSimulationFrame> Frames { get; set; } = new List<PvpSimulationFrame>();
+        public RainPassReplayDifference FirstDivergence { get; set; }
+
+        public string ToJson() => JsonConvert.SerializeObject(this, Formatting.Indented);
+
+        public static RainPassClientTrace FromJson(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                throw new ArgumentException("Trace JSON cannot be empty.", nameof(json));
+            return JsonConvert.DeserializeObject<RainPassClientTrace>(json)
+                ?? throw new InvalidOperationException("Failed to deserialize RainPassClientTrace.");
+        }
     }
 }

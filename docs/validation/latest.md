@@ -2,6 +2,12 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 主线 2：双客户端帧录制、首分歧离线复跑与 `Core.Replay` 增强（2026-12-18）
+
+- 反向打磨并同步回 `main` 的框架增强（[DeterministicReplay.cs](../../src/AwithGameFrame.Core/Runtime/Replay/DeterministicReplay.cs) + [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Core/PublicApi~/PublicAPI.Unshipped.txt)）：`ReplayLog<TFrame>` 新增 `DroppedCount` / `IsTruncated` 截断计数，`DeterministicTickVerifier` 自动保留根因 `FirstDivergence`，`ReplayDivergence.ToString()` 提供单行结构化诊断摘要。
+- `.NET` 回归通过：`AwithGameFrame.Core.Tests` **102/102**、`CombatDualControlTests` **7/7**（含双客户端实跑 Tick 23 分歧录制、断线后元数据保留、JSON 导出与 `RainPassReplayVerifier.VerifyTrace` 离线精准复跑），`dotnet format` 与 `verify.ps1 -StaticOnly` 全过。
+- Unity **2022.3.16f1** 实测通过：`tools/verify-game-unity.ps1 -Name Test -RunTests -TestMode PlayMode -TestFilter Test.Client.Tests.PvpPresentationTests` **5/5** 全通过（含 Unity 客户端录制实收帧、实时捕获 Tick 18 `StateMismatch`、断线后导出并离线复现，同时修复 `PvpClientShowcase.Update` 在 `JoinAsync` 返回前未消费主线程分歧消息队列的问题；证据位于 `artifacts/game-unity/Test/20261218-115845-7a13b99e/PlayMode.xml`）。
+
 ## 主线 1：双人远征跨段恢复、席位重连与 `GameHostBehaviour` 生命周期回归（2026-12-18）
 
 - 反向打磨并同步回 `main` 的 2 项框架修复：

@@ -1,7 +1,17 @@
+using System;
 using System.Collections;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text;
+using System.Text.RegularExpressions;
+using System.Threading;
+using System.Threading.Tasks;
+using AwithGameFrame.Networking.Realtime;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using NUnit.Framework;
+using Test.Application.Combat.Pvp;
 using Test.Application.Protocol;
 using Test.Client.Combat;
 using Test.Domain.Combat;
@@ -22,7 +32,7 @@ namespace Test.Client.Tests
         public IEnumerator LoadSelection()
         {
             yield return SceneManager.LoadSceneAsync("CombatShowcase");
-            showcase = Object.FindObjectOfType<CombatShowcase>();
+            showcase = UnityEngine.Object.FindObjectOfType<CombatShowcase>();
             Assert.That(showcase, Is.Not.Null);
             float deadline = Time.realtimeSinceStartup + 15;
             while (!showcase.IsReady && showcase.Failure == null && Time.realtimeSinceStartup < deadline) yield return null;
@@ -157,6 +167,153 @@ namespace Test.Client.Tests
             Assert.That(pvp.Fighter(0).Root.gameObject.activeInHierarchy, Is.True);
             Assert.That(PvpClientShowcase.RoomForRound("rain-pass-test", 1), Is.EqualTo("rain-pass-test-r1"));
             Assert.That(PvpClientShowcase.RoomForRound(new string('x', 48), 2).Length, Is.EqualTo(48));
+        }
+
+        [UnityTest]
+        public IEnumerator UnityClientRecordsReceivedFramesAndReproducesFirstDivergenceOffline()
+        {
+            const int divergeTick = 18;
+            var authoritative = new RainPassPvpNetworkMatch();
+            var frames = new List<PvpSimulationFrame>(20);
+            for (int tick = 1; tick <= 20; tick++)
+            {
+                var c0 = new PvpFrameControls { Buttons = (int)(tick == 1 ? PvpButtons.AttackPressed : PvpButtons.None), MoveX = 500, AimX = 1000 };
+                var c1 = new PvpFrameControls { Buttons = (int)(tick >= 5 && tick <= 10 ? PvpButtons.Guard : PvpButtons.None), MoveX = -250, AimX = -1000 };
+                var step = authoritative.Advance(PvpFrameSync.Decode(tick, 0, c0), PvpFrameSync.Decode(tick, 1, c1));
+                frames.Add(new PvpSimulationFrame
+                {
+                    Tick = tick,
+                    StateHash = tick == divergeTick ? "unity-peer-desync-hash" : step.Snapshot.StateHash,
+                    Controls = new[] { c0, c1 }
+                });
+            }
+
+            Assert.That(showcase.OpenPvp(), Is.True);
+            var pvp = showcase.ActivePvp;
+            pvp.SelectMode(PvpClientShowcase.RainPassMode);
+            pvp.TransportFactoryOverride = new UnityDivergenceTransportFactory("rain-pass-test", "match-unity-repro", "alpha", 0, frames);
+            LogAssert.Expect(LogType.Warning, new Regex("PvP deterministic divergence:"));
+
+            Task connect = pvp.ConnectAsync();
+            float deadline = Time.realtimeSinceStartup + 10;
+            while ((pvp.FirstDivergence == null || string.IsNullOrEmpty(pvp.ConnectionError)) && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(pvp.FirstDivergence, Is.Not.Null, "Unity client did not record first divergence.");
+            Assert.That(pvp.FirstDivergence.Reason, Is.EqualTo("StateMismatch"));
+            Assert.That(pvp.FirstDivergence.ExpectedTick, Is.EqualTo(divergeTick));
+
+            Task leave = pvp.LeaveAsync();
+            while (!leave.IsCompleted) yield return null;
+            while (!connect.IsCompleted) yield return null;
+
+            // Even after disconnecting, the Unity client retains the recorded trace for offline reproduction.
+            var exported = RainPassClientTrace.FromJson(pvp.CaptureReplayTrace().ToJson());
+            Assert.That(exported.Frames, Has.Count.EqualTo(divergeTick));
+            Assert.That(exported.FirstDivergence, Is.Not.Null);
+            var reproduced = RainPassReplayVerifier.VerifyTrace(exported);
+            Assert.That(reproduced, Is.Not.Null);
+            Assert.That(reproduced.Reason, Is.EqualTo("StateMismatch"));
+            Assert.That(reproduced.Tick, Is.EqualTo(divergeTick));
+            Assert.That(reproduced.ExpectedHash, Is.EqualTo("unity-peer-desync-hash"));
+            Assert.That(reproduced.ActualHash, Is.EqualTo(pvp.FirstDivergence.ActualHash));
+            pvp.TransportFactoryOverride = null;
+        }
+
+        private sealed class UnityDivergenceTransportFactory : IWebSocketTransportFactory
+        {
+            private readonly string roomId, matchId, playerId;
+            private readonly int slot;
+            private readonly IReadOnlyList<PvpSimulationFrame> frames;
+
+            public UnityDivergenceTransportFactory(string roomId, string matchId, string playerId, int slot, IReadOnlyList<PvpSimulationFrame> frames)
+            {
+                this.roomId = roomId;
+                this.matchId = matchId;
+                this.playerId = playerId;
+                this.slot = slot;
+                this.frames = frames;
+            }
+
+            public IWebSocketTransport Create(int maxMessageBytes) => new Transport(roomId, matchId, playerId, slot, frames);
+
+            private sealed class Transport : IWebSocketTransport
+            {
+                private readonly BinaryRealtimeCodec codec = new BinaryRealtimeCodec();
+                private readonly ConcurrentQueue<byte[]> inbox = new ConcurrentQueue<byte[]>();
+                private readonly SemaphoreSlim ready = new SemaphoreSlim(0);
+                private readonly string roomId, matchId, playerId;
+                private readonly int slot;
+                private readonly IReadOnlyList<PvpSimulationFrame> frames;
+                private long pushSequence;
+                private bool closed;
+
+                public Transport(string roomId, string matchId, string playerId, int slot, IReadOnlyList<PvpSimulationFrame> frames)
+                {
+                    this.roomId = roomId;
+                    this.matchId = matchId;
+                    this.playerId = playerId;
+                    this.slot = slot;
+                    this.frames = frames;
+                }
+
+                public Task ConnectAsync(Uri uri, IReadOnlyDictionary<string, string> headers, CancellationToken cancellationToken) => Task.CompletedTask;
+
+                public Task SendAsync(byte[] message, CancellationToken cancellationToken)
+                {
+                    var decoded = codec.Decode(message);
+                    if (decoded.Kind == RealtimeMessageKind.Ping)
+                    {
+                        Enqueue(codec.Encode(new RealtimeMessage(RealtimeMessageKind.Pong, heartbeatId: decoded.HeartbeatId)));
+                        return Task.CompletedTask;
+                    }
+                    if (decoded.Kind != RealtimeMessageKind.Business) return Task.CompletedTask;
+                    string payload = Encoding.UTF8.GetString(decoded.Payload);
+                    if (payload.Contains("\"type\":\"join\""))
+                    {
+                        EnqueuePush("joinResponse", new PvpJoinResponse
+                        {
+                            Accepted = true, ProtocolVersion = GameProtocol.Version, RoomId = roomId, MatchId = matchId,
+                            PlayerId = playerId, PlayerSlot = slot, SessionEpoch = 1, ResumeToken = "r1", RoomState = "Running"
+                        });
+                        var last = frames[frames.Count - 1];
+                        EnqueuePush("frames", new JObject
+                        {
+                            ["header"] = JObject.FromObject(new PvpSnapshotMessage
+                            {
+                                ProtocolVersion = GameProtocol.Version, RoomId = roomId, MatchId = matchId, SessionEpoch = 1,
+                                SnapshotSequence = 1, ServerTick = last.Tick, PlayerCount = 2,
+                                RoomState = "Running", PeerConnected = true, StateHash = last.StateHash
+                            }),
+                            ["playerIds"] = JArray.FromObject(new[] { "alpha", "beta" }),
+                            ["frames"] = JArray.FromObject(frames),
+                            ["endReason"] = null
+                        });
+                    }
+                    return Task.CompletedTask;
+                }
+
+                public async Task<byte[]> ReceiveAsync(CancellationToken cancellationToken)
+                {
+                    await ready.WaitAsync(cancellationToken).ConfigureAwait(false);
+                    if (closed && inbox.IsEmpty) return null;
+                    return inbox.TryDequeue(out var bytes) ? bytes : null;
+                }
+
+                public Task CloseAsync(CancellationToken cancellationToken) { closed = true; ready.Release(); return Task.CompletedTask; }
+                public ValueTask DisposeAsync() { closed = true; ready.Release(); return default; }
+
+                private void EnqueuePush(string type, object message)
+                {
+                    var envelope = new JObject
+                    {
+                        ["type"] = type,
+                        ["message"] = message is JToken token ? token : JToken.FromObject(message)
+                    };
+                    byte[] bytes = Encoding.UTF8.GetBytes(envelope.ToString(Formatting.None));
+                    Enqueue(codec.Encode(new RealtimeMessage(RealtimeMessageKind.Push, bytes, Interlocked.Increment(ref pushSequence))));
+                }
+
+                private void Enqueue(byte[] raw) { inbox.Enqueue(raw); ready.Release(); }
+            }
         }
 
         private PvpClientShowcase OpenJoined()
