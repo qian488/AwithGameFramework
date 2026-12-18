@@ -1,0 +1,4 @@
+AwithGameFrame.Core.Replay.DeterministicTickVerifier.FirstDivergence.get -> AwithGameFrame.Core.Replay.ReplayDivergence
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.DroppedCount.get -> int
+AwithGameFrame.Core.Replay.ReplayLog<TFrame>.IsTruncated.get -> bool
+override AwithGameFrame.Core.Replay.ReplayDivergence.ToString() -> string

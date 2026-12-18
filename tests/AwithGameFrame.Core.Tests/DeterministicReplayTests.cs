@@ -29,7 +29,28 @@ namespace AwithGameFrame.Core.Tests
             Assert.That(log.IsFull, Is.True);
             Assert.That(log.TryAppend("f3"), Is.False);
             Assert.That(log.Count, Is.EqualTo(2));
+            Assert.That(log.DroppedCount, Is.EqualTo(1));
+            Assert.That(log.IsTruncated, Is.True);
             Assert.That(log.Snapshot(), Is.EqualTo(new[] { "f1", "f2" }));
+        }
+
+        [Test]
+        public void VerifierRetainsFirstDivergenceAndFormatsDiagnosticSummary()
+        {
+            var verifier = new DeterministicTickVerifier(0, "h0");
+            Assert.That(verifier.FirstDivergence, Is.Null);
+
+            var first = verifier.VerifyNextTick(1, "expected-h1", _ => (true, "actual-h1", null));
+            Assert.That(first, Is.Not.Null);
+            Assert.That(verifier.FirstDivergence, Is.SameAs(first));
+            Assert.That(first.ToString(), Does.Contain("[StateMismatch]"));
+            Assert.That(first.ToString(), Does.Contain("expectedTick=1"));
+            Assert.That(first.ToString(), Does.Contain("expectedHash=expected-h1"));
+            Assert.That(first.ToString(), Does.Contain("actualHash=actual-h1"));
+
+            var second = verifier.VerifyNextTick(5, "expected-h5", _ => (true, "actual-h5", null));
+            Assert.That(second, Is.Not.Null);
+            Assert.That(verifier.FirstDivergence, Is.SameAs(first));
         }
 
         [Test]
