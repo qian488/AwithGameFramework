@@ -1,1 +1,86 @@
 AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.TryReadMetadataAsync(int slotIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.GameSave.SaveMetadata>
+AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay
+AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay.FadeInAsync(float durationSeconds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay.FadeOutAsync(string label, float durationSeconds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay.SetStatus(string label, float progress) -> void
+AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.RgbaColor.A.get -> byte
+AwithGameFrame.Extensions.Presentation.RgbaColor.B.get -> byte
+AwithGameFrame.Extensions.Presentation.RgbaColor.Equals(AwithGameFrame.Extensions.Presentation.RgbaColor other) -> bool
+AwithGameFrame.Extensions.Presentation.RgbaColor.G.get -> byte
+AwithGameFrame.Extensions.Presentation.RgbaColor.R.get -> byte
+AwithGameFrame.Extensions.Presentation.RgbaColor.RgbaColor() -> void
+AwithGameFrame.Extensions.Presentation.RgbaColor.RgbaColor(byte r, byte g, byte b, byte a = 255) -> void
+AwithGameFrame.Extensions.Presentation.RgbaColor.WithAlpha(byte alpha) -> AwithGameFrame.Extensions.Presentation.RgbaColor
+override AwithGameFrame.Extensions.Presentation.RgbaColor.Equals(object obj) -> bool
+override AwithGameFrame.Extensions.Presentation.RgbaColor.GetHashCode() -> int
+override AwithGameFrame.Extensions.Presentation.RgbaColor.ToString() -> string
+static AwithGameFrame.Extensions.Presentation.RgbaColor.FromHex(string hex) -> AwithGameFrame.Extensions.Presentation.RgbaColor
+static AwithGameFrame.Extensions.Presentation.RgbaColor.operator !=(AwithGameFrame.Extensions.Presentation.RgbaColor left, AwithGameFrame.Extensions.Presentation.RgbaColor right) -> bool
+static AwithGameFrame.Extensions.Presentation.RgbaColor.operator ==(AwithGameFrame.Extensions.Presentation.RgbaColor left, AwithGameFrame.Extensions.Presentation.RgbaColor right) -> bool
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator.Changed -> System.Action<AwithGameFrame.Extensions.Presentation.TransitionState>
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator.Current.get -> AwithGameFrame.Extensions.Presentation.TransitionState
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator.IsTransitioning.get -> bool
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator.RunAsync(string label, System.Func<System.IProgress<float>, System.Threading.CancellationToken, System.Threading.Tasks.Task> work, float fadeOutSeconds = 0.16, float fadeInSeconds = 0.2, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Extensions.Presentation.SceneTransitionCoordinator.SceneTransitionCoordinator(AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay overlay = null) -> void
+AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionPhase.FadingIn = 3 -> AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionPhase.FadingOut = 1 -> AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionPhase.Idle = 0 -> AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionPhase.Loading = 2 -> AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionState
+AwithGameFrame.Extensions.Presentation.TransitionState.IsActive.get -> bool
+AwithGameFrame.Extensions.Presentation.TransitionState.Label.get -> string
+AwithGameFrame.Extensions.Presentation.TransitionState.Phase.get -> AwithGameFrame.Extensions.Presentation.TransitionPhase
+AwithGameFrame.Extensions.Presentation.TransitionState.Progress.get -> float
+AwithGameFrame.Extensions.Presentation.TransitionState.TransitionState(AwithGameFrame.Extensions.Presentation.TransitionPhase phase, float progress, string label) -> void
+static AwithGameFrame.Extensions.Presentation.TransitionState.Idle.get -> AwithGameFrame.Extensions.Presentation.TransitionState
+AwithGameFrame.Extensions.Presentation.UiThemeTokens
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.Accent.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.AccentHighlight.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.AccentPressed.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.AccentSelected.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.BodyFontSize.get -> int
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.CanvasBackground.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.CaptionFontSize.get -> int
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.ControlSpacing.get -> float
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.Danger.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.Disabled.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.Name.get -> string
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.PanelElevated.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.PanelPadding.get -> float
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.PanelSurface.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.ScrimOverlay.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.TextMuted.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.TextPrimary.get -> AwithGameFrame.Extensions.Presentation.RgbaColor
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.TitleFontSize.get -> int
+AwithGameFrame.Extensions.Presentation.UiThemeTokens.UiThemeTokens(string name, AwithGameFrame.Extensions.Presentation.RgbaColor canvasBackground, AwithGameFrame.Extensions.Presentation.RgbaColor panelSurface, AwithGameFrame.Extensions.Presentation.RgbaColor panelElevated, AwithGameFrame.Extensions.Presentation.RgbaColor scrimOverlay, AwithGameFrame.Extensions.Presentation.RgbaColor textPrimary, AwithGameFrame.Extensions.Presentation.RgbaColor textMuted, AwithGameFrame.Extensions.Presentation.RgbaColor accent, AwithGameFrame.Extensions.Presentation.RgbaColor accentHighlight, AwithGameFrame.Extensions.Presentation.RgbaColor accentSelected, AwithGameFrame.Extensions.Presentation.RgbaColor accentPressed, AwithGameFrame.Extensions.Presentation.RgbaColor danger, AwithGameFrame.Extensions.Presentation.RgbaColor disabled, float panelPadding, float controlSpacing, int titleFontSize, int bodyFontSize, int captionFontSize) -> void
+static AwithGameFrame.Extensions.Presentation.UiThemeTokens.CreateDefault() -> AwithGameFrame.Extensions.Presentation.UiThemeTokens
+AwithGameFrame.Gameplay.Audio.AudioHandle.FadeVolume(float targetVolume, float durationSeconds, bool stopOnComplete = false) -> void
+AwithGameFrame.Gameplay.Audio.AudioHandle.SetSpatial(AwithGameFrame.Gameplay.Audio.SpatialAudioSettings spatial) -> void
+AwithGameFrame.Gameplay.Audio.AudioPosition
+AwithGameFrame.Gameplay.Audio.AudioPosition.AudioPosition() -> void
+AwithGameFrame.Gameplay.Audio.AudioPosition.AudioPosition(float x, float y, float z) -> void
+AwithGameFrame.Gameplay.Audio.AudioPosition.Equals(AwithGameFrame.Gameplay.Audio.AudioPosition other) -> bool
+AwithGameFrame.Gameplay.Audio.AudioPosition.X.get -> float
+AwithGameFrame.Gameplay.Audio.AudioPosition.Y.get -> float
+AwithGameFrame.Gameplay.Audio.AudioPosition.Z.get -> float
+override AwithGameFrame.Gameplay.Audio.AudioPosition.Equals(object obj) -> bool
+override AwithGameFrame.Gameplay.Audio.AudioPosition.GetHashCode() -> int
+override AwithGameFrame.Gameplay.Audio.AudioPosition.ToString() -> string
+static AwithGameFrame.Gameplay.Audio.AudioPosition.Zero.get -> AwithGameFrame.Gameplay.Audio.AudioPosition
+static AwithGameFrame.Gameplay.Audio.AudioPosition.operator !=(AwithGameFrame.Gameplay.Audio.AudioPosition left, AwithGameFrame.Gameplay.Audio.AudioPosition right) -> bool
+static AwithGameFrame.Gameplay.Audio.AudioPosition.operator ==(AwithGameFrame.Gameplay.Audio.AudioPosition left, AwithGameFrame.Gameplay.Audio.AudioPosition right) -> bool
+AwithGameFrame.Gameplay.Audio.AudioRequest.Spatial.get -> AwithGameFrame.Gameplay.Audio.SpatialAudioSettings
+AwithGameFrame.Gameplay.Audio.AudioRequest.WithSpatial(AwithGameFrame.Gameplay.Audio.SpatialAudioSettings spatial) -> AwithGameFrame.Gameplay.Audio.AudioRequest
+AwithGameFrame.Gameplay.Audio.AudioService.CrossfadeAsync(AwithGameFrame.Gameplay.Audio.AudioHandle current, AwithGameFrame.Gameplay.Audio.AudioRequest next, float fadeDurationSeconds, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Gameplay.Audio.AudioHandle>
+AwithGameFrame.Gameplay.Audio.AudioService.Tick(double deltaSeconds) -> void
+AwithGameFrame.Gameplay.Audio.ISpatialAudioVoice
+AwithGameFrame.Gameplay.Audio.ISpatialAudioVoice.SetSpatial(AwithGameFrame.Gameplay.Audio.SpatialAudioSettings settings) -> void
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.MaxDistance.get -> float
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.MinDistance.get -> float
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.Position.get -> AwithGameFrame.Gameplay.Audio.AudioPosition
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.SpatialAudioSettings(AwithGameFrame.Gameplay.Audio.AudioPosition position, float spatialBlend = 1, float minDistance = 1, float maxDistance = 30) -> void
+AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.SpatialBlend.get -> float

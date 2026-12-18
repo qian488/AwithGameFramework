@@ -18,17 +18,111 @@ namespace AwithGameFrame.Gameplay.Audio
         Stopped
     }
 
+    /// <summary>Engine-independent 3D position for spatial audio playback.</summary>
+    public readonly struct AudioPosition : IEquatable<AudioPosition>
+    {
+        /// <summary>Gets the world origin position (0, 0, 0).</summary>
+        public static AudioPosition Zero { get; } = new AudioPosition(0f, 0f, 0f);
+
+        /// <summary>Initializes a 3D audio position.</summary>
+        public AudioPosition(float x, float y, float z)
+        {
+            if (float.IsNaN(x) || float.IsInfinity(x)) throw new ArgumentOutOfRangeException(nameof(x));
+            if (float.IsNaN(y) || float.IsInfinity(y)) throw new ArgumentOutOfRangeException(nameof(y));
+            if (float.IsNaN(z) || float.IsInfinity(z)) throw new ArgumentOutOfRangeException(nameof(z));
+            X = x;
+            Y = y;
+            Z = z;
+        }
+
+        /// <summary>Gets the X coordinate.</summary>
+        public float X { get; }
+
+        /// <summary>Gets the Y coordinate.</summary>
+        public float Y { get; }
+
+        /// <summary>Gets the Z coordinate.</summary>
+        public float Z { get; }
+
+        /// <inheritdoc />
+        public bool Equals(AudioPosition other) => X.Equals(other.X) && Y.Equals(other.Y) && Z.Equals(other.Z);
+
+        /// <inheritdoc />
+        public override bool Equals(object obj) => obj is AudioPosition other && Equals(other);
+
+        /// <inheritdoc />
+        public override int GetHashCode()
+        {
+            unchecked
+            {
+                int hash = X.GetHashCode();
+                hash = (hash * 397) ^ Y.GetHashCode();
+                hash = (hash * 397) ^ Z.GetHashCode();
+                return hash;
+            }
+        }
+
+        /// <summary>Compares two positions for equality.</summary>
+        public static bool operator ==(AudioPosition left, AudioPosition right) => left.Equals(right);
+
+        /// <summary>Compares two positions for inequality.</summary>
+        public static bool operator !=(AudioPosition left, AudioPosition right) => !left.Equals(right);
+
+        /// <inheritdoc />
+        public override string ToString() => $"({X:0.##}, {Y:0.##}, {Z:0.##})";
+    }
+
+    /// <summary>Describes 3D spatialization parameters for an audio voice.</summary>
+    public sealed class SpatialAudioSettings
+    {
+        /// <summary>Initializes 3D spatial audio parameters.</summary>
+        public SpatialAudioSettings(AudioPosition position, float spatialBlend = 1f, float minDistance = 1f, float maxDistance = 30f)
+        {
+            if (float.IsNaN(spatialBlend) || spatialBlend < 0f || spatialBlend > 1f)
+                throw new ArgumentOutOfRangeException(nameof(spatialBlend));
+            if (float.IsNaN(minDistance) || float.IsInfinity(minDistance) || minDistance <= 0f)
+                throw new ArgumentOutOfRangeException(nameof(minDistance));
+            if (float.IsNaN(maxDistance) || float.IsInfinity(maxDistance) || maxDistance < minDistance)
+                throw new ArgumentOutOfRangeException(nameof(maxDistance));
+            Position = position;
+            SpatialBlend = spatialBlend;
+            MinDistance = minDistance;
+            MaxDistance = maxDistance;
+        }
+
+        /// <summary>Gets the world position of the sound emitter.</summary>
+        public AudioPosition Position { get; }
+
+        /// <summary>Gets the 2D-to-3D blend factor in [0, 1], where 1 is fully 3D.</summary>
+        public float SpatialBlend { get; }
+
+        /// <summary>Gets the distance within which volume remains unattenuated.</summary>
+        public float MinDistance { get; }
+
+        /// <summary>Gets the maximum attenuation distance.</summary>
+        public float MaxDistance { get; }
+    }
+
     /// <summary>Describes a request to play an audio asset on a named bus.</summary>
     public sealed class AudioRequest
     {
         /// <summary>Creates an audio playback request.</summary>
         public AudioRequest(string key, string bus = "sfx", float volume = 1, bool loop = false, bool pauseWithHost = true)
+            : this(key, bus, volume, loop, pauseWithHost, null)
+        {
+        }
+
+        private AudioRequest(string key, string bus, float volume, bool loop, bool pauseWithHost, SpatialAudioSettings spatial)
         {
             if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("Audio key cannot be empty.", nameof(key));
             if (string.IsNullOrWhiteSpace(bus)) throw new ArgumentException("Audio bus cannot be empty.", nameof(bus));
             AudioService.ValidateVolume(volume, nameof(volume));
-            Key = key; Bus = bus; Volume = volume; Loop = loop; PauseWithHost = pauseWithHost;
+            Key = key; Bus = bus; Volume = volume; Loop = loop; PauseWithHost = pauseWithHost; Spatial = spatial;
         }
+
+        /// <summary>Returns a copy of this request configured with 3D spatialization settings.</summary>
+        public AudioRequest WithSpatial(SpatialAudioSettings spatial)
+            => new AudioRequest(Key, Bus, Volume, Loop, PauseWithHost, spatial);
         /// <summary>Gets the audio asset key.</summary>
         public string Key { get; }
         /// <summary>Gets the target audio bus name.</summary>
@@ -39,6 +133,8 @@ namespace AwithGameFrame.Gameplay.Audio
         public bool Loop { get; }
         /// <summary>Gets a value indicating whether host pauses also pause this playback.</summary>
         public bool PauseWithHost { get; }
+        /// <summary>Gets optional 3D spatialization settings, or null for 2D playback.</summary>
+        public SpatialAudioSettings Spatial { get; }
     }
 
     /// <summary>Represents a backend-managed audio voice instance.</summary>
@@ -56,6 +152,13 @@ namespace AwithGameFrame.Gameplay.Audio
         void Resume();
         /// <summary>Stops playback of the voice.</summary>
         void Stop();
+    }
+
+    /// <summary>Optional interface implemented by backend voices that support 3D spatial positioning and attenuation.</summary>
+    public interface ISpatialAudioVoice : IAudioVoice
+    {
+        /// <summary>Applies 3D spatial position and attenuation settings, or switches back to 2D when null.</summary>
+        void SetSpatial(SpatialAudioSettings settings);
     }
 
     /// <summary>Creates backend-specific audio voices using a borrowed resource scope.</summary>
@@ -88,6 +191,13 @@ namespace AwithGameFrame.Gameplay.Audio
             internal AudioHandle Handle;
             internal Task Cleanup;
             internal float Volume;
+            internal SpatialAudioSettings Spatial;
+            internal bool HasFade;
+            internal float FadeStartVolume;
+            internal float FadeTargetVolume;
+            internal double FadeElapsed;
+            internal double FadeDuration;
+            internal bool FadeStopOnComplete;
             internal bool UserPaused, HostPaused, ReportBackgroundFailure;
             internal bool IsPaused => UserPaused || HostPaused;
         }
@@ -155,17 +265,65 @@ namespace AwithGameFrame.Gameplay.Audio
 
         /// <summary>Loads and starts playback for the specified audio request.</summary>
         public Task<AudioHandle> PlayAsync(AudioRequest request, CancellationToken cancellationToken = default)
+            => PlayInternalAsync(request, request?.Volume ?? 0f, false, cancellationToken);
+
+        /// <summary>
+        /// Loads <paramref name="next"/> and smoothly crossfades it in over <paramref name="fadeDurationSeconds"/>
+        /// while fading <paramref name="current"/> out and releasing it on completion.
+        /// If loading <paramref name="next"/> fails or is cancelled, <paramref name="current"/> remains playing.
+        /// </summary>
+        public async Task<AudioHandle> CrossfadeAsync(
+            AudioHandle current,
+            AudioRequest next,
+            float fadeDurationSeconds,
+            CancellationToken cancellationToken = default)
+        {
+            VerifyOpen();
+            if (next == null) throw new ArgumentNullException(nameof(next));
+            if (float.IsNaN(fadeDurationSeconds) || float.IsInfinity(fadeDurationSeconds) || fadeDurationSeconds < 0f)
+                throw new ArgumentOutOfRangeException(nameof(fadeDurationSeconds));
+            cancellationToken.ThrowIfCancellationRequested();
+
+            bool hasActiveCurrent = current != null && current.TryGetPlayback(this, out var currentPlayback)
+                && currentPlayback.Cleanup == null && _playbacks.Contains(currentPlayback);
+
+            if (!hasActiveCurrent)
+                return await PlayAsync(next, cancellationToken);
+
+            if (fadeDurationSeconds <= 0f)
+            {
+                await current.StopAsync();
+                VerifyOpen();
+                return await PlayAsync(next, cancellationToken);
+            }
+
+            bool overlapOnSameBus = string.Equals(current.Bus, next.Bus, StringComparison.Ordinal);
+            var incoming = await PlayInternalAsync(next, 0f, overlapOnSameBus, cancellationToken);
+            VerifyOpen();
+            incoming.FadeVolume(next.Volume, fadeDurationSeconds, stopOnComplete: false);
+            if (current.State != AudioPlaybackState.Stopped)
+                current.FadeVolume(0f, fadeDurationSeconds, stopOnComplete: true);
+            return incoming;
+        }
+
+        private Task<AudioHandle> PlayInternalAsync(
+            AudioRequest request,
+            float initialVolume,
+            bool allowCrossfadeBusOverlap,
+            CancellationToken cancellationToken)
         {
             VerifyOpen();
             if (request == null) throw new ArgumentNullException(nameof(request));
             cancellationToken.ThrowIfCancellationRequested();
             var bus = GetBus(request.Bus);
-            if (_playbacks.Count >= _capacity || CountBus(request.Bus) >= bus.Capacity)
+            int effectiveBusCapacity = allowCrossfadeBusOverlap ? bus.Capacity + 1 : bus.Capacity;
+            if (_playbacks.Count >= _capacity || CountBus(request.Bus) >= effectiveBusCapacity)
                 throw new InvalidOperationException("Audio concurrency limit reached, including pending loads and cleanup.");
             var playback = new Playback
             {
                 Request = request,
-                Volume = request.Volume,
+                Volume = initialVolume,
+                Spatial = request.Spatial,
                 Scope = new ResourceScope(_resources),
                 Cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
             };
@@ -190,6 +348,8 @@ namespace AwithGameFrame.Gameplay.Audio
                 if (playback.Voice == null) throw new InvalidOperationException("Audio backend returned a null voice.");
                 playback.Cancellation.Token.ThrowIfCancellationRequested();
                 if (_closing) throw new ObjectDisposedException(nameof(AudioService));
+                if (playback.Spatial != null && playback.Voice is ISpatialAudioVoice spatialVoice)
+                    Invoke(() => spatialVoice.SetSpatial(playback.Spatial));
                 Invoke(() => playback.Voice.SetVolume(EffectiveVolume(playback)));
                 Invoke(playback.Voice.Play);
                 playback.HostPaused = _hostPaused && playback.Request.PauseWithHost;
@@ -234,15 +394,40 @@ namespace AwithGameFrame.Gameplay.Audio
         }
 
         /// <summary>Releases naturally completed voices and reports completed background cleanup failures.</summary>
-        public void Tick()
+        public void Tick() => Tick(0);
+
+        /// <summary>
+        /// Advances active volume fades by <paramref name="deltaSeconds"/>, releases completed voices,
+        /// and reports completed background cleanup failures.
+        /// </summary>
+        public void Tick(double deltaSeconds)
         {
             VerifyOpen();
+            if (double.IsNaN(deltaSeconds) || double.IsInfinity(deltaSeconds) || deltaSeconds < 0)
+                throw new ArgumentOutOfRangeException(nameof(deltaSeconds));
             var errors = DrainErrors();
             foreach (var playback in new List<Playback>(_playbacks))
             {
                 if (playback.Voice == null || playback.Cleanup != null || playback.IsPaused) continue;
                 try
                 {
+                    if (playback.HasFade && deltaSeconds > 0)
+                    {
+                        playback.FadeElapsed += deltaSeconds;
+                        double t = playback.FadeDuration <= 0 ? 1.0 : Math.Min(1.0, playback.FadeElapsed / playback.FadeDuration);
+                        playback.Volume = playback.FadeStartVolume + (float)((playback.FadeTargetVolume - playback.FadeStartVolume) * t);
+                        Invoke(() => playback.Voice.SetVolume(EffectiveVolume(playback)));
+                        if (t >= 1.0)
+                        {
+                            playback.HasFade = false;
+                            if (playback.FadeStopOnComplete)
+                            {
+                                _ = ObserveBackgroundAsync(StartCleanup(playback, true));
+                                continue;
+                            }
+                        }
+                    }
+
                     bool playing = false;
                     Invoke(() => playing = playback.Voice.IsPlaying);
                     if (!playing) _ = ObserveBackgroundAsync(StartCleanup(playback, true));
@@ -305,8 +490,41 @@ namespace AwithGameFrame.Gameplay.Audio
         {
             VerifyPlayback(playback);
             ValidateVolume(volume, nameof(volume));
+            playback.HasFade = false;
             playback.Volume = volume;
             Invoke(() => playback.Voice.SetVolume(EffectiveVolume(playback)));
+        }
+
+        internal void FadeTrackVolume(Playback playback, float targetVolume, float durationSeconds, bool stopOnComplete)
+        {
+            VerifyPlayback(playback);
+            ValidateVolume(targetVolume, nameof(targetVolume));
+            if (float.IsNaN(durationSeconds) || float.IsInfinity(durationSeconds) || durationSeconds < 0f)
+                throw new ArgumentOutOfRangeException(nameof(durationSeconds));
+
+            if (durationSeconds <= 0f)
+            {
+                playback.HasFade = false;
+                playback.Volume = targetVolume;
+                Invoke(() => playback.Voice.SetVolume(EffectiveVolume(playback)));
+                if (stopOnComplete) _ = ObserveBackgroundAsync(StartCleanup(playback, true));
+                return;
+            }
+
+            playback.HasFade = true;
+            playback.FadeStartVolume = playback.Volume;
+            playback.FadeTargetVolume = targetVolume;
+            playback.FadeElapsed = 0;
+            playback.FadeDuration = durationSeconds;
+            playback.FadeStopOnComplete = stopOnComplete;
+        }
+
+        internal void SetTrackSpatial(Playback playback, SpatialAudioSettings spatial)
+        {
+            VerifyPlayback(playback);
+            playback.Spatial = spatial;
+            if (playback.Voice is ISpatialAudioVoice spatialVoice)
+                Invoke(() => spatialVoice.SetSpatial(spatial));
         }
 
         internal void SetUserPause(Playback playback, bool paused)
@@ -474,8 +692,13 @@ namespace AwithGameFrame.Gameplay.Audio
         public string Bus { get; }
         /// <summary>Gets the current playback state.</summary>
         public AudioPlaybackState State => _service == null ? AudioPlaybackState.Stopped : _service.GetState(_playback);
-        /// <summary>Sets the per-track volume in the range [0, 1].</summary>
+        /// <summary>Sets the per-track volume in the range [0, 1] and cancels any active fade.</summary>
         public void SetVolume(float volume) { Service.SetTrackVolume(_playback, volume); }
+        /// <summary>Smoothly fades the per-track volume toward <paramref name="targetVolume"/> over <paramref name="durationSeconds"/>.</summary>
+        public void FadeVolume(float targetVolume, float durationSeconds, bool stopOnComplete = false)
+        { Service.FadeTrackVolume(_playback, targetVolume, durationSeconds, stopOnComplete); }
+        /// <summary>Updates the 3D spatial position and attenuation settings for this playback when supported by the backend.</summary>
+        public void SetSpatial(SpatialAudioSettings spatial) { Service.SetTrackSpatial(_playback, spatial); }
         /// <summary>Pauses this playback.</summary>
         public void Pause() { Service.SetUserPause(_playback, true); }
         /// <summary>Resumes this playback if not paused by the host.</summary>
@@ -485,6 +708,16 @@ namespace AwithGameFrame.Gameplay.Audio
         /// <summary>Stops and disposes this playback handle.</summary>
         public ValueTask DisposeAsync() => new ValueTask(StopAsync());
         private AudioService Service => _service ?? throw new ObjectDisposedException(nameof(AudioHandle));
+        internal bool TryGetPlayback(AudioService expectedService, out AudioService.Playback playback)
+        {
+            if (ReferenceEquals(_service, expectedService) && _playback != null)
+            {
+                playback = _playback;
+                return true;
+            }
+            playback = null;
+            return false;
+        }
         internal void Detach(Task stopTask) { _stopTask = stopTask; _service = null; _playback = null; }
     }
 
@@ -508,8 +741,8 @@ namespace AwithGameFrame.Gameplay.Audio
         /// <summary>Registers the audio service in the host context.</summary>
         public override Task StartAsync(GameContext context, CancellationToken cancellationToken)
         { context.Services.Register(_audio); return Task.CompletedTask; }
-        /// <summary>Ticks the audio service to release finished voices and report cleanup errors.</summary>
-        public override void Tick(GameContext context, double deltaSeconds) { _audio.Tick(); }
+        /// <summary>Ticks the audio service to advance fades, release finished voices, and report cleanup errors.</summary>
+        public override void Tick(GameContext context, double deltaSeconds) { _audio.Tick(deltaSeconds); }
         /// <summary>Maintains the audio service during paused or background maintenance ticks.</summary>
         public void Maintain(GameContext context) { _audio.Tick(); }
         /// <summary>Pauses host-managed audio playbacks.</summary>
