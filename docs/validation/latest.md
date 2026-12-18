@@ -2,6 +2,17 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## Phase 0：全量玩法与表现通用基础设施落地与 Unity 2022.3.16f1 实测（2026-12-18）
+
+- 产品标准升级（同步 `main`）：更新 [product-direction.md](../product-direction.md)，将精品 Demo 门槛上调至 ≥ 2 小时可玩完整度（Steam 退款线），明确框架全量玩法/表现基座职责与 AI 并行推进策略。
+- 新增并同步回 `main` 的通用基座：
+  1. 纯 C# 玩法基础设施（`src/AwithGameFrame.Gameplay` + `PublicAPI.Unshipped.txt`）：[StatCollection.cs](../../src/AwithGameFrame.Gameplay/Runtime/Stats/StatCollection.cs)、[StatusEffectContainer.cs](../../src/AwithGameFrame.Gameplay/Runtime/Effects/StatusEffectContainer.cs)、[CooldownTracker.cs](../../src/AwithGameFrame.Gameplay/Runtime/Effects/CooldownTracker.cs)、[NotificationAndDialog.cs](../../src/AwithGameFrame.Gameplay/Runtime/Presentation/NotificationAndDialog.cs)、[FrameBudgetMonitor.cs](../../src/AwithGameFrame.Gameplay/Runtime/Diagnostics/FrameBudgetMonitor.cs)。
+  2. Unity 表现与诊断适配器（`adapters/unity`）：[UnityPrefabPool.cs](../../adapters/unity/Runtime/Engine/Pooling/UnityPrefabPool.cs)、[UnityFeedbackRig.cs](../../adapters/unity/Runtime/Features/Presentation/UnityFeedbackRig.cs)、[UnitySafeAreaFitter.cs](../../adapters/unity/Runtime/Features/Presentation/UnitySafeAreaFitter.cs)、[UnityPerformanceOverlay.cs](../../adapters/unity/Runtime/Features/Diagnostics/UnityPerformanceOverlay.cs)。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）全通过：框架/工具单测 **630/630**（`Core` 102、`Data` 132、`Gameplay` 138、`Networking` 105、`Tools` 153）、模板 **13/13**、`dotnet format` 0 告警；4 核心包覆盖率全达标（`Core` 89.3%、`Data` 85.0%、`Gameplay` 91.7%、`Networking` 93.5%）。
+- Unity **2022.3.16f1** 实测全通过：
+  - `tools/verify-unity-minimal.ps1` 无插件导入与模块生命周期通过（`artifacts/UnityMinimalValidation/324035c042e749e89f61d249521a5c13/Editor.log`）。
+  - `tools/verify-game-unity.ps1 -Name Test -RunTests -TestMode PlayMode -TestFilter Test.Client.Tests.PresentationAndAudioIntegrationTests` **3/3** 全通过（实测 `UnityPrefabPool`、`UnityFeedbackRig`、`UnitySafeAreaFitter`、`UnityPerformanceOverlay`、`UnityTransitionOverlay` 与 3D/交叉淡变音频；证据位于 `artifacts/game-unity/Test/20261218-145142-dc839fc3/PlayMode.xml`）。
+
 ## Rain Pass 精品 Demo 标杆切片与表现/音频基座（2026-12-18）
 
 - 产品方向与标准对齐（同步 `main`）：更新 [product-direction.md](../product-direction.md)，确立 AI 时代个人“精品 Demo”标准（可长期演进维护 + 体验完整可上手试玩）与“精品 Demo → 完整商业化游戏”的纯技术链路边界。

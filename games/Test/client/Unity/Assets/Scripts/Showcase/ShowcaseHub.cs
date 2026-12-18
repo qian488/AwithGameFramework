@@ -6,8 +6,10 @@ using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Extensions.Scenes;
+using AwithGameFrame.Unity.Diagnostics;
 using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Presentation;
+using UnityEngine.InputSystem;
 using BBads.Data;
 using Test.Application.Showcase;
 using Test.Client.BBads;
@@ -28,6 +30,7 @@ namespace Test.Client.Showcase
         private ShowcaseHubView view;
         private UnityTransitionOverlay transitionOverlay;
         private SceneTransitionCoordinator transitions;
+        private UnityPerformanceOverlay performanceOverlay;
         private Scene candidate => sceneSession.Scene;
         private RainPassCamp camp;
         private RainPassRaid raid;
@@ -55,6 +58,8 @@ namespace Test.Client.Showcase
             view = new ShowcaseHubView(transform, Enter, FindDuelMatch, OpenDuelTutorial, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
             transitionOverlay = new UnityTransitionOverlay(transform, UiThemeTokens.CreateDefault(), sortingOrder: 120);
             transitions = new SceneTransitionCoordinator(transitionOverlay);
+            performanceOverlay = new UnityPerformanceOverlay(transform, startVisible: false,
+                extraMetrics: () => $"Route: {navigation?.Selected} ({Phase}) | Scenes: {OwnedSceneCount}");
             var resources = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
             sceneSession = new GameplaySceneSession(host.Context, resources, gameObject.scene, handOffInput: true, leaving: LeaveRouteAsync);
             navigation = new ShowcaseNavigation(host.Context, OpenAsync, CloseAsync);
@@ -75,6 +80,12 @@ namespace Test.Client.Showcase
             base.Update();
             if (IsReady && !stopped)
             {
+                if (performanceOverlay != null)
+                {
+                    if (Keyboard.current?.f4Key.wasPressedThisFrame == true)
+                        performanceOverlay.Visible = !performanceOverlay.Visible;
+                    performanceOverlay.Sample(Time.unscaledDeltaTime);
+                }
                 Refresh();
                 view.UpdateInput(Phase, navigation.Selected, confirming);
             }
@@ -304,6 +315,7 @@ namespace Test.Client.Showcase
         protected override void OnDestroy()
         {
             BBadsSceneActions.HostedBattleAction -= HandleBattleAction;
+            performanceOverlay?.Dispose();
             transitionOverlay?.Dispose();
             base.OnDestroy();
         }
@@ -321,7 +333,11 @@ namespace Test.Client.Showcase
                 finally
                 {
                     try { await hub.CloseAsync(); }
-                    finally { hub.transitionOverlay?.Dispose(); }
+                    finally
+                    {
+                        hub.performanceOverlay?.Dispose();
+                        hub.transitionOverlay?.Dispose();
+                    }
                 }
             }
         }

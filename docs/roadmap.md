@@ -79,7 +79,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [x] 原始内容更新链路提供 hash 校验、续传、原子激活、回滚和显式历史版本清理；清理会保留当前版本、回滚版本和调用方指定的旧快照版本。
 - [x] Data 的程序化资产 manifest 已接入 Test Rain Pass 的实际烘焙。旧清单可读，重烘焙保留 GUID，验证可区分参数过期和烘焙后的手工编辑。
 - [x] 产品级转场协调/主题令牌基座与 3D 空间/淡变音频基座：`SceneTransitionCoordinator` + `UnityTransitionOverlay`、`UiThemeTokens`、`AudioService` 3D 空间定位（`ISpatialAudioVoice` / `SpatialAudioSettings`）与单轨 BGM 交叉淡变（`CrossfadeAsync` / `FadeVolume`）已落地并接入 `games/Test` Rain Pass 垂直切片及 Release Windows Player。
-- [ ] 更丰富的动画表现主题、触屏/移动焦点策略、流式长音频与目标设备实机性能调优。
+- [x] 全量玩法与表现通用基础设施（Phase 0）：`StatCollection`（属性与修饰器）、`StatusEffectContainer`（状态效果/叠层/标签驱散/属性同步）、`CooldownTracker`、`NotificationQueue`（去重提示队列）、`SafeAreaRules` + `UnitySafeAreaFitter`、`FrameBudgetMonitor` + `UnityPerformanceOverlay`（`F4` 实时帧率/P95/P99/堆/AudioSource 监控）、`UnityPrefabPool` 与 `UnityFeedbackRig` 已落地并完成 Unity 2022.3.16f1 实测。
+- [ ] 三条精品 Demo 路线（`BBads` / `Rain Pass` / `M001 TrunkDuel`）并行扩充至 ≥ 2 小时 Steam 级可玩内容与 AI 统一风格资产，以及长时游玩零泄漏压测。
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。

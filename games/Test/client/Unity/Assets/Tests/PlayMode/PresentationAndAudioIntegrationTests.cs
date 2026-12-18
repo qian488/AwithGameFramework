@@ -6,6 +6,8 @@ using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Gameplay.Audio;
 using AwithGameFrame.Unity.Audio;
+using AwithGameFrame.Unity.Diagnostics;
+using AwithGameFrame.Unity.Pooling;
 using AwithGameFrame.Unity.Presentation;
 using NUnit.Framework;
 using UnityEngine;
@@ -125,6 +127,70 @@ namespace Test.Client.Tests
             {
                 await audio.DisposeAsync();
                 await resources.DisposeAsync();
+                UnityEngine.Object.Destroy(root);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UnityPrefabPoolFeedbackRigSafeAreaAndPerformanceOverlayOperateCleanly()
+        {
+            var root = new GameObject("Runtime adapters root");
+            var template = new GameObject("Pooled projectile");
+            template.SetActive(false);
+            template.transform.SetParent(root.transform, false);
+            var poolRoot = new GameObject("Pool root");
+            poolRoot.transform.SetParent(root.transform, false);
+
+            var pool = new UnityPrefabPool(template, poolRoot.transform, maxIdle: 2);
+            var perf = new UnityPerformanceOverlay(root.transform, startVisible: true, extraMetrics: () => "Pool: ok");
+            try
+            {
+                pool.Prewarm(2);
+                Assert.That(pool.IdleCount, Is.EqualTo(2));
+                Assert.That(pool.ActiveCount, Is.Zero);
+
+                var first = pool.Rent(new Vector3(1f, 2f, 3f), Quaternion.identity, root.transform);
+                var second = pool.Rent(root.transform);
+                var third = pool.Rent(root.transform);
+                Assert.That(pool.ActiveCount, Is.EqualTo(3));
+                Assert.That(first.activeSelf, Is.True);
+                Assert.That(first.transform.position, Is.EqualTo(new Vector3(1f, 2f, 3f)));
+
+                pool.Return(first);
+                Assert.That(() => pool.Return(first), Throws.InvalidOperationException);
+                pool.Return(second);
+                pool.Return(third); // exceeds maxIdle=2 -> destroyed cleanly
+                Assert.That(pool.ActiveCount, Is.Zero);
+                Assert.That(pool.IdleCount, Is.EqualTo(2));
+
+                var rig = new UnityFeedbackRig();
+                rig.TriggerImpact(shake: 0.6f, hitStopSeconds: 0.05f, fovPunchDegrees: 4f);
+                Assert.That(rig.Step(0.02f), Is.True);
+                Assert.That(rig.EvaluateFov(58f), Is.LessThan(58f));
+                Assert.That(rig.EvaluateCameraOffset(Quaternion.identity).sqrMagnitude, Is.GreaterThan(0f));
+                Assert.That(rig.Step(0.05f), Is.True);
+                Assert.That(rig.Step(0.02f), Is.False);
+
+                var uiObject = new GameObject("Safe area panel", typeof(RectTransform));
+                uiObject.transform.SetParent(root.transform, false);
+                var fitter = uiObject.AddComponent<UnitySafeAreaFitter>();
+                fitter.Apply(2000, 1000, new Rect(100, 50, 1800, 900));
+                var rect = (RectTransform)uiObject.transform;
+                Assert.That(rect.anchorMin, Is.EqualTo(new Vector2(0.05f, 0.05f)));
+                Assert.That(rect.anchorMax, Is.EqualTo(new Vector2(0.95f, 0.95f)));
+
+                perf.Sample(0.014f);
+                perf.Sample(0.016f);
+                perf.RefreshText();
+                Assert.That(perf.CurrentSnapshot.SampleCount, Is.EqualTo(2));
+                Assert.That(perf.ReadoutText, Does.Contain("FPS"));
+                Assert.That(perf.ReadoutText, Does.Contain("Pool: ok"));
+                yield return null;
+            }
+            finally
+            {
+                perf.Dispose();
+                pool.Dispose();
                 UnityEngine.Object.Destroy(root);
             }
         }
