@@ -4,7 +4,11 @@ using System.Globalization;
 using System.Text;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.Presentation;
+using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Presentation;
+using BBads.Backpack;
+using BBads.Combat;
+using BBads.Timeline;
 using Test.Application.BBads;
 using Test.Domain.BBads;
 using UnityEngine;
@@ -18,6 +22,14 @@ namespace BBads.UI
     {
         public const string ToggleButtonName = "BBadsCampaignToggleButton";
         public const string OverlayPanelName = "BBadsCampaignOverlayPanel";
+        public const string ChapterBannerResourceKey = "Art/Generated/bbads_chapter_banner";
+
+        private const string ShopBuyAudioKey = "Audio/Generated/shop_buy";
+        private const string ShopRerollAudioKey = "Audio/Generated/shop_reroll";
+        private const string SynergyUnlockAudioKey = "Audio/Generated/synergy_unlock";
+        private const string UiConfirmAudioKey = "Audio/Generated/ui_confirm";
+        private const string UiCancelAudioKey = "Audio/Generated/ui_cancel";
+        private const string VictoryFanfareAudioKey = "Audio/Generated/victory_fanfare";
 
         private sealed class OfferCardWidgets
         {
@@ -38,10 +50,12 @@ namespace BBads.UI
 
         private readonly List<OfferCardWidgets> offerCards = new List<OfferCardWidgets>(BBadsCampaignRules.ShopSlotCount);
         private readonly List<TalentButtonWidgets> talentButtons = new List<TalentButtonWidgets>(6);
+        private readonly Dictionary<int, int> grantedInventoryVersions = new Dictionary<int, int>();
 
         private Font uiFont;
         private GameObject canvasRoot;
         private GameObject overlayPanel;
+        private Image chapterBannerImage;
         private Button toggleButton;
         private Text headerSummaryText;
         private Text stageInfoText;
@@ -59,12 +73,27 @@ namespace BBads.UI
         private Image toastBackground;
         private Text toastText;
 
+        private UnityUiSoundPlayer soundPlayer;
+        private PlayerBase livePlayerBase;
+        private BackpackController liveBackpack;
+        private ScenarioRunner liveScenarioRunner;
+        private CombatWorld liveCombatWorld;
+        private bool isCampaignStageActive;
+        private bool allowToastWhileCollapsed;
         private bool initialized;
+        private bool isDestroyed;
 
         public BBadsCampaignSession Session { get; private set; }
         public UiThemeTokens Theme { get; private set; }
         public bool IsOverlayOpen { get; private set; }
         public int SelectedStageNumber { get; private set; } = 1;
+        public PlayerBase BoundPlayerBase => livePlayerBase;
+        public BackpackController BoundBackpack => liveBackpack;
+        public ScenarioRunner BoundScenarioRunner => liveScenarioRunner;
+        public CombatWorld BoundCombatWorld => liveCombatWorld;
+        public Image ChapterBannerImage => chapterBannerImage;
+        public bool IsCampaignStageActive => isCampaignStageActive;
+        public int LiveGrantedItemCount { get; private set; }
 
         public event Action<BBadsStageDefinition> StageDeployed;
 
@@ -73,6 +102,37 @@ namespace BBads.UI
             EnsureInitialized(existingSession);
             SetOverlayOpen(startOpen);
             RefreshView();
+        }
+
+        public void BindLiveBattle(
+            PlayerBase playerBase,
+            BackpackController backpack,
+            ScenarioRunner scenarioRunner,
+            CombatWorld combatWorld)
+        {
+            UnbindLiveBattleEvents();
+
+            liveCombatWorld = combatWorld;
+            livePlayerBase = playerBase != null ? playerBase : (combatWorld != null ? combatWorld.PlayerBase : null);
+            liveBackpack = backpack;
+            liveScenarioRunner = scenarioRunner;
+            grantedInventoryVersions.Clear();
+            LiveGrantedItemCount = 0;
+            isCampaignStageActive = false;
+
+            if (liveScenarioRunner != null)
+            {
+                liveScenarioRunner.Completed += OnLiveScenarioCompleted;
+            }
+            if (livePlayerBase != null)
+            {
+                livePlayerBase.Destroyed += OnLivePlayerBaseDestroyed;
+            }
+
+            if (initialized)
+            {
+                RefreshView();
+            }
         }
 
         public void SetOverlayOpen(bool open)
@@ -87,9 +147,13 @@ namespace BBads.UI
             {
                 RefreshView();
             }
-            else if (toastBanner != null)
+            else
             {
-                toastBanner.SetActive(false);
+                allowToastWhileCollapsed = false;
+                if (toastBanner != null)
+                {
+                    toastBanner.SetActive(false);
+                }
             }
         }
 
@@ -158,9 +222,17 @@ namespace BBads.UI
 
         private void OnDestroy()
         {
+            isDestroyed = true;
+            UnbindLiveBattleEvents();
             if (Session != null)
             {
                 Session.Notifications.Changed -= OnNotificationChanged;
+            }
+
+            if (soundPlayer != null)
+            {
+                soundPlayer.Dispose();
+                soundPlayer = null;
             }
         }
 
@@ -303,14 +375,42 @@ namespace BBads.UI
 
         private void BuildHeaderRow(RectTransform parent)
         {
-            RectTransform row = CreateHorizontalRow(parent, "HeaderRow", 44f, 8f);
+            RectTransform headerBox = CreatePanelSection(parent, "HeaderBannerPanel", 58f);
+
+            Sprite bannerSprite = Resources.Load<Sprite>(ChapterBannerResourceKey);
+            if (bannerSprite != null)
+            {
+                GameObject bannerObj = new GameObject("ChapterBannerArt", typeof(RectTransform), typeof(Image));
+                RectTransform bannerRect = (RectTransform)bannerObj.transform;
+                bannerRect.SetParent(headerBox, false);
+                StretchFull(bannerRect);
+
+                chapterBannerImage = bannerObj.GetComponent<Image>();
+                chapterBannerImage.sprite = bannerSprite;
+                chapterBannerImage.preserveAspect = false;
+                chapterBannerImage.color = new Color(1f, 1f, 1f, 0.34f);
+                chapterBannerImage.raycastTarget = false;
+            }
+
+            GameObject rowObj = new GameObject("HeaderRow", typeof(RectTransform));
+            RectTransform row = (RectTransform)rowObj.transform;
+            row.SetParent(headerBox, false);
+            StretchFull(row, 10f, 6f);
+
+            HorizontalLayoutGroup layout = rowObj.AddComponent<HorizontalLayoutGroup>();
+            layout.spacing = 8f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = false;
+            layout.childForceExpandHeight = true;
+
             headerSummaryText = CreateText(row, "HeaderSummary", string.Empty, Theme.BodyFontSize, TextAnchor.MiddleLeft, Theme.Accent.ToColor());
-            AddLayoutElement(headerSummaryText.gameObject, flexibleWidth: 1f, preferredHeight: 40f);
+            AddLayoutElement(headerSummaryText.gameObject, flexibleWidth: 1f, preferredHeight: 44f);
 
             saveButton = CreateButton(row, "SaveButton", "Save", OnSaveClicked, out _);
             AddLayoutElement(saveButton.gameObject, preferredWidth: 92f, preferredHeight: 36f);
 
-            Button closeButton = CreateButton(row, "CloseButton", "Close", () => SetOverlayOpen(false), out _);
+            Button closeButton = CreateButton(row, "CloseButton", "Close", OnCloseClicked, out _);
             AddLayoutElement(closeButton.gameObject, preferredWidth: 92f, preferredHeight: 36f);
         }
 
@@ -326,12 +426,12 @@ namespace BBads.UI
             layout.childForceExpandHeight = false;
 
             RectTransform navRow = CreateHorizontalRow(box, "StageNavRow", 36f, 6f);
-            AddSmallButton(navRow, "Ch1Btn", "Ch.1 (1-5)", 96f, () => SelectStage(1));
-            AddSmallButton(navRow, "Ch2Btn", "Ch.2 (6-10)", 102f, () => SelectStage(6));
-            AddSmallButton(navRow, "Ch3Btn", "Ch.3 (11-15)", 112f, () => SelectStage(11));
-            AddSmallButton(navRow, "EndlessBtn", "Endless (16+)", 118f, () => SelectStage(BBadsCampaignRules.EndlessStartStage));
-            AddSmallButton(navRow, "PrevStageBtn", "< Prev", 74f, () => SelectStage(SelectedStageNumber - 1));
-            AddSmallButton(navRow, "NextStageBtn", "Next >", 74f, () => SelectStage(SelectedStageNumber + 1));
+            AddSmallButton(navRow, "Ch1Btn", "Ch.1 (1-5)", 96f, () => OnSelectStageClicked(1));
+            AddSmallButton(navRow, "Ch2Btn", "Ch.2 (6-10)", 102f, () => OnSelectStageClicked(6));
+            AddSmallButton(navRow, "Ch3Btn", "Ch.3 (11-15)", 112f, () => OnSelectStageClicked(11));
+            AddSmallButton(navRow, "EndlessBtn", "Endless (16+)", 118f, () => OnSelectStageClicked(BBadsCampaignRules.EndlessStartStage));
+            AddSmallButton(navRow, "PrevStageBtn", "< Prev", 74f, () => OnSelectStageClicked(SelectedStageNumber - 1));
+            AddSmallButton(navRow, "NextStageBtn", "Next >", 74f, () => OnSelectStageClicked(SelectedStageNumber + 1));
 
             deployStageButton = CreateButton(navRow, "DeployStageBtn", "Deploy Stage", OnDeployStageClicked, out _);
             AddLayoutElement(deployStageButton.gameObject, preferredWidth: 132f, preferredHeight: 34f);
@@ -484,10 +584,13 @@ namespace BBads.UI
             int stars = Session.GetStageStars(stage.StageNumber);
             string bossTag = stage.IsBossStage ? " [BOSS: " + stage.BossUnitId + "]" : string.Empty;
             string modeTag = stage.IsEndless ? "ENDLESS" : ("CH." + stage.Chapter);
+            string liveTag = isCampaignStageActive && livePlayerBase != null
+                ? string.Format(CultureInfo.InvariantCulture, " | LIVE Hull: {0:F0}/{1:F0}", livePlayerBase.CurrentHealth, livePlayerBase.MaxHealth)
+                : string.Empty;
 
             stageInfoText.text = string.Format(
                 CultureInfo.InvariantCulture,
-                "[{0}] {1} ({2}){3}\nWaves: {4} | Budget: {5} | Hazard: {6} | Reward: {7}g | Best: {8}/{9}★",
+                "[{0}] {1} ({2}){3}\nWaves: {4} | Budget: {5} | Hazard: {6} | Reward: {7}g | Best: {8}/{9}★{10}",
                 modeTag,
                 stage.StageTitle,
                 stage.ChapterName,
@@ -497,7 +600,8 @@ namespace BBads.UI
                 BBadsCampaignRules.GetHazardDisplayName(stage.Hazard),
                 stage.GoldReward + stage.BossBonusGold,
                 stars,
-                stage.MaxStars);
+                stage.MaxStars,
+                liveTag);
         }
 
         private void UpdateShopSection()
@@ -644,7 +748,14 @@ namespace BBads.UI
                 return;
             }
 
-            if (active == null || !IsOverlayOpen)
+            if (active == null)
+            {
+                allowToastWhileCollapsed = false;
+                toastBanner.SetActive(false);
+                return;
+            }
+
+            if (!IsOverlayOpen && !allowToastWhileCollapsed)
             {
                 toastBanner.SetActive(false);
                 return;
@@ -673,82 +784,163 @@ namespace BBads.UI
             }
         }
 
+        public bool DeploySelectedStage()
+        {
+            EnsureInitialized(Session);
+            if (!Session.HasActiveRun)
+            {
+                if (!Session.TryStartRun(SelectedStageNumber, Session.RunSeed, out _))
+                {
+                    PlaySound(UiCancelAudioKey);
+                    RefreshView();
+                    return false;
+                }
+            }
+            else if (Session.InIntermission && Session.CurrentStageNumber != SelectedStageNumber)
+            {
+                if (!Session.TrySelectStage(SelectedStageNumber, out _))
+                {
+                    PlaySound(UiCancelAudioKey);
+                    RefreshView();
+                    return false;
+                }
+            }
+
+            if (Session.InIntermission)
+            {
+                Session.BeginStageCombat();
+            }
+
+            ApplyLiveBattleDeployment();
+            isCampaignStageActive = true;
+            PlaySound(UiConfirmAudioKey);
+            StageDeployed?.Invoke(Session.CurrentStage);
+            SetOverlayOpen(false);
+            allowToastWhileCollapsed = true;
+            RefreshView();
+            return true;
+        }
+
         private void OnToggleClicked()
         {
-            ToggleOverlay();
+            bool nextOpen = !IsOverlayOpen;
+            SetOverlayOpen(nextOpen);
+            PlaySound(nextOpen ? UiConfirmAudioKey : UiCancelAudioKey);
+        }
+
+        private void OnCloseClicked()
+        {
+            SetOverlayOpen(false);
+            PlaySound(UiCancelAudioKey);
+        }
+
+        private void OnSelectStageClicked(int stageNumber)
+        {
+            int maxUnlocked = Math.Max(1, Session.HighestUnlockedStage);
+            int clamped = Math.Clamp(stageNumber, 1, maxUnlocked);
+            bool requestedUnlocked = stageNumber >= 1 && stageNumber <= maxUnlocked;
+            SelectStage(clamped);
+            PlaySound(requestedUnlocked ? UiConfirmAudioKey : UiCancelAudioKey);
         }
 
         private void OnBuyOfferClicked(int slotIndex)
         {
-            Session.TryBuyOffer(slotIndex, toReserve: false, out _, out _);
+            int previousSynergyTierSum = SumActiveSynergyTiers();
+            bool bought = Session.TryBuyOffer(slotIndex, toReserve: false, out _, out _);
+            if (bought)
+            {
+                PlaySound(ShopBuyAudioKey);
+                if (SumActiveSynergyTiers() > previousSynergyTierSum)
+                {
+                    PlaySound(SynergyUnlockAudioKey);
+                }
+            }
+            else
+            {
+                PlaySound(UiCancelAudioKey);
+            }
+
             RefreshView();
         }
 
         private void OnToggleLockClicked(int slotIndex)
         {
-            Session.TryToggleShopLock(slotIndex);
+            bool toggled = Session.TryToggleShopLock(slotIndex);
+            PlaySound(toggled ? UiConfirmAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnRefreshShopClicked()
         {
-            Session.TryRefreshShop(out _);
+            bool refreshed = Session.TryRefreshShop(out _);
+            PlaySound(refreshed ? ShopRerollAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnExpandBagClicked()
         {
-            Session.TryExpandBag(out _);
+            bool expanded = Session.TryExpandBag(out _);
+            PlaySound(expanded ? UiConfirmAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnAutoMergeClicked()
         {
-            Session.AutoMergeAll();
+            int merges = Session.AutoMergeAll();
+            PlaySound(merges > 0 ? SynergyUnlockAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnDeployStageClicked()
         {
-            if (!Session.HasActiveRun)
-            {
-                Session.TryStartRun(SelectedStageNumber, 1001u, out _);
-            }
-            else if (Session.InIntermission && Session.CurrentStageNumber != SelectedStageNumber)
-            {
-                Session.TrySelectStage(SelectedStageNumber, out _);
-            }
-
-            Session.BeginStageCombat();
-            StageDeployed?.Invoke(Session.CurrentStage);
-            SetOverlayOpen(false);
-            RefreshView();
+            DeploySelectedStage();
         }
 
         private void OnSimulateStageVictoryClicked()
         {
             if (!Session.HasActiveRun)
             {
-                Session.TryStartRun(SelectedStageNumber, 1001u, out _);
+                Session.TryStartRun(SelectedStageNumber, Session.RunSeed, out _);
             }
             if (Session.InIntermission)
             {
                 Session.BeginStageCombat();
             }
 
+            isCampaignStageActive = false;
             Session.CompleteStageVictory(0.90f);
             SelectedStageNumber = Session.CurrentStageNumber;
+            PlaySound(VictoryFanfareAudioKey);
             RefreshView();
+            TriggerAutoSave();
         }
 
         private void OnUpgradeTalentClicked(BBadsTalentKind kind)
         {
-            Session.TryUpgradeTalent(kind, out _);
+            bool upgraded = Session.TryUpgradeTalent(kind, out _);
+            PlaySound(upgraded ? SynergyUnlockAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnSaveClicked()
         {
+            if (!Session.CanPersist)
+            {
+                PlaySound(UiCancelAudioKey);
+                return;
+            }
+
+            PlaySound(UiConfirmAudioKey);
+            TriggerAutoSave();
+        }
+
+        private void TriggerAutoSave()
+        {
+            if (Session == null || !Session.CanPersist)
+            {
+                return;
+            }
+
             Task saveTask = SaveProgressAsync();
             saveTask.ContinueWith(
                 task =>
@@ -759,6 +951,193 @@ namespace BBads.UI
                     }
                 },
                 TaskScheduler.Default);
+        }
+
+        private void ApplyLiveBattleDeployment()
+        {
+            BBadsCombatStatsSnapshot snapshot = Session.GetEffectiveCombatSnapshot();
+
+            if (livePlayerBase != null)
+            {
+                livePlayerBase.ApplyCampaignHullBonus(
+                    snapshot.BaseHullMax,
+                    BBadsCampaignRules.BaseHullPoints,
+                    refillHealth: true);
+            }
+
+            if (liveScenarioRunner != null && !liveScenarioRunner.IsPlaying)
+            {
+                if (liveBackpack != null)
+                {
+                    liveBackpack.ResetRuntime();
+                    grantedInventoryVersions.Clear();
+                }
+
+                liveScenarioRunner.ResetRun();
+                liveScenarioRunner.Play();
+            }
+
+            GrantPurchasedItemsToLiveBackpack();
+        }
+
+        private int GrantPurchasedItemsToLiveBackpack()
+        {
+            if (liveBackpack == null || Session == null)
+            {
+                return 0;
+            }
+
+            int grantedNow = 0;
+            IReadOnlyList<BBadsOwnedItem> items = Session.Inventory;
+            for (int i = 0; i < items.Count; i++)
+            {
+                BBadsOwnedItem owned = items[i];
+                if (owned == null || owned.InReserve)
+                {
+                    continue;
+                }
+
+                if (grantedInventoryVersions.TryGetValue(owned.InstanceId, out int grantedTier) &&
+                    grantedTier >= owned.EvolutionTier)
+                {
+                    continue;
+                }
+
+                string liveItemId = ResolveLiveBackpackItemId(owned.ItemId, owned.EvolutionTier);
+                if (!string.IsNullOrEmpty(liveItemId) && liveBackpack.TryGrantBonusItem(liveItemId, out _))
+                {
+                    grantedInventoryVersions[owned.InstanceId] = owned.EvolutionTier;
+                    grantedNow++;
+                    LiveGrantedItemCount++;
+                }
+            }
+
+            return grantedNow;
+        }
+
+        private static string ResolveLiveBackpackItemId(string shopItemId, int evolutionTier)
+        {
+            if (string.IsNullOrWhiteSpace(shopItemId))
+            {
+                return string.Empty;
+            }
+
+            int baseLevel = Math.Clamp(evolutionTier, 1, 4);
+            int boostedLevel = Math.Clamp(evolutionTier + 1, 1, 4);
+
+            switch (shopItemId.Trim().ToLowerInvariant())
+            {
+                case "fish_tide":
+                    return "Fish" + baseLevel;
+                case "fish_koi":
+                case "abyss_leviathan":
+                    return "Fish" + boostedLevel;
+                case "cat_stray":
+                    return "CatStray" + baseLevel;
+                case "cat_gangster":
+                    return "CatGangster" + baseLevel;
+                case "alchemist_sovereign":
+                    return "CatGangster" + boostedLevel;
+                case "cat_baseball":
+                case "iron_crate":
+                    return "CatBaseball" + baseLevel;
+                case "aegis_bell":
+                case "citadel_bulkhead":
+                    return "CatBaseball" + boostedLevel;
+                case "cat_grenade":
+                case "venom_flask":
+                    return "CatGrenade" + baseLevel;
+                case "plague_vial":
+                    return "CatGrenade" + boostedLevel;
+                case "cat_rocket":
+                    return "CatRocket" + baseLevel;
+                case "tempest_admiral":
+                    return "CatRocket" + boostedLevel;
+                default:
+                    return shopItemId;
+            }
+        }
+
+        private void OnLiveScenarioCompleted()
+        {
+            if (!isCampaignStageActive || Session == null || !Session.HasActiveRun)
+            {
+                return;
+            }
+            if (livePlayerBase != null && !livePlayerBase.IsAlive)
+            {
+                return;
+            }
+
+            isCampaignStageActive = false;
+            float remainingHullRatio = livePlayerBase != null ? livePlayerBase.HealthRatio : 1f;
+            Session.CompleteStageVictory(remainingHullRatio);
+            SelectedStageNumber = Session.CurrentStageNumber;
+            allowToastWhileCollapsed = true;
+            PlaySound(VictoryFanfareAudioKey);
+            RefreshView();
+            TriggerAutoSave();
+        }
+
+        private void OnLivePlayerBaseDestroyed()
+        {
+            if (!isCampaignStageActive || Session == null || !Session.HasActiveRun)
+            {
+                return;
+            }
+
+            isCampaignStageActive = false;
+            Session.CompleteStageDefeat();
+            allowToastWhileCollapsed = true;
+            PlaySound(UiCancelAudioKey);
+            RefreshView();
+            TriggerAutoSave();
+        }
+
+        private void UnbindLiveBattleEvents()
+        {
+            if (liveScenarioRunner != null)
+            {
+                liveScenarioRunner.Completed -= OnLiveScenarioCompleted;
+            }
+            if (livePlayerBase != null)
+            {
+                livePlayerBase.Destroyed -= OnLivePlayerBaseDestroyed;
+            }
+        }
+
+        private int SumActiveSynergyTiers()
+        {
+            if (Session == null || Session.ActiveSynergies == null)
+            {
+                return 0;
+            }
+
+            int total = 0;
+            IReadOnlyList<BBadsSynergyBonus> synergies = Session.ActiveSynergies;
+            for (int i = 0; i < synergies.Count; i++)
+            {
+                if (synergies[i].IsActive)
+                {
+                    total += synergies[i].ActiveTier;
+                }
+            }
+            return total;
+        }
+
+        private void PlaySound(string resourceKey)
+        {
+            if (isDestroyed || string.IsNullOrWhiteSpace(resourceKey))
+            {
+                return;
+            }
+
+            if (soundPlayer == null)
+            {
+                soundPlayer = new UnityUiSoundPlayer(transform);
+            }
+
+            soundPlayer.PlayOneShot(resourceKey);
         }
 
         private void AddSmallButton(RectTransform parent, string name, string caption, float width, UnityAction click)

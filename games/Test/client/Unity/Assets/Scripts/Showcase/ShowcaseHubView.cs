@@ -20,10 +20,15 @@ namespace Test.Client.Showcase
         private static readonly Color Mint = Theme.Accent.ToColor();
         private static readonly string[] Titles = { "Effect Library", "Rain Pass", "BBads Battle", "Dual-Mode Tournament", "Rain Pass Co-op", "Co-op Expedition", "M001 Duel" };
         private static readonly string[] Descriptions =
-            { "Preview nine particle effects", "Take a contract and challenge the Cedar Sentinel",
-                "Arrange your backpack and defend the base", "Play two combat modes with a second player",
-                "Fight the Cedar Sentinel with a second local player", "Clear a route, rest, then reach Cedar Grove together",
-                "Summon, merge and battle a local rival" };
+            { "Preview nine particle effects", "6 regions, 12 charms & Boss duels",
+                "15-stage backpack shop & synergies", "Play two combat modes head-to-head",
+                "Fight the Cedar Sentinel in co-op", "Clear a route, rest & push forward",
+                "16 heroes, 24 relics & 16 stages" };
+        private static readonly string[] CardIcons =
+            { "Art/Generated/Charms/hearthstone_ward", "Art/Generated/Charms/iron_deflect_seal",
+                "Art/Generated/bbads_chapter_banner", "Art/Generated/Charms/stormdraw_quiver",
+                "Art/Generated/Charms/posture_breaker_crest", "Art/Generated/Charms/hearthstone_ward",
+                "Art/Generated/Heroes/dawnwatch_paladin" };
         private static readonly Color32[] Accents =
             { new Color32(129, 174, 251, 255), new Color32(140, 225, 186, 255),
                 new Color32(252, 195, 118, 255), new Color32(221, 159, 249, 255),
@@ -63,14 +68,16 @@ namespace Test.Client.Showcase
             scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
             RectTransform root = (RectTransform)canvas.transform;
             lobby = Fill(root, "Lobby", Night);
-            Label(lobby, "Test Showcase", 48, Ink, new Rect(-466, 190, 930, 68), FontStyle.Bold);
+            lobby.gameObject.AddComponent<UnitySafeAreaFitter>();
+            Label(lobby, "Test Showcase", 46, Ink, new Rect(-466, 206, 930, 56), FontStyle.Bold);
+            Label(lobby, "AwithGameFrame Boutique Demo  ·  F4 Perf HUD  ·  Keyboard / Mouse / Gamepad", 16, Muted, new Rect(-466, 176, 930, 26));
             for (int i = 0; i < Cards.Length; i++)
             {
                 var route = (ShowcaseRoute)i;
-                Cards[i] = MakeCard(i, Titles[i], Titles[i], Descriptions[i], Accents[i], () => enter(route));
+                Cards[i] = MakeCard(i, Titles[i], Titles[i], Descriptions[i], Accents[i], CardIcons[i], () => enter(route));
             }
-            quickMatch = MakeCard(Cards.Length, "M001 Quick Match", "Find Match", "Queue for local M001 matchmaking", Mint, findMatch);
-            tutorial = MakeCard(Cards.Length + 1, "M098 First Match", "First Match", "Learn M001 in a guided match", Accents[6], startTutorial);
+            quickMatch = MakeCard(Cards.Length, "M001 Quick Match", "Find Match", "Queue for local M001 matchmaking", Mint, "Art/Generated/Heroes/stormspire_voltknight", findMatch);
+            tutorial = MakeCard(Cards.Length + 1, "M098 First Match", "First Match", "Learn M001 in a guided match", Accents[6], "Art/Generated/Heroes/dawnwatch_archer", startTutorial);
             var lobbyButtons = new Button[Cards.Length + 2];
             Array.Copy(Cards, lobbyButtons, Cards.Length);
             lobbyButtons[Cards.Length] = quickMatch;
@@ -233,7 +240,7 @@ namespace Test.Client.Showcase
 
         private static void Select(GameObject target) => EventSystem.current?.SetSelectedGameObject(target);
 
-        private Button MakeCard(int slot, string name, string title, string description, Color accentColor, Action action)
+        private Button MakeCard(int slot, string name, string title, string description, Color accentColor, string iconKey, Action action)
         {
             float left = slot % 2 == 0 ? -464 : 12;
             float bottom = 90 - (slot / 2) * 88;
@@ -243,8 +250,21 @@ namespace Test.Client.Showcase
             accent.anchorMax = new Vector2(0, 1);
             accent.sizeDelta = new Vector2(5, 0);
             accent.GetComponent<Image>().raycastTarget = false;
-            Label(rect, title, 25, Ink, new Rect(-198, 0, 392, 34), FontStyle.Bold);
-            Label(rect, description, 17, Muted, new Rect(-198, -30, 392, 28));
+            var sprite = string.IsNullOrEmpty(iconKey) ? null : Resources.Load<Sprite>(iconKey);
+            float textLeft = -198;
+            float textWidth = 392;
+            if (sprite != null)
+            {
+                var thumb = Place(rect, "Artwork", new Rect(-212, -28, 56, 56));
+                var thumbImage = thumb.gameObject.AddComponent<Image>();
+                thumbImage.sprite = sprite;
+                thumbImage.preserveAspect = true;
+                thumbImage.raycastTarget = false;
+                textLeft = -146;
+                textWidth = 358;
+            }
+            Label(rect, title, 24, Ink, new Rect(textLeft, 2, textWidth, 32), FontStyle.Bold);
+            Label(rect, description, 16, Muted, new Rect(textLeft, -28, textWidth, 26));
             return card;
         }
 

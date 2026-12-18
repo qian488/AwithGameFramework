@@ -142,6 +142,46 @@ namespace BBads.Backpack
             return success;
         }
 
+        public bool TryGrantBonusItem(string itemId, out BackpackItemInstance instance)
+        {
+            instance = null;
+            if (string.IsNullOrWhiteSpace(itemId) || itemCatalog == null ||
+                !itemCatalog.TryGet(itemId, out ItemDefinition definition) ||
+                definition == null || definition.type == ItemType.Slot)
+                return false;
+
+            BackpackGridModel grid = EnsureModel();
+            if (autoMergeItems)
+            {
+                foreach (BackpackItemInstance existing in grid.Items.Values)
+                {
+                    if (existing == null)
+                        continue;
+                    if (grid.CanMergeNew(definition, existing.InstanceId, itemCatalog, out _) &&
+                        grid.TryMergeNew(definition, existing.InstanceId, itemCatalog, out instance))
+                    {
+                        GridChanged?.Invoke(instance);
+                        return true;
+                    }
+                }
+            }
+
+            for (int y = 0; y < grid.Rows; y++)
+            {
+                for (int x = 0; x < grid.Columns; x++)
+                {
+                    Vector2Int anchor = new Vector2Int(x, y);
+                    if (grid.CanPlace(definition, anchor) && grid.TryPlaceNew(definition, anchor, out instance))
+                    {
+                        GridChanged?.Invoke(instance);
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         public bool TryMove(int instanceId, Vector2Int anchor)
         {
             bool success = EnsureModel().TryMove(instanceId, anchor);

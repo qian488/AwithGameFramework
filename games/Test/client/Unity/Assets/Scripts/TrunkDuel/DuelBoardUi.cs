@@ -23,9 +23,22 @@ namespace Test.Client.TrunkDuel
         {
             new Color32(89, 163, 119, 255), new Color32(194, 139, 80, 255), new Color32(122, 155, 207, 255)
         };
+        private static readonly Color32 PortraitBackdropColor = new Color32(14, 22, 20, 255);
+        private static readonly Color32 CaptionStripColor = new Color32(10, 16, 15, 215);
+        private static readonly Color32 StarBadgeColor = new Color32(10, 16, 15, 195);
+        private static readonly Dictionary<int, string> LegacyHeroPortraitKeys = new Dictionary<int, string>
+        {
+            { 1, "Art/Generated/Heroes/dawnwatch_paladin" },
+            { 2, "Art/Generated/Heroes/dawnwatch_archer" },
+            { 3, "Art/Generated/Heroes/stormspire_mage" },
+            { 4, "Art/Generated/Heroes/ironroot_warden" },
+            { 5, "Art/Generated/Heroes/stormspire_voltknight" },
+            { 6, "Art/Generated/Heroes/voidlantern_stalker" }
+        };
         private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private readonly Dictionary<int, DuelHero> heroes = new Dictionary<int, DuelHero>();
         private readonly Dictionary<int, Color> heroColors = new Dictionary<int, Color>();
+        private readonly Dictionary<string, Sprite> portraitCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly RectTransform root, field;
         private readonly RectTransform supplemental;
         private readonly DuelRules rules;
@@ -96,8 +109,8 @@ namespace Test.Client.TrunkDuel
             {
                 int x = i % columns;
                 int y = i / columns;
-                player[i] = CreateCell("Your cell " + i, x, y, PlayerCell);
-                rival[i] = CreateCell("Rival cell " + i, 2 * columns - 1 - x, y, RivalCell);
+                player[i] = CreateCell("Your cell " + i, x, y, PlayerCell, Green);
+                rival[i] = CreateCell("Rival cell " + i, 2 * columns - 1 - x, y, RivalCell, Clay);
                 player[i].BindPlayer(i, begin, drag, enter, end, select);
             }
             fighters = new Fighter[cellCount * 2];
@@ -278,12 +291,27 @@ namespace Test.Client.TrunkDuel
                     fighter.Rect.gameObject.SetActive(true);
                     int x = seat == 0 ? unit.X : 2 * columns - 1 - unit.X;
                     fighter.Rect.anchoredPosition = CellPosition(x, unit.Y) + Vector2.one * 3;
+                    Color heroTint = GetHeroColor(unit.HeroId);
+                    Sprite portrait = ResolveHeroPortrait(unit.HeroId);
                     fighter.Border.color = skill ? Gold : team;
-                    fighter.Body.color = attack ? Color.Lerp(heroColors[unit.HeroId], Pale, .45f) : heroColors[unit.HeroId];
-                    fighter.Name.text = heroes[unit.HeroId].Name;
-                    fighter.Stars.text = skill ? "Skill" : StarText(unit.Stars);
+                    if (portrait != null)
+                    {
+                        fighter.Body.color = PortraitBackdropColor;
+                        fighter.Portrait.sprite = portrait;
+                        fighter.Portrait.enabled = true;
+                        fighter.Portrait.color = attack ? Color.Lerp(Color.white, Gold, .32f) : Color.white;
+                    }
+                    else
+                    {
+                        fighter.Body.color = attack ? Color.Lerp(heroTint, Pale, .45f) : heroTint;
+                        fighter.Portrait.sprite = null;
+                        fighter.Portrait.enabled = false;
+                    }
+                    fighter.Name.text = GetHeroName(unit.HeroId);
+                    fighter.Stars.text = skill ? "★ SKILL" : FormatStarBadge(unit.Stars);
                     Vector2 healthSize = fighter.Health.rectTransform.sizeDelta;
-                    healthSize.x = (slotSize - 16) * ((float)unit.Health / unit.MaxHealth);
+                    float healthRatio = unit.MaxHealth > 0 ? Mathf.Clamp01((float)unit.Health / unit.MaxHealth) : 0f;
+                    healthSize.x = (slotSize - 16) * healthRatio;
                     fighter.Health.rectTransform.sizeDelta = healthSize;
                     fighter.Health.color = team;
                 }
@@ -296,7 +324,7 @@ namespace Test.Client.TrunkDuel
             var piece = selection < 0 ? null : seat.Cells[selection];
             SellButton.interactable = canPrepare && piece != null;
             sellLabel.text = piece == null ? "Sell hero" : $"Sell (+{DuelBoard.SellFood(piece)} food)";
-            selectedHero.text = piece == null ? "" : $"Selected {heroes[piece.HeroId].Name}  |  {StarText(piece.Stars)}";
+            selectedHero.text = piece == null ? "" : $"Selected {GetHeroName(piece.HeroId)}  |  {StarText(piece.Stars)}";
 
             activeBlessing.text = !showPreparation ? "" : seat.Blessing != null
                 ? $"Blessing active  |  {BlessingText(seat.Blessing)}"
@@ -322,30 +350,109 @@ namespace Test.Client.TrunkDuel
 
         private static string StarText(int stars) => stars == 1 ? "1 star" : $"{stars} stars";
 
+        private static string FormatStarBadge(int stars)
+        {
+            if (stars <= 1) return "★";
+            if (stars == 2) return "★★";
+            return "★★★";
+        }
+
+        private string GetHeroName(int heroId)
+        {
+            if (heroes.TryGetValue(heroId, out DuelHero hero)) return hero.Name;
+            if (TrunkDuelExtendedCatalog.TryGetHero(heroId, out TrunkDuelHeroSpec extended)) return extended.Name;
+            return "Hero " + heroId;
+        }
+
+        private Color GetHeroColor(int heroId)
+        {
+            if (heroColors.TryGetValue(heroId, out Color color)) return color;
+            if (TrunkDuelExtendedCatalog.TryGetHero(heroId, out TrunkDuelHeroSpec extended))
+            {
+                return extended.Faction switch
+                {
+                    TrunkDuelFaction.Dawnwatch => new Color32(214, 168, 78, 255),
+                    TrunkDuelFaction.Ironroot => new Color32(79, 162, 114, 255),
+                    TrunkDuelFaction.Stormspire => new Color32(84, 149, 214, 255),
+                    _ => new Color32(158, 102, 206, 255)
+                };
+            }
+            return HeroColors[Math.Abs(heroId) % HeroColors.Length];
+        }
+
+        private Sprite ResolveHeroPortrait(int heroId)
+        {
+            string key = ResolvePortraitResourceKey(heroId);
+            if (string.IsNullOrEmpty(key)) return null;
+            if (portraitCache.TryGetValue(key, out Sprite cached)) return cached;
+            Sprite loaded = Resources.Load<Sprite>(key);
+            portraitCache[key] = loaded;
+            return loaded;
+        }
+
+        private static string ResolvePortraitResourceKey(int heroId)
+        {
+            if (TrunkDuelExtendedCatalog.TryGetHero(heroId, out TrunkDuelHeroSpec extended))
+                return extended.PortraitResourceKey;
+            if (LegacyHeroPortraitKeys.TryGetValue(heroId, out string legacyKey))
+                return legacyKey;
+            if (TrunkDuelExtendedCatalog.Heroes.Count > 0 && heroId > 0)
+                return TrunkDuelExtendedCatalog.Heroes[(heroId - 1) % TrunkDuelExtendedCatalog.Heroes.Count].PortraitResourceKey;
+            return null;
+        }
+
         private void SetCell(Cell cell, DuelPiece piece, Color background)
         {
             cell.Back.color = background;
             cell.Token.gameObject.SetActive(piece != null);
             if (piece == null) return;
-            cell.Token.GetComponent<Image>().color = heroColors[piece.HeroId];
-            cell.Hero.text = heroes[piece.HeroId].Name;
-            cell.Level.text = $"{StarText(piece.Stars)}  /  Lv {piece.Level}";
+            Color heroTint = GetHeroColor(piece.HeroId);
+            cell.TokenBg.color = heroTint;
+            Sprite portrait = ResolveHeroPortrait(piece.HeroId);
+            if (portrait != null)
+            {
+                cell.PortraitFrame.color = PortraitBackdropColor;
+                cell.Portrait.sprite = portrait;
+                cell.Portrait.color = Color.white;
+                cell.Portrait.enabled = true;
+            }
+            else
+            {
+                cell.PortraitFrame.color = heroTint;
+                cell.Portrait.sprite = null;
+                cell.Portrait.enabled = false;
+            }
+            cell.Hero.text = GetHeroName(piece.HeroId);
+            cell.Stars.text = FormatStarBadge(piece.Stars);
+            cell.Level.text = $"Lv {piece.Level} · {StarText(piece.Stars)}";
         }
 
-        private Cell CreateCell(string name, int x, int y, Color color)
+        private Cell CreateCell(string name, int x, int y, Color color, Color teamColor)
         {
             Vector2 position = CellPosition(x, y);
             var rect = Place(field, name, position.x, position.y, slotSize, slotSize);
             var back = Paint(rect, color);
             back.raycastTarget = true;
-            var token = Place(rect, "Hero token", 5, 5, slotSize - 10, slotSize - 10);
-            Paint(token, Color.white);
-            Paint(Place(token, "Token stripe", 0, slotSize - 16, slotSize - 10, 6), new Color32(255, 255, 255, 82));
-            var hero = Label(token, "Hero name", "", 16, Background, new Rect(3, slotSize / 2 - 6, slotSize - 16, 27),
+            float tokenSize = slotSize - 10;
+            var token = Place(rect, "Hero token", 5, 5, tokenSize, tokenSize);
+            var tokenBg = Paint(token, Color.white);
+            var portraitFrame = Paint(Place(token, "Portrait frame", 2, 2, tokenSize - 4, tokenSize - 4), PortraitBackdropColor);
+            var portrait = Paint(Place(token, "Portrait", 2, 2, tokenSize - 4, tokenSize - 4), Color.white);
+            portrait.preserveAspect = true;
+            portrait.raycastTarget = false;
+            Paint(Place(token, "Token stripe", 0, tokenSize - 4, tokenSize, 4), new Color32(255, 255, 255, 96));
+            Paint(Place(token, "Star badge", 2, tokenSize - 21, tokenSize - 4, 17), StarBadgeColor);
+            var stars = Label(token, "Hero stars", "", 12, Gold, new Rect(4, tokenSize - 21, tokenSize - 8, 17),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
-            var level = Label(token, "Hero level", "", 13, Background, new Rect(3, 5, slotSize - 16, 27), FontStyle.Bold, TextAnchor.MiddleCenter);
+            Paint(Place(token, "Health track", 4, 33, tokenSize - 8, 4), Background);
+            Paint(Place(token, "Health bar", 4, 33, tokenSize - 8, 4), teamColor);
+            Paint(Place(token, "Caption strip", 2, 2, tokenSize - 4, 30), CaptionStripColor);
+            var hero = Label(token, "Hero name", "", 12, Pale, new Rect(4, 15, tokenSize - 8, 16),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            var level = Label(token, "Hero level", "", 10, Quiet, new Rect(4, 2, tokenSize - 8, 14),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
             token.gameObject.SetActive(false);
-            return new Cell(rect, back, token, hero, level);
+            return new Cell(rect, back, token, tokenBg, portraitFrame, portrait, hero, stars, level);
         }
 
         private Fighter CreateFighter()
@@ -353,14 +460,19 @@ namespace Test.Client.TrunkDuel
             float size = slotSize - 6;
             var rect = Place(field, "Fighter", 0, 0, size, size);
             var border = Paint(rect, Green);
-            var body = Paint(Place(rect, "Fighter body", 3, 3, size - 6, size - 6), Color.white);
-            var name = Label(rect, "Fighter name", "", 16, Background, new Rect(5, size / 2 - 5, size - 10, 25),
+            var body = Paint(Place(rect, "Fighter body", 3, 3, size - 6, size - 6), PortraitBackdropColor);
+            var portrait = Paint(Place(rect, "Portrait", 3, 3, size - 6, size - 6), Color.white);
+            portrait.preserveAspect = true;
+            portrait.raycastTarget = false;
+            Paint(Place(rect, "Health track", 5, size - 11, size - 10, 6), Background);
+            var bar = Paint(Place(rect, "Health bar", 5, size - 11, size - 10, 6), Green);
+            Paint(Place(rect, "Caption strip", 3, 3, size - 6, 30), CaptionStripColor);
+            var name = Label(rect, "Fighter name", "", 12, Pale, new Rect(5, 16, size - 10, 16),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
-            var stars = Label(rect, "Fighter stars", "", 13, Background, new Rect(5, 7, size - 10, 23), FontStyle.Bold, TextAnchor.MiddleCenter);
-            Paint(Place(rect, "Health track", 5, size - 12, size - 10, 5), Background);
-            var bar = Paint(Place(rect, "Health bar", 5, size - 12, size - 10, 5), Green);
+            var stars = Label(rect, "Fighter stars", "", 11, Gold, new Rect(5, 3, size - 10, 14),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
             rect.gameObject.SetActive(false);
-            return new Fighter(rect, border, body, name, stars, bar);
+            return new Fighter(rect, border, body, portrait, name, stars, bar);
         }
 
         private Vector2 CellPosition(int x, int y) => new Vector2(x * stride + 3, (rows - 1 - y) * stride + 3);
@@ -430,12 +542,16 @@ namespace Test.Client.TrunkDuel
         private sealed class Cell
         {
             internal readonly RectTransform Rect, Token;
-            internal readonly Image Back;
-            internal readonly Text Hero, Level;
+            internal readonly Image Back, TokenBg, PortraitFrame, Portrait;
+            internal readonly Text Hero, Stars, Level;
             internal Button Selection { get; private set; }
 
-            internal Cell(RectTransform rect, Image back, RectTransform token, Text hero, Text level)
-            { Rect = rect; Back = back; Token = token; Hero = hero; Level = level; }
+            internal Cell(RectTransform rect, Image back, RectTransform token, Image tokenBg, Image portraitFrame,
+                Image portrait, Text hero, Text stars, Text level)
+            {
+                Rect = rect; Back = back; Token = token; TokenBg = tokenBg; PortraitFrame = portraitFrame;
+                Portrait = portrait; Hero = hero; Stars = stars; Level = level;
+            }
 
             internal void BindPlayer(int index, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
                 Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select)
@@ -467,11 +583,11 @@ namespace Test.Client.TrunkDuel
         private sealed class Fighter
         {
             internal readonly RectTransform Rect;
-            internal readonly Image Border, Body, Health;
+            internal readonly Image Border, Body, Portrait, Health;
             internal readonly Text Name, Stars;
 
-            internal Fighter(RectTransform rect, Image border, Image body, Text name, Text stars, Image health)
-            { Rect = rect; Border = border; Body = body; Name = name; Stars = stars; Health = health; }
+            internal Fighter(RectTransform rect, Image border, Image body, Image portrait, Text name, Text stars, Image health)
+            { Rect = rect; Border = border; Body = body; Portrait = portrait; Name = name; Stars = stars; Health = health; }
         }
     }
 }

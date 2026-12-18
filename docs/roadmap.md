@@ -80,8 +80,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [x] Data 的程序化资产 manifest 已接入 Test Rain Pass 的实际烘焙。旧清单可读，重烘焙保留 GUID，验证可区分参数过期和烘焙后的手工编辑。
 - [x] 产品级转场协调/主题令牌基座与 3D 空间/淡变音频基座：`SceneTransitionCoordinator` + `UnityTransitionOverlay`、`UiThemeTokens`、`AudioService` 3D 空间定位（`ISpatialAudioVoice` / `SpatialAudioSettings`）与单轨 BGM 交叉淡变（`CrossfadeAsync` / `FadeVolume`）已落地并接入 `games/Test` Rain Pass 垂直切片及 Release Windows Player。
 - [x] 全量玩法与表现通用基础设施（Phase 0）：`StatCollection`（属性与修饰器）、`StatusEffectContainer`（状态效果/叠层/标签驱散/属性同步）、`CooldownTracker`、`NotificationQueue`（去重提示队列）、`SafeAreaRules` + `UnitySafeAreaFitter`、`FrameBudgetMonitor` + `UnityPerformanceOverlay`（`F4` 实时帧率/P95/P99/堆/AudioSource 监控）、`UnityPrefabPool` 与 `UnityFeedbackRig` 已落地并完成 Unity 2022.3.16f1 实测。
-- [x] 三条精品 Demo 路线（`BBads` / `Rain Pass` / `M001 TrunkDuel`）并行扩充至 ≥ 2 小时 Steam 级可玩内容骨架与 AI 统一风格 2D 美术/标准 `.wav` 音频资源，均已接入 Phase 0 框架基座（`StatCollection` / `StatusEffectContainer` / `CooldownTracker` / `NotificationQueue` / `UiThemeTokens` / `UnitySafeAreaFitter` / `UnityFeedbackRig` / `UnityPerformanceOverlay`）并产出可试玩 Release Windows64 Player。
-- [ ] Phase 2 长时真机试玩调优：3D 动作模型/骨骼动画持续打磨、Addressables 真机分包热更长时压测与跨端（WebGL/移动端）实机验收。
+- [x] 三条精品 Demo 路线（`BBads` / `Rain Pass` / `M001 TrunkDuel`）已全面打通“外围成长/构筑 ↔ 实景战斗”闭环：统一复用 Phase 0 基座与 `UnityUiSoundPlayer` 零泄漏音效，加载 AI 统一风格 2D 精灵（16 英雄立绘 + 4 护符徽章 + 章节徽章）与 8 份标准 `.wav` 音效，通过跨场景 Soak 零泄漏校验与 Release Windows64 Player 实机冒烟（`meshes=4 / materials=13 / clips=0` 三轮零增长）。
+- [ ] 后续演进：3D 角色模型与骨骼动画美术替换、Addressables 真机远端 CDN 热更压测与移动端/WebGL 实机调优。
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。

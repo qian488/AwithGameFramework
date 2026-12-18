@@ -144,6 +144,43 @@ namespace Test.Application.Combat
             ArrowsRemaining = arrows;
             fighters[0] = new Fighter(100, postureLimit, Vector3.UnitZ) { Life = new Vitality(100, posture) };
         }
+
+        public bool ApplyPlayerTonic(int healthRestore, int postureRelief)
+        {
+            if (Status != RunStatus.Fighting) return false;
+            var player = fighters[0];
+            if (!player.Life.Alive) return false;
+            int restore = Math.Max(0, healthRestore);
+            int relief = Math.Max(0, postureRelief);
+            int nextHealth = Math.Min(player.MaxHealth, player.Life.Health + restore);
+            int nextPosture = Math.Max(0, player.Life.Posture - relief);
+            int nextBrokenUntil = relief > 0 && nextPosture < player.MaxPosture ? 0 : player.Life.BrokenUntil;
+            player.Life = new Vitality(nextHealth, nextPosture, nextBrokenUntil);
+            return true;
+        }
+
+        public bool ApplyPlayerTechniqueBurst(int healthDamage, int postureDamage, float reach = 3.8f)
+        {
+            if (Status != RunStatus.Fighting || reach <= 0f) return false;
+            var player = fighters[0];
+            if (!player.Life.Alive || player.Life.Broken(Tick)) return false;
+            int target = Locked > 0 && Locked < Count && fighters[Locked].Life.Alive && Distance(Locked) <= reach
+                ? Locked
+                : Closest(reach);
+            if (target <= 0) return false;
+            var defender = fighters[target];
+            var burst = new Strike(0, 1, 0, Math.Max(0, healthDamage), Math.Max(0, postureDamage), reach, 360f);
+            var outcome = CombatRules.Resolve(player.Life, defender.Life, burst, Tick, int.MinValue,
+                false, false, false, player.MaxPosture, defender.MaxPosture);
+            player.Life = outcome.Attacker;
+            defender.Life = outcome.Defender;
+            player.LastContact = defender.LastContact = Tick;
+            if (!defender.Life.Alive || defender.Life.Broken(Tick)) Cancel(target);
+            if (Locked == target && !defender.Life.Alive) Locked = Closest(14);
+            Cue?.Invoke(new CombatCue(0, target, outcome.Result, Weapon == PlayerWeapon.Bow));
+            UpdateEncounterClearState();
+            return true;
+        }
         public IReadOnlyList<ArrowFlight> AirborneArrows { get; }
         public bool CanFinish => CanStartFinish(fighters[0]) && FindFinish() > 0;
         public bool IsHoldingFinish => finishHoldTarget != 0;
@@ -255,6 +292,14 @@ namespace Test.Application.Combat
                 arrows.Clear();
                 return;
             }
+            UpdateEncounterClearState();
+            float advanceDepth = Map != null ? Map.GateDepth + 1.5f : Encounter == Encounter.Practice ? 13.5f : 35.5f;
+            if (Status == RunStatus.Proceed && space.Position(0).Z >= advanceDepth)
+                Reset(Encounter + 1, carryExpeditionKit: true);
+        }
+
+        private void UpdateEncounterClearState()
+        {
             if (Status == RunStatus.Fighting && Closest(float.PositiveInfinity) == 0)
             {
                 if (TrialOpponent != null) Status = RunStatus.Victory;
@@ -266,9 +311,6 @@ namespace Test.Application.Combat
                 else Status = RunStatus.Proceed;
                 if (Status == RunStatus.Victory) arrows.Clear();
             }
-            float advanceDepth = Map != null ? Map.GateDepth + 1.5f : Encounter == Encounter.Practice ? 13.5f : 35.5f;
-            if (Status == RunStatus.Proceed && space.Position(0).Z >= advanceDepth)
-                Reset(Encounter + 1, carryExpeditionKit: true);
         }
 
         private void Reset(Encounter encounter, bool carryExpeditionKit = false)

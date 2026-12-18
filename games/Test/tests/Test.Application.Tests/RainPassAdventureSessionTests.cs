@@ -179,9 +179,88 @@ namespace Test.Application.Tests
             Assert.That(run.View(0).PostureLimit, Is.EqualTo(balance.PlayerMaxPosture));
         }
 
+        [Test]
+        public void CombatRunTonicAndTechniqueBurstApplyDeterministically()
+        {
+            var tonicSpace = new StubCombatSpace { EnableEnemyHits = true };
+            var tonicRun = new CombatRun(tonicSpace);
+            tonicRun.ConfigureExpeditionKit(arrows: 6, capacity: 8, posture: 40, postureLimit: 100, recoveryBonus: 0);
+
+            for (int tick = 0; tick < 120 && tonicRun.View(0).Vitality.Health == tonicRun.View(0).HealthLimit; tick++)
+                tonicRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            int damagedHealth = tonicRun.View(0).Vitality.Health;
+            int elevatedPosture = tonicRun.View(0).Vitality.Posture;
+            Assert.That(damagedHealth, Is.LessThan(tonicRun.View(0).HealthLimit));
+            Assert.That(elevatedPosture, Is.GreaterThan(40));
+
+            Assert.That(tonicRun.ApplyPlayerTonic(healthRestore: 10, postureRelief: 25), Is.True);
+            Assert.That(tonicRun.View(0).Vitality.Health, Is.EqualTo(damagedHealth + 10));
+            Assert.That(tonicRun.View(0).Vitality.Posture, Is.EqualTo(elevatedPosture - 25));
+
+            Assert.That(tonicRun.ApplyPlayerTonic(healthRestore: 500, postureRelief: 500), Is.True);
+            Assert.That(tonicRun.View(0).Vitality.Health, Is.EqualTo(tonicRun.View(0).HealthLimit));
+            Assert.That(tonicRun.View(0).Vitality.Posture, Is.EqualTo(0));
+
+            tonicRun.TogglePause();
+            Assert.That(tonicRun.Status, Is.EqualTo(RunStatus.Paused));
+            Assert.That(tonicRun.ApplyPlayerTonic(20, 20), Is.False);
+            tonicRun.TogglePause();
+
+            var burstRun = new CombatRun(new StubCombatSpace());
+            var cues = new List<CombatCue>();
+            burstRun.Cue += cues.Add;
+
+            Assert.That(burstRun.ApplyPlayerTechniqueBurst(healthDamage: 15, postureDamage: 20, reach: 2.0f), Is.False);
+            Assert.That(cues, Is.Empty);
+
+            int initialEnemyHealth = burstRun.View(1).Vitality.Health;
+            Assert.That(burstRun.ApplyPlayerTechniqueBurst(healthDamage: 15, postureDamage: 20, reach: 3.8f), Is.True);
+            Assert.That(burstRun.View(1).Vitality.Health, Is.EqualTo(initialEnemyHealth - 15));
+            Assert.That(burstRun.View(1).Vitality.Posture, Is.EqualTo(20));
+            Assert.That(cues, Has.Count.EqualTo(1));
+            Assert.That(cues[0].Attacker, Is.EqualTo(0));
+            Assert.That(cues[0].Target, Is.EqualTo(1));
+            Assert.That(cues[0].Result, Is.EqualTo(ContactResult.Hit));
+            Assert.That(burstRun.Status, Is.EqualTo(RunStatus.Fighting));
+
+            Assert.That(burstRun.ApplyPlayerTechniqueBurst(healthDamage: 10, postureDamage: 80, reach: 3.8f), Is.True);
+            Assert.That(burstRun.View(1).Vitality.Health, Is.EqualTo(initialEnemyHealth - 25));
+            Assert.That(burstRun.View(1).Vitality.Posture, Is.EqualTo(burstRun.View(1).PostureLimit));
+            Assert.That(burstRun.View(1).Broken, Is.True);
+            Assert.That(cues, Has.Count.EqualTo(2));
+            Assert.That(cues[1].Result, Is.EqualTo(ContactResult.Break));
+            Assert.That(burstRun.Status, Is.EqualTo(RunStatus.Fighting));
+
+            Assert.That(burstRun.ApplyPlayerTechniqueBurst(healthDamage: 200, postureDamage: 10, reach: 3.8f), Is.True);
+            Assert.That(burstRun.View(1).Vitality.Alive, Is.False);
+            Assert.That(burstRun.View(1).Vitality.Health, Is.EqualTo(0));
+            Assert.That(cues, Has.Count.EqualTo(3));
+            Assert.That(cues[2].Result, Is.EqualTo(ContactResult.Fall));
+            Assert.That(burstRun.Status, Is.EqualTo(RunStatus.Proceed));
+
+            Assert.That(burstRun.ApplyPlayerTechniqueBurst(healthDamage: 10, postureDamage: 10, reach: 3.8f), Is.False);
+            Assert.That(burstRun.ApplyPlayerTonic(10, 10), Is.False);
+
+            var lockedSpace = new StubCombatSpace();
+            var courtyardRun = new CombatRun(lockedSpace, CombatMap.Routes[0]);
+            CombatCue lockedCue = default;
+            courtyardRun.Cue += cue => lockedCue = cue;
+            courtyardRun.Queue(CombatButtons.Lock);
+            courtyardRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(courtyardRun.Locked, Is.EqualTo(1));
+            lockedSpace.Move(1, new Vector3(0, 0, 1.5f));
+            Assert.That(courtyardRun.ApplyPlayerTechniqueBurst(healthDamage: 10, postureDamage: 10, reach: 6.0f), Is.True);
+            Assert.That(lockedCue.Target, Is.EqualTo(1));
+            Assert.That(courtyardRun.View(1).Vitality.Health, Is.LessThan(courtyardRun.View(1).HealthLimit));
+            Assert.That(courtyardRun.View(2).Vitality.Health, Is.EqualTo(courtyardRun.View(2).HealthLimit));
+        }
+
         private sealed class StubCombatSpace : ICombatSpace
         {
             private Vector3[] positions = Array.Empty<Vector3>();
+
+            public bool EnableEnemyHits { get; set; }
 
             public void Reset(Encounter encounter, int actorCount)
             {
@@ -192,7 +271,11 @@ namespace Test.Application.Tests
 
             public Vector3 Position(int actor) => positions[actor];
             public void Move(int actor, Vector3 displacement) => positions[actor] += displacement;
-            public void Sweep(int actor, Vector3 facing, Strike strike, List<int> contacts) { }
+            public void Sweep(int actor, Vector3 facing, Strike strike, List<int> contacts)
+            {
+                if (EnableEnemyHits && actor > 0 && Vector3.Distance(positions[actor], positions[0]) <= strike.Reach)
+                    contacts.Add(0);
+            }
             public bool TraceArrow(Vector3 from, Vector3 to, out int target)
             {
                 target = 0;

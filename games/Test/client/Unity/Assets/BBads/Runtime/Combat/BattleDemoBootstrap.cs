@@ -113,6 +113,7 @@ namespace BBads.Combat
             {
                 CampaignHud = runtime.AddComponent<BBadsCampaignHud>();
                 CampaignHud.Configure(startOpen: false);
+                CampaignHud.BindLiveBattle(playerBase, backpack, runner, world);
             }
 
             runtime.SetActive(true);

@@ -2,6 +2,20 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 精品 Demo 交付审查版：三线实景深度打通、零泄漏音效与 Release Player 实测（2026-12-18）
+
+- **框架新增适配（同步 `main`）**：[UnityUiSoundPlayer.cs](../../adapters/unity/Runtime/Features/Audio/UnityUiSoundPlayer.cs)（懒创建、支持 2D 一发音效与环境循环、提供 `ReleaseSources()` / `Dispose()` 确保场景返回零 `AudioSource` 残留）。
+- **三线实景深度打通（`dev`）**：
+  1. **BBads**：[BBadsCampaignHud.cs](../../games/Test/client/Unity/Assets/BBads/Runtime/UI/BBadsCampaignHud.cs) 绑定实景 [PlayerBase.cs](../../games/Test/client/Unity/Assets/BBads/Runtime/Combat/PlayerBase.cs)（基地血量按 `StatCollection` 缩放）、[BackpackController.cs](../../games/Test/client/Unity/Assets/BBads/Runtime/Backpack/BackpackController.cs)（购买/进化道具直接投放实景背包）、胜负自动发奖/发星/存档、AI 章节图与 `.wav` 音效反馈。
+  2. **Rain Pass**：[CombatRun.cs](../../games/Test/src/Test.Application/Runtime/Combat/CombatRun.cs) 新增确定性 `ApplyPlayerTonic` / `ApplyPlayerTechniqueBurst`，[CombatShowcase.cs](../../games/Test/client/Unity/Assets/Scripts/Combat/Arena/CombatShowcase.cs) 与 [RainPassCombatUguiHud.cs](../../games/Test/client/Unity/Assets/Scripts/Combat/Arena/RainPassCombatUguiHud.cs) 实接 `[E]` 招式破势爆发、`[Q]` 篝火回血、6 区域实景切图、12 护符 AI 徽章图标与 `.wav` 反馈。
+  3. **M001 TrunkDuel**：[DuelBoardUi.cs](../../games/Test/client/Unity/Assets/Scripts/TrunkDuel/DuelBoardUi.cs) 实景棋盘格子与出战单位全面渲染 AI 2D 英雄立绘 Sprite + 星级与血条；[TrunkDuelCampaignOverlay.cs](../../games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelCampaignOverlay.cs) 与 [TrunkDuelView.cs](../../games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.cs) 接入战报摘要、敌人立绘、串行存档与 `.wav` 音效。
+  4. **ShowcaseHub 大厅门面升级**：[ShowcaseHubView.cs](../../games/Test/client/Unity/Assets/Scripts/Showcase/ShowcaseHubView.cs) 接入 `UnitySafeAreaFitter` 与 AI 卡片缩略图。
+- **全量门禁与真机实测通过**：
+  - `tools/verify.ps1 -CheckFormat -CollectCoverage`：框架/工具 **630/630** + 模板 **13/13**，`dotnet format` 0 告警，4 核心包覆盖率全达标（`Core` 89.3%、`Data` 85.0%、`Gameplay` 91.7%、`Networking` 93.5%）。
+  - `Test.Domain.Tests` **96/96**、`Test.Application.Tests` **208/208** 全通过。
+  - **Unity 2022.3.16f1**：`tools/verify-unity-minimal.ps1` 通过（`artifacts/UnityMinimalValidation/94c4f3050b354ef4a47cd7c099da54e6/Editor.log`）；`tools/verify-game-unity.ps1 -Name Test -RunTests -ReleasePlayer` 全量 **EditMode 16/16 + PlayMode 53/53 = 69/69** 全通过（含新增 [BoutiqueDemoSoakTests.cs](../../games/Test/client/Unity/Assets/Tests/PlayMode/BoutiqueDemoSoakTests.cs) 实测三线实景循环与跨场景 Soak 零泄漏，证据位于 `artifacts/game-unity/Test/20261218-160757-700c417c`）。
+  - **Release Windows64 Player 实机冒烟通过**：运行构建出的 `artifacts/game-unity/Test/20261218-160757-700c417c/Player/Test.exe -batchmode -nographics -showcase-smoke` 退出码 `0`（`passed=true`、3 轮跨场景循环 `meshes=4 / materials=13 / clips=0` 完全持平零泄漏，报告位于 `artifacts/game-unity/Test/20261218-160757-700c417c/showcase-smoke-report.json`）。
+
 ## Phase 1：三条路线并行扩充至 ≥ 2 小时内容纵深与 AI 统一风格资产实测（2026-12-18）
 
 - **三条玩法线并行扩充（全部复用 Phase 0 框架基座，零跨层越界）**：

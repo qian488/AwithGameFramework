@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Gameplay.Effects;
+using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Presentation;
 using Test.Application.Combat;
 using Test.Domain.Combat;
@@ -15,6 +16,12 @@ namespace Test.Client.Combat
     internal sealed class RainPassCombatUguiHud : IDisposable
     {
         private const int MaxStatusBadges = 4;
+
+        internal const string SoundConfirm = "Audio/Generated/ui_confirm";
+        internal const string SoundCancel = "Audio/Generated/ui_cancel";
+        internal const string SoundSynergyUnlock = "Audio/Generated/synergy_unlock";
+        internal const string SoundVictoryFanfare = "Audio/Generated/victory_fanfare";
+        internal const string SoundDeflectClang = "Audio/Generated/deflect_clang";
 
         private static readonly UiThemeTokens Theme = UiThemeTokens.CreateDefault();
         private static readonly Color SurfaceColor = Theme.PanelSurface.ToColor();
@@ -33,6 +40,8 @@ namespace Test.Client.Combat
         private readonly Action<AdventureRegionId> onRegionSelected;
         private readonly Action onLoadoutChanged;
         private readonly Font font;
+        private readonly UnityUiSoundPlayer uiSound;
+        private readonly Dictionary<string, Sprite> charmIconCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
 
         private GameObject canvasRoot;
         private GameObject ownedEventSystem;
@@ -109,6 +118,7 @@ namespace Test.Client.Combat
             onRegionSelected = regionSelectedCallback;
             onLoadoutChanged = loadoutChangedCallback;
             font = ResolveFont();
+            uiSound = new UnityUiSoundPlayer(owner);
 
             BuildCanvas(owner);
             BuildTopLeftRegionHeader();
@@ -134,17 +144,31 @@ namespace Test.Client.Combat
             if (drawerOverlayRoot != null) drawerOverlayRoot.SetActive(show && drawerOpen);
         }
 
-        internal void SetDrawerOpen(bool open)
+        internal void SetDrawerOpen(bool open, bool playSound = false)
         {
             if (disposed || !visible) return;
+            bool changed = drawerOpen != open;
             drawerOpen = open;
             if (drawerOverlayRoot != null) drawerOverlayRoot.SetActive(drawerOpen);
             if (drawerOpen) RefreshDrawer();
             if (drawerToggleLabel != null)
                 drawerToggleLabel.text = drawerOpen ? "CLOSE CAMPFIRE  [TAB]" : "CAMPFIRE & CHARMS  [TAB]";
+            if (playSound && changed)
+                PlaySound(open ? SoundConfirm : SoundCancel, open ? 0.65f : 0.55f);
         }
 
-        internal void ToggleDrawer() => SetDrawerOpen(!drawerOpen);
+        internal void ToggleDrawer() => SetDrawerOpen(!drawerOpen, playSound: true);
+
+        internal void PlaySound(string resourceKey, float volume = 0.72f)
+        {
+            if (disposed) return;
+            uiSound?.PlayOneShot(resourceKey, volume);
+        }
+
+        internal void ReleaseAudio()
+        {
+            uiSound?.ReleaseSources();
+        }
 
         internal void Refresh(CombatRun run, PassSpace space, Camera lens, string impactCue, Color impactColor)
         {
@@ -169,6 +193,9 @@ namespace Test.Client.Combat
             disposed = true;
             visible = false;
             drawerOpen = false;
+
+            uiSound?.Dispose();
+            charmIconCache.Clear();
 
             if (canvasRoot != null)
             {
@@ -438,7 +465,7 @@ namespace Test.Client.Combat
                 new Vector2(-180f, -16f), new Vector2(156f, 36f), 12, HandleAscendNgPlus, out ascendNgPlusLabel);
             CreateButton(modal, "Close Drawer", "RESUME [TAB]",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-22f, -16f), new Vector2(146f, 36f), 12, () => SetDrawerOpen(false), out _);
+                new Vector2(-22f, -16f), new Vector2(146f, 36f), 12, () => SetDrawerOpen(false, playSound: true), out _);
 
             // Section 1: 6 Regions / Chapters
             CreateText(modal, "Regions Heading", "CHAPTERS & SHORTCUTS", 13, FontStyle.Bold, AccentColor,
@@ -470,7 +497,8 @@ namespace Test.Client.Combat
                     new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                     new Vector2(x, y), new Vector2(332f, 48f), 11,
                     () => HandleCharmClick(capturedId), out Text label);
-                charmButtons.Add(new DrawerItemBinding(charm.Id, btn, label));
+                Image iconImage = AttachCharmIcon(btn.transform, LoadCharmIcon(charm), label);
+                charmButtons.Add(new DrawerItemBinding(charm.Id, btn, label, iconImage));
             }
 
             // Section 3: 6 Weapon Techniques
@@ -753,6 +781,14 @@ namespace Test.Client.Combat
                 binding.Label.text = $"{charm.Name} ({charm.SlotCost}S)  {state}\n{charm.Category}";
                 binding.Button.interactable = unlocked || (charm.IsPurchasable && adventure.Seals >= charm.SealCost);
                 binding.Label.color = equipped ? AccentColor : unlocked ? InkColor : AmberColor;
+                if (binding.Icon != null)
+                {
+                    binding.Icon.color = equipped
+                        ? Color.white
+                        : unlocked
+                            ? new Color(0.86f, 0.88f, 0.92f, 0.95f)
+                            : new Color(0.55f, 0.55f, 0.58f, 0.72f);
+                }
             }
 
             for (int i = 0; i < RainPassAdventureRules.Techniques.Count; i++)
@@ -789,8 +825,13 @@ namespace Test.Client.Combat
         {
             if (adventure.TryUpgradeCampfire())
             {
+                PlaySound(SoundSynergyUnlock, 0.80f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
             }
         }
 
@@ -798,8 +839,13 @@ namespace Test.Client.Combat
         {
             if (adventure.TryAscendNgPlus())
             {
+                PlaySound(SoundVictoryFanfare, 0.82f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
             }
         }
 
@@ -807,20 +853,31 @@ namespace Test.Client.Combat
         {
             if (adventure.TrySelectRegion(regionId))
             {
+                PlaySound(SoundConfirm, 0.74f);
                 onRegionSelected?.Invoke(regionId);
-                RefreshDrawer();
+                if (drawerOpen) RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
             }
         }
 
         private void HandleCharmClick(string charmId)
         {
-            bool changed = adventure.IsCharmUnlocked(charmId)
+            bool wasUnlocked = adventure.IsCharmUnlocked(charmId);
+            bool changed = wasUnlocked
                 ? adventure.TryToggleCharm(charmId)
                 : adventure.TryUnlockCharm(charmId);
             if (changed)
             {
+                PlaySound(wasUnlocked ? SoundConfirm : SoundSynergyUnlock, wasUnlocked ? 0.72f : 0.78f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
             }
         }
 
@@ -828,8 +885,13 @@ namespace Test.Client.Combat
         {
             if (adventure.TryEquipTechnique(techniqueId))
             {
+                PlaySound(SoundConfirm, 0.72f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
             }
         }
 
@@ -837,9 +899,84 @@ namespace Test.Client.Combat
         {
             if (adventure.TryToggleAffix(affixId))
             {
+                PlaySound(adventure.IsAffixActive(affixId) ? SoundConfirm : SoundCancel, 0.68f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
             }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
+            }
+        }
+
+        private Sprite LoadCharmIcon(CharmSpec charm)
+        {
+            string path = ResolveCharmIconResourcePath(charm);
+            if (charmIconCache.TryGetValue(path, out Sprite cached))
+                return cached;
+            Sprite loaded = Resources.Load<Sprite>(path);
+            charmIconCache[path] = loaded;
+            return loaded;
+        }
+
+        private static string ResolveCharmIconResourcePath(CharmSpec charm)
+        {
+            if (charm == null) return "Art/Generated/Charms/iron_deflect_seal";
+            switch (charm.Id)
+            {
+                case "iron_deflect_seal":
+                case "obsidian_counter_plate":
+                case "sovereign_ember_crown":
+                    return "Art/Generated/Charms/iron_deflect_seal";
+                case "stormdraw_quiver":
+                case "quicksilver_fletching":
+                case "gale_step_anklet":
+                case "reed_whistle_charm":
+                    return "Art/Generated/Charms/stormdraw_quiver";
+                case "posture_breaker_crest":
+                case "bloodletting_edge":
+                case "cinder_anvil_seal":
+                    return "Art/Generated/Charms/posture_breaker_crest";
+                case "hearthstone_ward":
+                case "lantern_pilgrim_bell":
+                    return "Art/Generated/Charms/hearthstone_ward";
+                default:
+                    switch (charm.Category)
+                    {
+                        case CharmCategory.Offense: return "Art/Generated/Charms/stormdraw_quiver";
+                        case CharmCategory.Posture: return "Art/Generated/Charms/posture_breaker_crest";
+                        case CharmCategory.Utility: return "Art/Generated/Charms/hearthstone_ward";
+                        default: return "Art/Generated/Charms/iron_deflect_seal";
+                    }
+            }
+        }
+
+        private static Image AttachCharmIcon(Transform buttonTransform, Sprite sprite, Text label)
+        {
+            if (sprite == null || buttonTransform == null) return null;
+            var iconGo = new GameObject("Icon", typeof(RectTransform), typeof(Image));
+            iconGo.transform.SetParent(buttonTransform, false);
+            var iconRect = (RectTransform)iconGo.transform;
+            iconRect.anchorMin = new Vector2(0f, 0.5f);
+            iconRect.anchorMax = new Vector2(0f, 0.5f);
+            iconRect.pivot = new Vector2(0f, 0.5f);
+            iconRect.anchoredPosition = new Vector2(6f, 0f);
+            iconRect.sizeDelta = new Vector2(36f, 36f);
+
+            var iconImage = iconGo.GetComponent<Image>();
+            iconImage.sprite = sprite;
+            iconImage.preserveAspect = true;
+            iconImage.color = Color.white;
+            iconImage.raycastTarget = false;
+
+            if (label != null)
+            {
+                var labelRect = (RectTransform)label.transform;
+                labelRect.offsetMin = new Vector2(48f, 2f);
+                labelRect.offsetMax = new Vector2(-6f, -2f);
+                label.alignment = TextAnchor.MiddleLeft;
+            }
+            return iconImage;
         }
 
         private static int ResolvePrimaryEnemy(CombatRun run)
@@ -1043,16 +1180,18 @@ namespace Test.Client.Combat
 
         private sealed class DrawerItemBinding
         {
-            internal DrawerItemBinding(string id, Button button, Text label)
+            internal DrawerItemBinding(string id, Button button, Text label, Image icon = null)
             {
                 Id = id;
                 Button = button;
                 Label = label;
+                Icon = icon;
             }
 
             internal string Id { get; }
             internal Button Button { get; }
             internal Text Label { get; }
+            internal Image Icon { get; }
         }
     }
 }

@@ -135,6 +135,7 @@ namespace Test.Client.Combat
             if (run == null || trials?.IsSaving == true) return;
             Debug.Log($"Rain Pass stage=return-selection map={run.Map?.Name ?? "Original"} objects={GetComponentsInChildren<Transform>(true).Length}.", this);
             uguiHud?.SetVisible(false);
+            uguiHud?.ReleaseAudio();
             expedition = false;
             if (original.World != null)
             {
@@ -202,6 +203,7 @@ namespace Test.Client.Combat
         private bool StartRoute(CombatMap map)
         {
             Debug.Log($"Rain Pass stage=route-building map={map.Name} boss={map.Boss.Name} config={BossConfigurationHash}.", this);
+            PassWorld previousWorld = null;
             var nextWorld = BuildWorld(false, false, map);
             try
             {
@@ -209,7 +211,16 @@ namespace Test.Client.Combat
                 var nextRun = new CombatRun(nextSpace, map);
                 var nextEffects = new PassEffects(nextWorld, effectsShader, map.Id == CombatMapId.CedarGrove ? rainDensity / 3 : 0);
                 var nextAudio = new PassAudio(nextWorld, soundVolume, musicVolume);
-                original = (world, space, run, effects, audio);
+                if (original.World == null)
+                {
+                    original = (world, space, run, effects, audio);
+                }
+                else
+                {
+                    run.Cue -= ReceiveCue;
+                    run.Rebuilt -= ResetPresentation;
+                    previousWorld = world;
+                }
                 audio.Sleep();
                 world.Root.SetActive(false);
                 (world, space, run, effects, audio) = (nextWorld, nextSpace, nextRun, nextEffects, nextAudio);
@@ -219,6 +230,7 @@ namespace Test.Client.Combat
                 nextWorld.Dispose();
                 throw;
             }
+            previousWorld?.Dispose();
             Physics.SyncTransforms();
             run.Cue += ReceiveCue;
             run.Rebuilt += ResetPresentation;
@@ -466,6 +478,7 @@ namespace Test.Client.Combat
             if (playingReplay != null || ActivePvp != null)
             {
                 uguiHud?.SetVisible(false);
+                uguiHud?.ReleaseAudio();
                 return;
             }
             bool automation = TestVerificationHooks.PassEvidenceRequested || evidenceInput != null;
@@ -479,8 +492,8 @@ namespace Test.Client.Combat
                 }
                 else if (adventure != null && !uguiHud.IsDrawerOpen && Playing)
                 {
-                    if (Input.GetKeyDown(KeyCode.E)) adventure.TryTriggerTechnique(run.Weapon);
-                    else if (Input.GetKeyDown(KeyCode.Q)) adventure.TryUseCampfireTonic();
+                    if (Input.GetKeyDown(KeyCode.E)) TryActivateTechnique();
+                    else if (Input.GetKeyDown(KeyCode.Q)) TryActivateCampfireTonic();
                 }
             }
             bool drawerBlocking = uguiHud != null && uguiHud.IsDrawerOpen;
@@ -553,6 +566,7 @@ namespace Test.Client.Combat
                     {
                         adventureVictoryRecorded = true;
                         adventure.RecordRegionVictory(adventure.CurrentRegion, run.Tick);
+                        uguiHud?.PlaySound(RainPassCombatUguiHud.SoundVictoryFanfare, 0.80f);
                         _ = ObserveAdventureSave(adventure.SaveAsync());
                     }
                 }
@@ -594,9 +608,66 @@ namespace Test.Client.Combat
             catch (Exception error) { Debug.LogError($"Rain Pass could not save adventure progress. {error}", this); }
         }
 
+        private void TryActivateTechnique()
+        {
+            if (adventure == null || run == null || run.Status != RunStatus.Fighting) return;
+            WeaponTechniqueSpec tech = adventure.GetEquippedTechnique(run.Weapon);
+            if (!adventure.TryTriggerTechnique(run.Weapon))
+            {
+                uguiHud?.PlaySound(RainPassCombatUguiHud.SoundCancel, 0.58f);
+                return;
+            }
+
+            AdventureCombatBalance balance = adventure.ComputeCombatBalance();
+            int baseDamage = run.Weapon == PlayerWeapon.Bow ? balance.PlayerBowDamage : balance.PlayerSwordDamage;
+            int burstDamage = Math.Max(1, (int)Math.Round(baseDamage * (tech != null ? tech.DamageMultiplier : 1.25f)));
+            int burstPosture = Math.Max(1, (int)Math.Round(balance.PlayerPosturePressure * (tech != null ? tech.PostureMultiplier : 1.3f)));
+            float reach = run.Weapon == PlayerWeapon.Bow ? 14f : 3.8f;
+            run.ApplyPlayerTechniqueBurst(burstDamage, burstPosture, reach);
+            feedback.TriggerImpact(0.45f, 0.045f, 3.5f);
+            uguiHud?.PlaySound(RainPassCombatUguiHud.SoundDeflectClang, 0.78f);
+        }
+
+        private void TryActivateCampfireTonic()
+        {
+            if (adventure == null || run == null || run.Status != RunStatus.Fighting) return;
+            if (!adventure.TryUseCampfireTonic())
+            {
+                uguiHud?.PlaySound(RainPassCombatUguiHud.SoundCancel, 0.58f);
+                return;
+            }
+
+            AdventureCombatBalance balance = adventure.ComputeCombatBalance();
+            int healthRestore = Math.Max(25, (int)Math.Round(balance.PlayerMaxHealth * 0.35f));
+            int postureRelief = Math.Max(30, (int)Math.Round(balance.PlayerMaxPosture * 0.45f));
+            run.ApplyPlayerTonic(healthRestore, postureRelief);
+            uguiHud?.PlaySound(RainPassCombatUguiHud.SoundSynergyUnlock, 0.76f);
+        }
+
+        private static CombatMap FindRouteMap(CombatMapId id)
+        {
+            for (int i = 0; i < CombatMap.Routes.Count; i++)
+            {
+                if (CombatMap.Routes[i].Id == id) return CombatMap.Routes[i];
+            }
+            return null;
+        }
+
         private void OnAdventureRegionSelected(AdventureRegionId regionId)
         {
             if (adventure == null) return;
+            if (!commission && run?.TrialOpponent == null && !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null)
+            {
+                AdventureRegionSpec region = RainPassAdventureRules.GetRegion(regionId);
+                CombatMapId targetMapId = RainPassAdventureSession.MapBiomeToCombatMapId(region.Biome);
+                CombatMap targetMap = FindRouteMap(targetMapId);
+                if (targetMap != null)
+                {
+                    uguiHud?.SetDrawerOpen(false);
+                    StartRoute(targetMap);
+                    adventure.ApplyToCombatRun(run);
+                }
+            }
             _ = ObserveAdventureSave(adventure.SaveAsync());
         }
 

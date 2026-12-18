@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.Presentation;
+using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Presentation;
 using Test.Application.TrunkDuel;
 using Test.Domain.TrunkDuel;
@@ -29,12 +30,22 @@ namespace Test.Client.TrunkDuel
         private static readonly Color32 CommonRarityColor = new Color32(148, 170, 184, 255);
         private static readonly Color32 RareRarityColor = new Color32(94, 168, 232, 255);
         private static readonly Color32 MythicRarityColor = new Color32(238, 184, 86, 255);
+        private static readonly Color32 VictoryColor = new Color32(114, 224, 164, 255);
+        private static readonly Color32 DefeatColor = new Color32(242, 174, 108, 255);
+
+        private const string SfxUiConfirm = "Audio/Generated/ui_confirm";
+        private const string SfxUiCancel = "Audio/Generated/ui_cancel";
+        private const string SfxShopBuy = "Audio/Generated/shop_buy";
+        private const string SfxShopReroll = "Audio/Generated/shop_reroll";
+        private const string SfxSynergyUnlock = "Audio/Generated/synergy_unlock";
+        private const string SfxVictoryFanfare = "Audio/Generated/victory_fanfare";
 
         private readonly UiThemeTokens theme;
         private readonly Font font;
         private readonly Func<bool> shouldSuppressToggle;
         private readonly Dictionary<string, Sprite> portraitCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private readonly CancellationTokenSource lifetimeCts = new CancellationTokenSource();
+        private readonly UnityUiSoundPlayer soundPlayer;
 
         private readonly GameObject safeAreaHost;
         private readonly Button toggleButton;
@@ -50,9 +61,14 @@ namespace Test.Client.TrunkDuel
         private readonly Text toastBodyText;
 
         private TrunkDuelCampaignSession session;
+        private TrunkDuelStageClearResult lastBattleResult;
+        private string lastBattleSummaryHeading = string.Empty;
+        private string lastBattleBreakdown = string.Empty;
         private OverlayTab activeTab = OverlayTab.Campaign;
         private int selectedChapter = 1;
         private int selectedHeroId = 101;
+        private bool persistInFlight;
+        private bool persistPending;
         private bool disposed;
 
         internal TrunkDuelCampaignOverlay(RectTransform canvasRoot, Func<bool> shouldSuppressToggle)
@@ -73,6 +89,7 @@ namespace Test.Client.TrunkDuel
             StretchFull(safeRect);
             safeRect.gameObject.AddComponent<UnitySafeAreaFitter>();
             safeAreaHost = safeRect.gameObject;
+            soundPlayer = new UnityUiSoundPlayer(safeAreaHost.transform);
 
             toggleButton = CreateToggleButton(safeRect);
             modalScrim = CreateModalPanel(safeRect, out summaryText, out statusFooterText, out contentContainer);
@@ -154,6 +171,7 @@ namespace Test.Client.TrunkDuel
 
             lifetimeCts.Cancel();
             lifetimeCts.Dispose();
+            soundPlayer?.Dispose();
 
             if (safeAreaHost != null)
             {
@@ -201,6 +219,22 @@ namespace Test.Client.TrunkDuel
 #endif
         }
 
+        private void RequestPersist()
+        {
+            if (disposed || session == null || !session.HasPersistence)
+            {
+                return;
+            }
+
+            if (persistInFlight)
+            {
+                persistPending = true;
+                return;
+            }
+
+            _ = PersistSessionAsync();
+        }
+
         private async Task PersistSessionAsync()
         {
             if (disposed || session == null || !session.HasPersistence)
@@ -208,9 +242,20 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
+            persistInFlight = true;
             try
             {
-                await session.SaveAsync(lifetimeCts.Token);
+                do
+                {
+                    persistPending = false;
+                    if (disposed || session == null || !session.HasPersistence)
+                    {
+                        break;
+                    }
+
+                    await session.SaveAsync(lifetimeCts.Token);
+                }
+                while (persistPending && !disposed);
             }
             catch (OperationCanceledException)
             {
@@ -218,6 +263,10 @@ namespace Test.Client.TrunkDuel
             catch (Exception error)
             {
                 Debug.LogWarning("[TrunkDuelCampaignOverlay] Failed to save campaign progress: " + error.Message);
+            }
+            finally
+            {
+                persistInFlight = false;
             }
         }
 
@@ -244,7 +293,12 @@ namespace Test.Client.TrunkDuel
             Button button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = bg;
             button.colors = theme.ToButtonColorBlock();
-            button.onClick.AddListener(() => SetOpen(!IsOpen));
+            button.onClick.AddListener(() =>
+            {
+                bool nextOpen = !IsOpen;
+                soundPlayer.PlayOneShot(nextOpen ? SfxUiConfirm : SfxUiCancel, 0.65f);
+                SetOpen(nextOpen);
+            });
 
             Text label = CreateText(rect, "Caption", "Campaign & Roster", theme.CaptionFontSize, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleCenter);
             StretchFull(label.rectTransform);
@@ -307,7 +361,11 @@ namespace Test.Client.TrunkDuel
             tabButtons[0] = CreateStyledButton(header, "Tab Campaign", "Campaign (16+)", 148f, 40f, () => SwitchTab(OverlayTab.Campaign));
             tabButtons[1] = CreateStyledButton(header, "Tab Roster", "Roster & Synergies", 162f, 40f, () => SwitchTab(OverlayTab.Roster));
             tabButtons[2] = CreateStyledButton(header, "Tab Relics", "Relic Draft (24)", 148f, 40f, () => SwitchTab(OverlayTab.Relics));
-            CreateStyledButton(header, "Close Campaign", "Close", 84f, 40f, () => SetOpen(false), isDanger: true);
+            CreateStyledButton(header, "Close Campaign", "Close", 84f, 40f, () =>
+            {
+                soundPlayer.PlayOneShot(SfxUiCancel, 0.62f);
+                SetOpen(false);
+            }, isDanger: true);
 
             // Body container
             body = CreateRect(window, "Content");
@@ -402,6 +460,11 @@ namespace Test.Client.TrunkDuel
 
         private void SwitchTab(OverlayTab tab)
         {
+            if (activeTab != tab)
+            {
+                soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
+            }
+
             activeTab = tab;
             RefreshAll();
         }
@@ -459,7 +522,7 @@ namespace Test.Client.TrunkDuel
             RectTransform wrapper = CreateRect(contentContainer, "CampaignRoot");
             StretchFull(wrapper);
             VerticalLayoutGroup layout = wrapper.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 10f;
+            layout.spacing = 8f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -467,7 +530,7 @@ namespace Test.Client.TrunkDuel
 
             // Chapter selector row
             RectTransform chapterRow = CreateRect(wrapper, "ChapterRow");
-            chapterRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
+            chapterRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
             HorizontalLayoutGroup rowLayout = chapterRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             rowLayout.spacing = 8f;
             rowLayout.childControlWidth = true;
@@ -483,9 +546,10 @@ namespace Test.Client.TrunkDuel
                     "Chapter " + chapterNum.ToString(CultureInfo.InvariantCulture),
                     string.Format(CultureInfo.InvariantCulture, "Ch {0}: {1}", chapterNum, chapter.Name),
                     0f,
-                    38f,
+                    36f,
                     () =>
                     {
+                        soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
                         selectedChapter = chapterNum;
                         RefreshAll();
                     });
@@ -501,9 +565,10 @@ namespace Test.Client.TrunkDuel
                 "Chapter Endless",
                 session.IsEndlessUnlocked ? "Endless Tower (17+)" : "Endless (Clear 4-4)",
                 0f,
-                38f,
+                36f,
                 () =>
                 {
+                    soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
                     selectedChapter = TrunkDuelExtendedCatalog.CampaignChapterCount + 1;
                     RefreshAll();
                 });
@@ -514,7 +579,7 @@ namespace Test.Client.TrunkDuel
 
             // Chapter banner
             RectTransform banner = CreateRect(wrapper, "ChapterBanner");
-            banner.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
+            banner.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
             banner.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
             string bannerCaption;
             if (selectedChapter <= TrunkDuelExtendedCatalog.CampaignChapterCount)
@@ -538,11 +603,14 @@ namespace Test.Client.TrunkDuel
                     : "Endless Tower unlocks after defeating Chapter 4 Boss (Stage 4-4: Sovereign of Eclipse).";
             }
 
-            Text bannerText = CreateText(banner, "BannerText", bannerCaption, 14, theme.TextPrimary.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            Text bannerText = CreateText(banner, "BannerText", bannerCaption, 13, theme.TextPrimary.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
             bannerText.rectTransform.anchorMin = Vector2.zero;
             bannerText.rectTransform.anchorMax = Vector2.one;
             bannerText.rectTransform.offsetMin = new Vector2(14f, 4f);
             bannerText.rectTransform.offsetMax = new Vector2(-14f, -4f);
+
+            // Battle summary + active synergy/relic breakdown strip
+            BuildBattleSummaryPanel(wrapper, deckPower);
 
             // Stage cards container (2x2 grid)
             RectTransform stageGrid = CreateRect(wrapper, "StageGrid");
@@ -550,14 +618,70 @@ namespace Test.Client.TrunkDuel
             GridLayoutGroup grid = stageGrid.gameObject.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 2;
-            grid.cellSize = new Vector2(534f, 168f);
-            grid.spacing = new Vector2(12f, 12f);
+            grid.cellSize = new Vector2(538f, 146f);
+            grid.spacing = new Vector2(12f, 10f);
 
             IReadOnlyList<TrunkDuelStageSpec> stages = GetDisplayedStages();
             for (int i = 0; i < stages.Count; i++)
             {
                 BuildStageCard(stageGrid, stages[i], deckPower);
             }
+        }
+
+        private void BuildBattleSummaryPanel(RectTransform parent, int deckPower)
+        {
+            RectTransform panel = CreateRect(parent, "BattleSummaryPanel");
+            panel.gameObject.AddComponent<LayoutElement>().preferredHeight = 58f;
+            panel.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
+
+            Color32 stripColor = lastBattleResult == null
+                ? theme.Accent.ToColor32()
+                : lastBattleResult.Victory ? VictoryColor : DefeatColor;
+            RectTransform strip = CreateRect(panel, "SummaryAccent");
+            strip.anchorMin = new Vector2(0f, 0f);
+            strip.anchorMax = new Vector2(0f, 1f);
+            strip.pivot = new Vector2(0f, 0.5f);
+            strip.sizeDelta = new Vector2(5f, 0f);
+            strip.anchoredPosition = Vector2.zero;
+            Image stripImage = strip.gameObject.AddComponent<Image>();
+            stripImage.color = stripColor;
+            stripImage.raycastTarget = false;
+
+            string headingText;
+            string breakdownText;
+            if (lastBattleResult != null && !string.IsNullOrEmpty(lastBattleSummaryHeading))
+            {
+                headingText = lastBattleSummaryHeading;
+                breakdownText = lastBattleBreakdown;
+            }
+            else
+            {
+                int readyHeroes = CountUnlockableHeroes();
+                string heroReadySuffix = readyHeroes > 0
+                    ? string.Format(CultureInfo.InvariantCulture, "  ·  {0} Hero(es) Ready to Unlock!", readyHeroes)
+                    : string.Empty;
+                headingText = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Active Squad: {0}/6 Heroes  ·  Deck Power {1}  ·  {2} Active Synergies  ·  {3} Equipped Relics{4}",
+                    session.ActiveDeckHeroIds.Count,
+                    deckPower,
+                    session.ActiveSynergies.TriggeredSynergies.Count,
+                    session.EquippedRelicIds.Count,
+                    heroReadySuffix);
+                breakdownText = FormatSynergyAndRelicBreakdown();
+            }
+
+            Text heading = CreateText(panel, "BattleSummaryHeading", headingText, 13, stripColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            heading.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+            heading.rectTransform.anchorMax = new Vector2(1f, 1f);
+            heading.rectTransform.offsetMin = new Vector2(14f, 0f);
+            heading.rectTransform.offsetMax = new Vector2(-12f, -2f);
+
+            Text detail = CreateText(panel, "BattleSummaryBreakdown", breakdownText, 12, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            detail.rectTransform.anchorMin = new Vector2(0f, 0f);
+            detail.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+            detail.rectTransform.offsetMin = new Vector2(14f, 2f);
+            detail.rectTransform.offsetMax = new Vector2(-12f, 0f);
         }
 
         private IReadOnlyList<TrunkDuelStageSpec> GetDisplayedStages()
@@ -586,8 +710,8 @@ namespace Test.Client.TrunkDuel
             card.gameObject.AddComponent<Image>().color = unlocked ? theme.PanelSurface.ToColor32() : theme.Disabled.ToColor32();
 
             VerticalLayoutGroup layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(14, 14, 10, 10);
-            layout.spacing = 6f;
+            layout.padding = new RectOffset(12, 12, 7, 7);
+            layout.spacing = 3f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -599,17 +723,17 @@ namespace Test.Client.TrunkDuel
                 card,
                 "StageTitle",
                 string.Format(CultureInfo.InvariantCulture, "{0} · {1}{2}   {3}", stage.StageCode, stage.Name, bossTag, starDisplay),
-                17,
+                16,
                 stage.IsChapterBoss ? MythicRarityColor : theme.TextPrimary.ToColor32(),
                 FontStyle.Bold,
                 TextAnchor.MiddleLeft);
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
 
             string mechanicLine = string.IsNullOrEmpty(stage.BossMechanicName)
                 ? string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Enemy {1}★ Formation ({2} units)", stage.FormationTheme, stage.EnemyStarTier, stage.EnemyHeroIds.Count)
                 : string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Boss: {1}", stage.FormationTheme, stage.BossMechanicName);
-            Text info = CreateText(card, "StageTheme", mechanicLine, 14, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
-            info.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            Text info = CreateText(card, "StageTheme", mechanicLine, 13, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            info.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
 
             Color32 powerColor = deckPower >= stage.RecommendedPower ? theme.Accent.ToColor32() : MythicRarityColor;
             Text powerLine = CreateText(
@@ -617,21 +741,63 @@ namespace Test.Client.TrunkDuel
                 "StagePower",
                 string.Format(CultureInfo.InvariantCulture, "Recommended Power: {0} (Your Deck: {1})  ·  Reward: +{2} Shards",
                     stage.RecommendedPower, deckPower, stars == 0 ? stage.FirstClearShards : stage.RepeatClearShards),
-                13,
+                12,
                 powerColor,
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            powerLine.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            powerLine.gameObject.AddComponent<LayoutElement>().preferredHeight = 17f;
 
-            RectTransform spacer = CreateRect(card, "Spacer");
-            spacer.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            // Enemy squad portrait preview row
+            RectTransform enemyRow = CreateRect(card, "EnemyPortraits");
+            enemyRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+            HorizontalLayoutGroup enemyLayout = enemyRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            enemyLayout.spacing = 4f;
+            enemyLayout.childControlWidth = false;
+            enemyLayout.childControlHeight = false;
+            enemyLayout.childForceExpandWidth = false;
+            enemyLayout.childForceExpandHeight = false;
+            enemyLayout.childAlignment = TextAnchor.MiddleLeft;
+
+            int shownEnemies = Math.Min(6, stage.EnemyHeroIds.Count);
+            for (int e = 0; e < shownEnemies; e++)
+            {
+                if (!TrunkDuelExtendedCatalog.TryGetHero(stage.EnemyHeroIds[e], out TrunkDuelHeroSpec enemy))
+                {
+                    continue;
+                }
+
+                RectTransform thumb = CreateRect(enemyRow, "Enemy_" + enemy.Key);
+                thumb.sizeDelta = new Vector2(24f, 24f);
+                Image frame = thumb.gameObject.AddComponent<Image>();
+                frame.color = GetFactionColor(enemy.Faction);
+                frame.raycastTarget = false;
+
+                RectTransform inner = CreateRect(thumb, "Portrait");
+                inner.anchorMin = Vector2.zero;
+                inner.anchorMax = Vector2.one;
+                inner.offsetMin = new Vector2(1.5f, 1.5f);
+                inner.offsetMax = new Vector2(-1.5f, -1.5f);
+                Image portraitImg = inner.gameObject.AddComponent<Image>();
+                portraitImg.raycastTarget = false;
+                Sprite sprite = LoadHeroPortrait(enemy.PortraitResourceKey);
+                if (sprite != null)
+                {
+                    portraitImg.sprite = sprite;
+                    portraitImg.preserveAspect = true;
+                    portraitImg.color = unlocked ? Color.white : new Color(0.5f, 0.5f, 0.5f, 1f);
+                }
+                else
+                {
+                    portraitImg.color = theme.PanelElevated.ToColor32();
+                }
+            }
 
             Button challengeBtn = CreateStyledButton(
                 card,
                 "Challenge " + stage.StageCode,
-                unlocked ? (stars > 0 ? "Replay Stage" : "Launch Battle") : "Locked",
+                unlocked ? (stars > 0 ? "Replay Stage" : "Play / Battle Stage") : "Locked",
                 0f,
-                34f,
+                32f,
                 () => ExecuteStageChallenge(stage.StageNumber));
             challengeBtn.interactable = unlocked;
         }
@@ -640,18 +806,185 @@ namespace Test.Client.TrunkDuel
         {
             try
             {
+                int deckPower = session.ComputeActiveDeckPower();
                 TrunkDuelStageClearResult result = session.SimulateStageEncounter(stageNumber);
-                statusFooterText.text = result.Victory
-                    ? string.Format(CultureInfo.InvariantCulture, "Victory on {0} ({1}★) · +{2} Shards.", result.Stage.StageCode, result.StarsEarned, result.ShardsGranted)
-                    : string.Format(CultureInfo.InvariantCulture, "Defeat on {0}. Upgrade heroes, tune synergies, or draft relics to raise Deck Power.", result.Stage.StageCode);
+                lastBattleResult = result;
 
-                _ = PersistSessionAsync();
+                var unlockedHeroNames = new List<string>();
+                if (result.Victory)
+                {
+                    soundPlayer.PlayOneShot(SfxVictoryFanfare, 0.82f);
+                    AutoUnlockMilestoneHeroes(unlockedHeroNames);
+
+                    var milestones = new List<string>();
+                    if (result.FirstClear && !result.Stage.IsEndless && result.Stage.StageNumber < TrunkDuelExtendedCatalog.CampaignStageCount)
+                    {
+                        TrunkDuelStageSpec nextStage = TrunkDuelExtendedCatalog.GetStage(result.Stage.StageNumber + 1);
+                        milestones.Add("Unlocked " + nextStage.StageCode);
+                    }
+
+                    if (result.ChapterJustCleared)
+                    {
+                        milestones.Add("Chapter " + result.Stage.ChapterNumber.ToString(CultureInfo.InvariantCulture) + " Cleared + Relic Draft Ready");
+                    }
+                    else if (result.Stage.IsEndless)
+                    {
+                        milestones.Add("Relic Draft Ready");
+                    }
+
+                    if (result.EndlessJustUnlocked)
+                    {
+                        milestones.Add("Endless Tower Unlocked");
+                    }
+
+                    if (unlockedHeroNames.Count > 0)
+                    {
+                        milestones.Add("Heroes Unlocked: " + string.Join(", ", unlockedHeroNames));
+                    }
+
+                    string milestoneSuffix = milestones.Count > 0 ? "  ·  " + string.Join(" · ", milestones) : string.Empty;
+                    lastBattleSummaryHeading = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "VICTORY · {0} {1}  |  {2} (Best {3}★)  ·  +{4} Shards  ·  Life {5}  ·  {6}s{7}",
+                        result.Stage.StageCode,
+                        result.Stage.Name,
+                        FormatStars(result.StarsEarned),
+                        result.BestStars,
+                        result.ShardsGranted,
+                        result.RemainingLife,
+                        result.BattleDurationSeconds,
+                        milestoneSuffix);
+                    lastBattleBreakdown = FormatSynergyAndRelicBreakdown();
+
+                    statusFooterText.text = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Cleared {0} ({1}★) · +{2} Shards · Total ★ {3}/48{4}",
+                        result.Stage.StageCode,
+                        result.StarsEarned,
+                        result.ShardsGranted,
+                        session.TotalStars,
+                        milestoneSuffix);
+                }
+                else
+                {
+                    soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
+                    lastBattleSummaryHeading = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "DEFEAT · {0} {1}  |  Deck Power {2} vs Recommended {3}  ·  Promote heroes, tune synergies, or draft relics",
+                        result.Stage.StageCode,
+                        result.Stage.Name,
+                        deckPower,
+                        result.Stage.RecommendedPower);
+                    lastBattleBreakdown = FormatSynergyAndRelicBreakdown();
+                    statusFooterText.text = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Defeat on {0}. Deck Power {1}/{2}. Upgrade heroes, tune synergies, or draft relics.",
+                        result.Stage.StageCode,
+                        deckPower,
+                        result.Stage.RecommendedPower);
+                }
+
+                if (session.Notifications.Active != null)
+                {
+                    OnNotificationChanged(session.Notifications.Active);
+                }
+
+                RequestPersist();
                 RefreshAll();
             }
             catch (Exception error)
             {
+                soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
                 statusFooterText.text = error.Message;
             }
+        }
+
+        private void AutoUnlockMilestoneHeroes(List<string> unlockedNames)
+        {
+            IReadOnlyList<TrunkDuelHeroSpec> allHeroes = TrunkDuelExtendedCatalog.Heroes;
+            for (int i = 0; i < allHeroes.Count; i++)
+            {
+                TrunkDuelHeroSpec hero = allHeroes[i];
+                if (session.IsHeroUnlocked(hero.Id))
+                {
+                    continue;
+                }
+
+                if (session.TotalStars >= hero.UnlockStarRequirement &&
+                    session.CanUnlockHero(hero.Id, out _) &&
+                    session.TryUnlockHero(hero.Id, out _))
+                {
+                    unlockedNames.Add(hero.Name);
+                }
+            }
+        }
+
+        private int CountUnlockableHeroes()
+        {
+            int count = 0;
+            IReadOnlyList<TrunkDuelHeroSpec> allHeroes = TrunkDuelExtendedCatalog.Heroes;
+            for (int i = 0; i < allHeroes.Count; i++)
+            {
+                if (!session.IsHeroUnlocked(allHeroes[i].Id) && session.CanUnlockHero(allHeroes[i].Id, out _))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private string FormatSynergyAndRelicBreakdown()
+        {
+            IReadOnlyList<TrunkDuelActiveSynergy> activeSynergies = session.ActiveSynergies.TriggeredSynergies;
+            string synergyText;
+            if (activeSynergies.Count == 0)
+            {
+                synergyText = "None (pair 2+ matching faction/class in Roster)";
+            }
+            else
+            {
+                var names = new List<string>(activeSynergies.Count);
+                for (int i = 0; i < activeSynergies.Count; i++)
+                {
+                    names.Add(activeSynergies[i].ActiveTier.Title);
+                }
+
+                synergyText = string.Join(", ", names);
+            }
+
+            IReadOnlyList<int> equipped = session.EquippedRelicIds;
+            string relicText;
+            if (equipped.Count == 0)
+            {
+                relicText = "None";
+            }
+            else
+            {
+                int cap = Math.Min(4, equipped.Count);
+                var names = new List<string>(cap);
+                for (int i = 0; i < cap; i++)
+                {
+                    if (TrunkDuelExtendedCatalog.TryGetRelic(equipped[i], out TrunkDuelRelicSpec relic))
+                    {
+                        names.Add(relic.Name);
+                    }
+                }
+
+                relicText = string.Join(", ", names);
+                if (equipped.Count > cap)
+                {
+                    relicText += string.Format(CultureInfo.InvariantCulture, " (+{0} more)", equipped.Count - cap);
+                }
+            }
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Active Synergies ({0}): {1}  |  Relics ({2}): {3}",
+                activeSynergies.Count,
+                synergyText,
+                equipped.Count,
+                relicText);
         }
 
         private void BuildRosterTab(int deckPower)
@@ -781,12 +1114,14 @@ namespace Test.Client.TrunkDuel
                     {
                         if (session.TryPromoteHeroStar(inspected.Id, shardCost: 20))
                         {
+                            soundPlayer.PlayOneShot(SfxShopBuy, 0.74f);
                             statusFooterText.text = string.Format(CultureInfo.InvariantCulture, "Promoted {0} to {1}★!", inspected.Name, session.GetHeroStarLevel(inspected.Id));
-                            _ = PersistSessionAsync();
+                            RequestPersist();
                             RefreshAll();
                         }
                         else
                         {
+                            soundPlayer.PlayOneShot(SfxUiCancel, 0.55f);
                             statusFooterText.text = "Need 20 Shards to promote an unlocked hero below 3★.";
                         }
                     });
@@ -896,6 +1231,7 @@ namespace Test.Client.TrunkDuel
             Color32 factionColor = GetFactionColor(hero.Faction);
             Image frame = portraitBox.gameObject.AddComponent<Image>();
             frame.color = factionColor;
+            frame.raycastTarget = false;
 
             RectTransform inner = CreateRect(portraitBox, "Inner");
             inner.anchorMin = Vector2.zero;
@@ -903,6 +1239,7 @@ namespace Test.Client.TrunkDuel
             inner.offsetMin = new Vector2(2f, 2f);
             inner.offsetMax = new Vector2(-2f, -2f);
             Image innerImg = inner.gameObject.AddComponent<Image>();
+            innerImg.raycastTarget = false;
 
             Sprite portrait = LoadHeroPortrait(hero.PortraitResourceKey);
             if (portrait != null)
@@ -962,29 +1299,75 @@ namespace Test.Client.TrunkDuel
             {
                 if (session.TryUnlockHero(hero.Id, out reason))
                 {
+                    soundPlayer.PlayOneShot(SfxSynergyUnlock, 0.78f);
                     statusFooterText.text = reason;
-                    _ = PersistSessionAsync();
+                    RequestPersist();
                 }
                 else
                 {
+                    soundPlayer.PlayOneShot(SfxUiCancel, 0.55f);
                     statusFooterText.text = reason;
                 }
             }
-            else if (session.TryToggleHeroInDeck(hero.Id, out reason))
-            {
-                statusFooterText.text = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Updated Active Deck ({0}/6) · Active Synergies: {1}.",
-                    session.ActiveDeckHeroIds.Count,
-                    session.ActiveSynergies.TriggeredSynergies.Count);
-                _ = PersistSessionAsync();
-            }
             else
             {
-                statusFooterText.text = reason;
+                HashSet<string> previousSynergies = CaptureActiveSynergyKeys(session.ActiveSynergies);
+                if (session.TryToggleHeroInDeck(hero.Id, out reason))
+                {
+                    bool newlyActivated = HasNewSynergyTier(previousSynergies, session.ActiveSynergies);
+                    soundPlayer.PlayOneShot(newlyActivated ? SfxSynergyUnlock : SfxUiConfirm, newlyActivated ? 0.78f : 0.65f);
+                    statusFooterText.text = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Updated Active Deck ({0}/6) · Active Synergies: {1}.",
+                        session.ActiveDeckHeroIds.Count,
+                        session.ActiveSynergies.TriggeredSynergies.Count);
+                    RequestPersist();
+                }
+                else
+                {
+                    soundPlayer.PlayOneShot(SfxUiCancel, 0.55f);
+                    statusFooterText.text = reason;
+                }
             }
 
             RefreshAll();
+        }
+
+        private static HashSet<string> CaptureActiveSynergyKeys(TrunkDuelSynergyEvaluation evaluation)
+        {
+            var keys = new HashSet<string>(StringComparer.Ordinal);
+            if (evaluation == null)
+            {
+                return keys;
+            }
+
+            for (int i = 0; i < evaluation.TriggeredSynergies.Count; i++)
+            {
+                TrunkDuelActiveSynergy active = evaluation.TriggeredSynergies[i];
+                keys.Add(active.Definition.Id + ":" + active.ActiveTier.RequiredCount.ToString(CultureInfo.InvariantCulture));
+            }
+
+            return keys;
+        }
+
+        private static bool HasNewSynergyTier(HashSet<string> previousKeys, TrunkDuelSynergyEvaluation current)
+        {
+            if (current == null)
+            {
+                return false;
+            }
+
+            for (int i = 0; i < current.TriggeredSynergies.Count; i++)
+            {
+                TrunkDuelActiveSynergy active = current.TriggeredSynergies[i];
+                string key = active.Definition.Id + ":" + active.ActiveTier.RequiredCount.ToString(CultureInfo.InvariantCulture);
+                if (!previousKeys.Contains(key))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private void BuildRelicsTab()
@@ -1009,6 +1392,7 @@ namespace Test.Client.TrunkDuel
 
             CreateStyledButton(topBar, "RollDraft", "Roll 3-Choice Relic Draft", 220f, 38f, () =>
             {
+                soundPlayer.PlayOneShot(SfxShopReroll, 0.70f);
                 session.RollRelicDraftChoices(3);
                 statusFooterText.text = string.Format(CultureInfo.InvariantCulture, "Rolled deterministic 3-Choice Relic Draft (Seed {0}, Round {1}).", session.DraftSeed, session.DraftRound);
                 RefreshAll();
@@ -1016,9 +1400,10 @@ namespace Test.Client.TrunkDuel
 
             CreateStyledButton(topBar, "ClearRunRelics", "Reset Equipped Relics", 190f, 38f, () =>
             {
+                soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
                 session.ClearEquippedRelics();
                 statusFooterText.text = "Cleared equipped run relics.";
-                _ = PersistSessionAsync();
+                RequestPersist();
                 RefreshAll();
             }, isDanger: true);
 
@@ -1128,8 +1513,9 @@ namespace Test.Client.TrunkDuel
             {
                 if (session.TryPickDraftRelic(relic.Id, out TrunkDuelRelicSpec picked))
                 {
+                    soundPlayer.PlayOneShot(SfxShopBuy, 0.75f);
                     statusFooterText.text = string.Format(CultureInfo.InvariantCulture, "Equipped [{0}] {1}. New Deck Power: {2}.", picked.Rarity, picked.Name, session.ComputeActiveDeckPower());
-                    _ = PersistSessionAsync();
+                    RequestPersist();
                     RefreshAll();
                 }
             });
