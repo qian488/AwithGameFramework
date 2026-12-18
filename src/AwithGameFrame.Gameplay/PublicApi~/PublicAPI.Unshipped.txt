@@ -84,3 +84,131 @@ AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.MinDistance.get -> float
 AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.Position.get -> AwithGameFrame.Gameplay.Audio.AudioPosition
 AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.SpatialAudioSettings(AwithGameFrame.Gameplay.Audio.AudioPosition position, float spatialBlend = 1, float minDistance = 1, float maxDistance = 30) -> void
 AwithGameFrame.Gameplay.Audio.SpatialAudioSettings.SpatialBlend.get -> float
+AwithGameFrame.Extensions.Presentation.NotificationMessage
+AwithGameFrame.Extensions.Presentation.NotificationMessage.Body.get -> string
+AwithGameFrame.Extensions.Presentation.NotificationMessage.DedupKey.get -> string
+AwithGameFrame.Extensions.Presentation.NotificationMessage.DurationSeconds.get -> double
+AwithGameFrame.Extensions.Presentation.NotificationMessage.NotificationMessage(string title, string body = null, AwithGameFrame.Extensions.Presentation.NotificationSeverity severity = AwithGameFrame.Extensions.Presentation.NotificationSeverity.Info, double durationSeconds = 2.6, string dedupKey = null) -> void
+AwithGameFrame.Extensions.Presentation.NotificationMessage.Severity.get -> AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.NotificationMessage.Title.get -> string
+AwithGameFrame.Extensions.Presentation.NotificationQueue
+AwithGameFrame.Extensions.Presentation.NotificationQueue.Active.get -> AwithGameFrame.Extensions.Presentation.NotificationMessage
+AwithGameFrame.Extensions.Presentation.NotificationQueue.Changed -> System.Action<AwithGameFrame.Extensions.Presentation.NotificationMessage>
+AwithGameFrame.Extensions.Presentation.NotificationQueue.Clear() -> void
+AwithGameFrame.Extensions.Presentation.NotificationQueue.DismissCurrent() -> void
+AwithGameFrame.Extensions.Presentation.NotificationQueue.Enqueue(AwithGameFrame.Extensions.Presentation.NotificationMessage message) -> bool
+AwithGameFrame.Extensions.Presentation.NotificationQueue.NotificationQueue(int maxPending = 16) -> void
+AwithGameFrame.Extensions.Presentation.NotificationQueue.PendingCount.get -> int
+AwithGameFrame.Extensions.Presentation.NotificationQueue.RemainingSeconds.get -> double
+AwithGameFrame.Extensions.Presentation.NotificationQueue.Tick(double deltaSeconds) -> void
+AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.NotificationSeverity.Error = 3 -> AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.NotificationSeverity.Info = 0 -> AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.NotificationSeverity.Success = 1 -> AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.NotificationSeverity.Warning = 2 -> AwithGameFrame.Extensions.Presentation.NotificationSeverity
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.Equals(AwithGameFrame.Extensions.Presentation.SafeAreaBounds other) -> bool
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.MaxX.get -> float
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.MaxY.get -> float
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.MinX.get -> float
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.MinY.get -> float
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.SafeAreaBounds() -> void
+AwithGameFrame.Extensions.Presentation.SafeAreaBounds.SafeAreaBounds(float minX, float minY, float maxX, float maxY) -> void
+override AwithGameFrame.Extensions.Presentation.SafeAreaBounds.Equals(object obj) -> bool
+override AwithGameFrame.Extensions.Presentation.SafeAreaBounds.GetHashCode() -> int
+static AwithGameFrame.Extensions.Presentation.SafeAreaBounds.Full.get -> AwithGameFrame.Extensions.Presentation.SafeAreaBounds
+static AwithGameFrame.Extensions.Presentation.SafeAreaBounds.operator !=(AwithGameFrame.Extensions.Presentation.SafeAreaBounds left, AwithGameFrame.Extensions.Presentation.SafeAreaBounds right) -> bool
+static AwithGameFrame.Extensions.Presentation.SafeAreaBounds.operator ==(AwithGameFrame.Extensions.Presentation.SafeAreaBounds left, AwithGameFrame.Extensions.Presentation.SafeAreaBounds right) -> bool
+AwithGameFrame.Extensions.Presentation.SafeAreaRules
+static AwithGameFrame.Extensions.Presentation.SafeAreaRules.ComputeNormalizedBounds(int screenWidth, int screenHeight, float safeX, float safeY, float safeWidth, float safeHeight) -> AwithGameFrame.Extensions.Presentation.SafeAreaBounds
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.BudgetMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.FrameBudgetMonitor(int windowSize = 120, double budgetMs = 16.67) -> void
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.GetSnapshot() -> AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.Record(double frameSeconds, long allocatedBytesDelta = 0) -> void
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.Reset() -> void
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.SampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetMonitor.WindowSize.get -> int
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.AverageFps.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.AverageMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.BudgetMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.FrameBudgetSnapshot(int sampleCount, double averageMs, double p95Ms, double p99Ms, double maxMs, double averageFps, long totalAllocatedBytesDelta, int overBudgetFrames, double budgetMs) -> void
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.IsOverBudget.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.MaxMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.OverBudgetFrames.get -> int
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.P95Ms.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.P99Ms.get -> double
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.SampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.FrameBudgetSnapshot.TotalAllocatedBytesDelta.get -> long
+AwithGameFrame.Gameplay.Effects.ActiveStatusEffect
+AwithGameFrame.Gameplay.Effects.ActiveStatusEffect.RemainingSeconds.get -> double
+AwithGameFrame.Gameplay.Effects.ActiveStatusEffect.SourceId.get -> string
+AwithGameFrame.Gameplay.Effects.ActiveStatusEffect.Spec.get -> AwithGameFrame.Gameplay.Effects.StatusEffectSpec
+AwithGameFrame.Gameplay.Effects.ActiveStatusEffect.Stacks.get -> int
+AwithGameFrame.Gameplay.Effects.CooldownTracker
+AwithGameFrame.Gameplay.Effects.CooldownTracker.ActiveCount.get -> int
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Clear() -> void
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Completed -> System.Action<string>
+AwithGameFrame.Gameplay.Effects.CooldownTracker.CooldownTracker() -> void
+AwithGameFrame.Gameplay.Effects.CooldownTracker.IsReady(string key) -> bool
+AwithGameFrame.Gameplay.Effects.CooldownTracker.NormalizedRemaining(string key) -> float
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Reduce(string key, double seconds) -> void
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Remaining(string key) -> double
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Reset(string key) -> bool
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Start(string key, double durationSeconds) -> void
+AwithGameFrame.Gameplay.Effects.CooldownTracker.Tick(double deltaSeconds) -> void
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Applied -> System.Action<AwithGameFrame.Gameplay.Effects.ActiveStatusEffect>
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Apply(AwithGameFrame.Gameplay.Effects.StatusEffectSpec spec, int stacks = 1, string sourceId = null) -> AwithGameFrame.Gameplay.Effects.ActiveStatusEffect
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Clear() -> void
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Count.get -> int
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.DispelByTag(string tag) -> int
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Expired -> System.Action<AwithGameFrame.Gameplay.Effects.ActiveStatusEffect>
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.GetAll() -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Effects.ActiveStatusEffect>
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.GetStacks(string effectId) -> int
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Has(string effectId) -> bool
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Remove(string effectId) -> bool
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Removed -> System.Action<AwithGameFrame.Gameplay.Effects.ActiveStatusEffect>
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.StatusEffectContainer(AwithGameFrame.Gameplay.Stats.StatCollection stats = null) -> void
+AwithGameFrame.Gameplay.Effects.StatusEffectContainer.Tick(double deltaSeconds) -> void
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.DurationSeconds.get -> double
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.Id.get -> string
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.IsPermanent.get -> bool
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.MaxStacks.get -> int
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.ModifiersPerStack.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Stats.StatModifier>
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.StackPolicy.get -> AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.StatusEffectSpec(string id, double durationSeconds, int maxStacks = 1, AwithGameFrame.Gameplay.Effects.StatusStackPolicy stackPolicy = AwithGameFrame.Gameplay.Effects.StatusStackPolicy.RefreshDuration, System.Collections.Generic.IReadOnlyList<string> tags = null, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Stats.StatModifier> modifiersPerStack = null) -> void
+AwithGameFrame.Gameplay.Effects.StatusEffectSpec.Tags.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Effects.StatusStackPolicy.AddStackAndRefresh = 1 -> AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Effects.StatusStackPolicy.ExtendDuration = 2 -> AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Effects.StatusStackPolicy.IgnoreIfPresent = 3 -> AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Effects.StatusStackPolicy.RefreshDuration = 0 -> AwithGameFrame.Gameplay.Effects.StatusStackPolicy
+AwithGameFrame.Gameplay.Stats.StatCollection
+AwithGameFrame.Gameplay.Stats.StatCollection.AddOrReplaceModifier(AwithGameFrame.Gameplay.Stats.StatModifier modifier) -> void
+AwithGameFrame.Gameplay.Stats.StatCollection.Changed -> System.Action<string, float>
+AwithGameFrame.Gameplay.Stats.StatCollection.ClearModifiers() -> void
+AwithGameFrame.Gameplay.Stats.StatCollection.Contains(string statKey) -> bool
+AwithGameFrame.Gameplay.Stats.StatCollection.Count.get -> int
+AwithGameFrame.Gameplay.Stats.StatCollection.GetBase(string statKey, float defaultValue = 0) -> float
+AwithGameFrame.Gameplay.Stats.StatCollection.GetValue(string statKey, float defaultValue = 0) -> float
+AwithGameFrame.Gameplay.Stats.StatCollection.ModifierCount.get -> int
+AwithGameFrame.Gameplay.Stats.StatCollection.RemoveModifier(string modifierId) -> bool
+AwithGameFrame.Gameplay.Stats.StatCollection.RemoveModifiersBySource(string source) -> int
+AwithGameFrame.Gameplay.Stats.StatCollection.SetBase(string statKey, float baseValue, float? minValue = null, float? maxValue = null) -> void
+AwithGameFrame.Gameplay.Stats.StatCollection.StatCollection() -> void
+AwithGameFrame.Gameplay.Stats.StatModifier
+AwithGameFrame.Gameplay.Stats.StatModifier.Id.get -> string
+AwithGameFrame.Gameplay.Stats.StatModifier.Mode.get -> AwithGameFrame.Gameplay.Stats.StatModifierMode
+AwithGameFrame.Gameplay.Stats.StatModifier.Priority.get -> int
+AwithGameFrame.Gameplay.Stats.StatModifier.Source.get -> string
+AwithGameFrame.Gameplay.Stats.StatModifier.StatKey.get -> string
+AwithGameFrame.Gameplay.Stats.StatModifier.StatModifier(string id, string statKey, AwithGameFrame.Gameplay.Stats.StatModifierMode mode, float value, string source = null, int priority = 0) -> void
+AwithGameFrame.Gameplay.Stats.StatModifier.Value.get -> float
+AwithGameFrame.Gameplay.Stats.StatModifierMode
+AwithGameFrame.Gameplay.Stats.StatModifierMode.Flat = 0 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
+AwithGameFrame.Gameplay.Stats.StatModifierMode.Override = 3 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
+AwithGameFrame.Gameplay.Stats.StatModifierMode.PercentAdd = 1 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
+AwithGameFrame.Gameplay.Stats.StatModifierMode.PercentMultiply = 2 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
