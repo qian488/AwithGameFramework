@@ -2,7 +2,8 @@
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
     [string]$OutputDirectory,
-    [switch]$IncludeGodot
+    [switch]$IncludeGodot,
+    [switch]$IncludeSuites
 )
 
 $ErrorActionPreference = 'Stop'
@@ -32,6 +33,10 @@ $projects = @(
 )
 if ($IncludeGodot) {
     $projects += @{ Path = 'adapters/godot/AwithGameFrame.Godot.csproj'; ExpectSymbols = $true }
+}
+if ($IncludeSuites) {
+    $projects += @{ Path = 'suites/AwithGameFrame.Simulation/AwithGameFrame.Simulation.csproj'; ExpectSymbols = $true }
+    $projects += @{ Path = 'suites/AwithGameFrame.Server.Cluster/AwithGameFrame.Server.Cluster.csproj'; ExpectSymbols = $true }
 }
 
 $manifestItems = @()

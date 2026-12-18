@@ -120,6 +120,36 @@ jobs:
           name: framework-validation-${{ matrix.os }}
           path: artifacts/TestResults
 
+  layer4-suites:
+    needs: quality-gate
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: |
+            8.0.x
+            9.0.x
+      - name: Verify Layer 4 suite boundaries, formatting, build, and tests
+        shell: pwsh
+        run: ./tools/verify-suites.ps1 -Configuration Release -CheckFormat
+      - name: Pack and verify Layer 4 NuGet packages in external consumer
+        shell: pwsh
+        run: ./tools/verify-packages.ps1 -Configuration Release -IncludeSuites
+      - name: Publish Layer 4 TRX summary and failure annotations
+        if: always()
+        shell: pwsh
+        run: ./tools/report-trx-summary.ps1 -ResultsDirectory artifacts/TestResults -Title "Layer 4 Suites (${{ matrix.os }})"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: layer4-suites-validation-${{ matrix.os }}
+          path: artifacts/TestResults
+
   workspace-template-probe:
     needs: quality-gate
     runs-on: windows-latest

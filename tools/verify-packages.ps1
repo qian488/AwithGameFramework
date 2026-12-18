@@ -1,7 +1,8 @@
 [CmdletBinding()]
 param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Release',
-    [switch]$IncludeGodot
+    [switch]$IncludeGodot,
+    [switch]$IncludeSuites
 )
 
 $ErrorActionPreference = 'Stop'
@@ -19,11 +20,15 @@ $consumerDir = Join-Path ([IO.Path]::GetTempPath()) "AwithPackageConsumer-$runId
 $utf8 = [Text.UTF8Encoding]::new($false)
 
 try {
-    & (Join-Path $PSScriptRoot 'pack-packages.ps1') -Configuration $Configuration -OutputDirectory $feedDir -IncludeGodot:$IncludeGodot
+    & (Join-Path $PSScriptRoot 'pack-packages.ps1') -Configuration $Configuration -OutputDirectory $feedDir -IncludeGodot:$IncludeGodot -IncludeSuites:$IncludeSuites
 
     $portableIds = @('AwithGameFrame.Core', 'AwithGameFrame.Data', 'AwithGameFrame.Gameplay', 'AwithGameFrame.Networking')
     $toolIds = @('AwithGameFrame.Analyzers', 'AwithGameFrame.Cli')
-    $allIds = if ($IncludeGodot) { $portableIds + $toolIds + @('AwithGameFrame.Godot') } else { $portableIds + $toolIds }
+    $suitePortableIds = if ($IncludeSuites) { ,@('AwithGameFrame.Simulation') } else { ,@() }
+    $suiteServerIds = if ($IncludeSuites) { ,@('AwithGameFrame.Server.Cluster') } else { ,@() }
+    $allIds = @($portableIds) + @($toolIds)
+    if ($IncludeGodot) { $allIds += @('AwithGameFrame.Godot') }
+    if ($IncludeSuites) { $allIds += @('AwithGameFrame.Simulation', 'AwithGameFrame.Server.Cluster') }
 
     Write-Host 'Inspecting NuGet package archive contents...'
     foreach ($id in $allIds) {
@@ -36,10 +41,16 @@ try {
                     throw "Package $id is missing required entry '$required'."
                 }
             }
-            if ($portableIds -contains $id) {
+            if (($portableIds -contains $id) -or ($suitePortableIds -contains $id)) {
                 foreach ($libEntry in @("lib/netstandard2.1/$id.dll", "lib/netstandard2.1/$id.xml")) {
                     if ($entries -notcontains $libEntry) {
                         throw "Portable package $id is missing '$libEntry'."
+                    }
+                }
+            } elseif ($suiteServerIds -contains $id) {
+                foreach ($libEntry in @("lib/net8.0/$id.dll", "lib/net8.0/$id.xml")) {
+                    if ($entries -notcontains $libEntry) {
+                        throw "Server suite package $id is missing '$libEntry'."
                     }
                 }
             } elseif ($id -eq 'AwithGameFrame.Analyzers') {
@@ -315,6 +326,80 @@ namespace Sample.Domain
     $manifestContent = Get-Content -LiteralPath $externalManifest -Raw
     if ($manifestContent -notmatch 'com\.awithgameframe\.unity\.verification' -or $manifestContent -notmatch 'file:') {
         throw "awith upm link did not write expected local file: dependency. Manifest:`n$manifestContent"
+    }
+
+    if ($IncludeSuites) {
+        Write-Host 'Verifying Layer 4 suites external NuGet consumer...'
+        $suiteConsumerDir = Join-Path $consumerDir 'SuitesConsumer'
+        [IO.Directory]::CreateDirectory($suiteConsumerDir) | Out-Null
+        $suiteCsproj = @"
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="AwithGameFrame.Simulation" Version="$version" />
+    <PackageReference Include="AwithGameFrame.Server.Cluster" Version="$version" />
+  </ItemGroup>
+</Project>
+"@
+        $suiteProjectPath = Join-Path $suiteConsumerDir 'SuitesConsumer.csproj'
+        [IO.File]::WriteAllText($suiteProjectPath, $suiteCsproj, $utf8)
+        $suiteProgramCs = @'
+using System;
+using System.Text;
+using System.Threading.Tasks;
+using AwithGameFrame.Core.Hosting;
+using AwithGameFrame.Server.Cluster.Battle;
+using AwithGameFrame.Server.Cluster.Logic;
+using AwithGameFrame.Server.Cluster.Topology;
+using AwithGameFrame.Simulation;
+
+internal static class Program
+{
+    public static async Task<int> Main()
+    {
+        var world = new SimulationWorld(stepMilliseconds: 33, seed: 7UL);
+        EntityId entity = world.CreateEntity();
+        world.Step();
+        if (!world.IsAlive(entity) || world.Tick != 1)
+            throw new InvalidOperationException("SimulationWorld probe failed.");
+
+        var host = new GameHost();
+        host.AddModule(new FixedStepSimulationModule(world));
+        await host.StartAsync();
+        host.Tick(0.04);
+        await host.StopAsync();
+        if (world.Tick != 2)
+            throw new InvalidOperationException("FixedStepSimulationModule probe failed.");
+
+        DateTimeOffset now = DateTimeOffset.UtcNow;
+        byte[] secret = Encoding.UTF8.GetBytes("external-suite-consumer-secret!!");
+        var registry = new InMemoryClusterRegistry();
+        var ledger = new InMemorySettlementLedger();
+        await using var battle = new BattleNodeCoordinator("battle-ext", "ws://127.0.0.1:7100", 4, secret, registry, ledger, shardCount: 1, tickRate: 30);
+        await battle.StartAsync(now);
+        string token = battle.IssueAdmissionToken("room-ext", "player-ext", 0, now.AddMinutes(5));
+        if (!battle.TryVerifyAdmission(token, now, out ClusterAdmissionClaim claim) || claim.PlayerId != "player-ext")
+            throw new InvalidOperationException("ClusterAdmissionToken probe failed.");
+
+        Console.WriteLine("SUITES_PACKAGE_CONSUMER_PASSED");
+        return 0;
+    }
+}
+'@
+        [IO.File]::WriteAllText((Join-Path $suiteConsumerDir 'Program.cs'), $suiteProgramCs, $utf8)
+        & dotnet restore $suiteProjectPath --packages $packagesCache --configfile $nugetConfigPath --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Suites consumer restore failed (exit $LASTEXITCODE)." }
+        & dotnet build $suiteProjectPath --no-restore --configuration $Configuration --nologo
+        if ($LASTEXITCODE -ne 0) { throw "Suites consumer build failed (exit $LASTEXITCODE)." }
+        $suiteOut = (& dotnet run --project $suiteProjectPath --no-build --configuration $Configuration | Out-String)
+        if ($LASTEXITCODE -ne 0 -or $suiteOut -notmatch 'SUITES_PACKAGE_CONSUMER_PASSED') {
+            throw "Suites consumer run failed (exit=$LASTEXITCODE). Output:`n$suiteOut"
+        }
     }
 
     Write-Host "External package verification passed (version $version, packages: $($allIds -join ', '))."

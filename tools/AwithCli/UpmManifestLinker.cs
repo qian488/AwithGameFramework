@@ -45,7 +45,8 @@ namespace AwithGameFrame.Cli
             new UpmPackageDescriptor("unity-verification", "com.awithgameframe.unity.verification", "adapters/unity-verification"),
             new UpmPackageDescriptor("unity-addressables", "com.awithgameframe.unity.addressables", "adapters/unity-addressables"),
             new UpmPackageDescriptor("unity-hybridclr", "com.awithgameframe.unity.hybridclr", "adapters/unity-hybridclr"),
-            new UpmPackageDescriptor("unity-sqlite", "com.awithgameframe.unity.sqlite", "adapters/unity-sqlite")
+            new UpmPackageDescriptor("unity-sqlite", "com.awithgameframe.unity.sqlite", "adapters/unity-sqlite"),
+            new UpmPackageDescriptor("simulation", "com.awithgameframe.simulation", "suites/AwithGameFrame.Simulation")
         };
 
         private static readonly string[] DefaultAliases = { "core", "data", "gameplay", "unity", "unity-verification" };
