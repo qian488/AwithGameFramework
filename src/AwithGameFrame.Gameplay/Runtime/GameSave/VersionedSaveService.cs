@@ -156,6 +156,34 @@ namespace AwithGameFrame.Extensions.GameSave
             return slots.AsReadOnly();
         }
 
+        /// <summary>
+        /// Verifies the checksummed save envelope and returns stored metadata without running migrations or modifying disk.
+        /// Falls back to reading the backup envelope when the primary file is missing or corrupted; returns null if neither is valid.
+        /// </summary>
+        public async Task<SaveMetadata> TryReadMetadataAsync(int slotIndex, CancellationToken cancellationToken = default)
+        {
+            var path = GetFilePath(slotIndex);
+            var gate = SaveFileGates.ForPath(path);
+            await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (File.Exists(path))
+                {
+                    try { return Decode(ReadBytes(path), slotIndex).Metadata; }
+                    catch (InvalidDataException) { }
+                }
+                var backupPath = path + ".bak";
+                if (File.Exists(backupPath))
+                {
+                    try { return Decode(ReadBytes(backupPath), slotIndex).Metadata; }
+                    catch (InvalidDataException) { }
+                }
+                return null;
+            }
+            finally { gate.Release(); }
+        }
+
         private async Task<Snapshot> ReadSnapshotAsync(string path, int slotIndex, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();

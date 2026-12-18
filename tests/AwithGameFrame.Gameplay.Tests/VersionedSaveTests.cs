@@ -256,6 +256,36 @@ namespace AwithGameFrame.Tests.Unit
             Assert.That(Directory.Exists(directory), Is.False);
         }
 
+        [Test]
+        public async Task TryReadMetadataAsync_InspectsVersionWithoutMigratingAndFallsBackToHealthyBackup()
+        {
+            var v1 = new VersionedSaveService<OldProgress>(directory, serializer, 1);
+            await v1.SaveAsync(2, new OldProgress { Experience = 25 }, "legacy v1");
+            await v1.SaveAsync(2, new OldProgress { Experience = 50 }, "legacy v1 latest");
+            byte[] primaryBefore = File.ReadAllBytes(v1.GetFilePath(2));
+            byte[] backupBefore = File.ReadAllBytes(v1.GetFilePath(2) + ".bak");
+
+            var v2 = new VersionedSaveService<Progress>(directory, serializer, 2);
+            var peeked = await v2.TryReadMetadataAsync(2);
+            Assert.That(peeked, Is.Not.Null);
+            Assert.That(peeked.SchemaVersion, Is.EqualTo(1));
+            Assert.That(peeked.Description, Is.EqualTo("legacy v1 latest"));
+            Assert.That(File.ReadAllBytes(v1.GetFilePath(2)), Is.EqualTo(primaryBefore));
+            Assert.That(File.ReadAllBytes(v1.GetFilePath(2) + ".bak"), Is.EqualTo(backupBefore));
+
+            // Corrupt primary; TryReadMetadataAsync must read backup read-only without rewriting primary.
+            File.WriteAllBytes(v1.GetFilePath(2), new byte[] { 1, 2, 3 });
+            var fromBackup = await v2.TryReadMetadataAsync(2);
+            Assert.That(fromBackup, Is.Not.Null);
+            Assert.That(fromBackup.Description, Is.EqualTo("legacy v1"));
+            Assert.That(File.ReadAllBytes(v1.GetFilePath(2)), Is.EqualTo(new byte[] { 1, 2, 3 }));
+
+            // Missing slot or both corrupt returns null.
+            Assert.That(await v2.TryReadMetadataAsync(3), Is.Null);
+            File.WriteAllBytes(v1.GetFilePath(2) + ".bak", new byte[] { 4, 5, 6 });
+            Assert.That(await v2.TryReadMetadataAsync(2), Is.Null);
+        }
+
         private VersionedSaveService<Progress> NewService() => new VersionedSaveService<Progress>(directory, serializer, 1);
 
         public sealed class Progress { public int Level; }
