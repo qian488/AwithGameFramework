@@ -1,0 +1,1 @@
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.TryReadMetadataAsync(int slotIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.GameSave.SaveMetadata>
