@@ -17,6 +17,15 @@ namespace AwithGameFrame.Unity.Presentation
             this.root = root != null ? root : throw new ArgumentNullException(nameof(root));
         }
 
+        /// <summary>Gets the currently remembered selectable control if it is still active, interactable, and owned by this scope.</summary>
+        public Selectable Current => IsAvailable(previous) ? previous : null;
+
+        /// <summary>Explicitly remembers <paramref name="control"/> as the preferred restore target when it belongs to this scope.</summary>
+        public void Remember(Selectable control)
+        {
+            if (IsAvailable(control)) previous = control;
+        }
+
         /// <summary>Retains or restores selection, then tries the fallback and finally the first available control.</summary>
         public void Restore(EventSystem events, Selectable fallback = null, bool reset = false)
         {
@@ -34,8 +43,8 @@ namespace AwithGameFrame.Unity.Presentation
             if (!IsAvailable(previous))
                 previous = IsAvailable(fallback) ? fallback : root.GetComponentsInChildren<Selectable>().FirstOrDefault(IsAvailable);
 
-            if (previous != null) events.SetSelectedGameObject(previous.gameObject);
-            else if (Owns(selected)) events.SetSelectedGameObject(null);
+            if (previous != null) SetSelection(events, previous.gameObject);
+            else if (Owns(selected)) SetSelection(events, null);
         }
 
         /// <summary>Remembers and releases any selection owned by this hierarchy.</summary>
@@ -44,7 +53,7 @@ namespace AwithGameFrame.Unity.Presentation
             if (events == null || !Owns(events.currentSelectedGameObject)) return;
             var current = events.currentSelectedGameObject.GetComponent<Selectable>();
             if (IsAvailable(current)) previous = current;
-            events.SetSelectedGameObject(null);
+            SetSelection(events, null);
         }
 
         /// <summary>Moves to the next or previous available control in hierarchy order, wrapping at the ends.</summary>
@@ -60,10 +69,18 @@ namespace AwithGameFrame.Unity.Presentation
 
             var selected = events.currentSelectedGameObject;
             int index = Array.FindIndex(available, control => control.gameObject == selected);
+            if (index < 0 && IsAvailable(previous))
+                index = Array.IndexOf(available, previous);
             if (index < 0) index = backwards ? 0 : -1;
             int direction = backwards ? -1 : 1;
             previous = available[(index + direction + available.Length) % available.Length];
-            events.SetSelectedGameObject(previous.gameObject);
+            SetSelection(events, previous.gameObject);
+        }
+
+        private static void SetSelection(EventSystem events, GameObject target)
+        {
+            if (events == null || events.alreadySelecting) return;
+            events.SetSelectedGameObject(target);
         }
 
         private bool Owns(GameObject target) => target != null && root != null && target.transform.IsChildOf(root);
