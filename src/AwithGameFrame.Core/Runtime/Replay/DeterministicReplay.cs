@@ -84,6 +84,14 @@ namespace AwithGameFrame.Core.Replay
 
         /// <summary>Gets optional diagnostic detail for logging or inspection.</summary>
         public string Detail { get; }
+
+        /// <summary>Returns a concise single-line diagnostic summary of this divergence.</summary>
+        public override string ToString()
+        {
+            string recorded = RecordedTick.HasValue ? RecordedTick.Value.ToString(System.Globalization.CultureInfo.InvariantCulture) : "null";
+            string summary = $"[{Reason}] expectedTick={ExpectedTick} recordedTick={recorded} simulatedTick={SimulatedTick} expectedHash={ExpectedHash ?? "<null>"} actualHash={ActualHash ?? "<null>"}";
+            return string.IsNullOrWhiteSpace(Detail) ? summary : summary + " detail=" + Detail;
+        }
     }
 
     /// <summary>Bounded append-only frame log paired with format version and rules fingerprint metadata.</summary>
@@ -123,11 +131,21 @@ namespace AwithGameFrame.Core.Replay
         /// <summary>Gets whether the log has reached <see cref="MaxFrames"/>.</summary>
         public bool IsFull => frames.Count >= MaxFrames;
 
-        /// <summary>Appends <paramref name="frame"/> if capacity remains; returns false when full.</summary>
+        /// <summary>Gets the number of frames rejected by <see cref="TryAppend"/> after reaching <see cref="MaxFrames"/>.</summary>
+        public int DroppedCount { get; private set; }
+
+        /// <summary>Gets whether one or more frames were dropped due to capacity limits.</summary>
+        public bool IsTruncated => DroppedCount > 0;
+
+        /// <summary>Appends <paramref name="frame"/> if capacity remains; returns false and increments <see cref="DroppedCount"/> when full.</summary>
         public bool TryAppend(TFrame frame)
         {
             if (frame == null) throw new ArgumentNullException(nameof(frame));
-            if (frames.Count >= MaxFrames) return false;
+            if (frames.Count >= MaxFrames)
+            {
+                DroppedCount++;
+                return false;
+            }
             frames.Add(frame);
             return true;
         }
@@ -156,6 +174,9 @@ namespace AwithGameFrame.Core.Replay
         /// <summary>Gets the state hash after the latest verified step.</summary>
         public string CurrentStateHash { get; private set; }
 
+        /// <summary>Gets the first divergence recorded by this verifier, or null if all verified steps matched.</summary>
+        public ReplayDivergence FirstDivergence { get; private set; }
+
         /// <summary>
         /// Verifies one continuous tick step against <paramref name="recordedTick"/> and <paramref name="expectedHash"/>.
         /// Returns null on match, or a <see cref="ReplayDivergence"/> describing the first error.
@@ -169,21 +190,21 @@ namespace AwithGameFrame.Core.Replay
             int nextTick = CurrentTick + 1;
             if (!recordedTick.HasValue || recordedTick.Value != nextTick)
             {
-                return new ReplayDivergence("NonContinuousTick", nextTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash);
+                return Record(new ReplayDivergence("NonContinuousTick", nextTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash));
             }
 
             var step = stepAndHash(nextTick);
             if (!step.Valid)
             {
                 string reason = string.IsNullOrWhiteSpace(step.InvalidReason) ? "InvalidInput" : step.InvalidReason;
-                return new ReplayDivergence(reason, nextTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash);
+                return Record(new ReplayDivergence(reason, nextTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash));
             }
 
             CurrentTick = nextTick;
             CurrentStateHash = step.StateHash;
             if (!string.Equals(step.StateHash, expectedHash, StringComparison.Ordinal))
             {
-                return new ReplayDivergence("StateMismatch", nextTick, recordedTick, CurrentTick, expectedHash, step.StateHash);
+                return Record(new ReplayDivergence("StateMismatch", nextTick, recordedTick, CurrentTick, expectedHash, step.StateHash));
             }
 
             return null;
@@ -204,7 +225,7 @@ namespace AwithGameFrame.Core.Replay
             if (applyAndHash == null) throw new ArgumentNullException(nameof(applyAndHash));
             if (recordedTick < CurrentTick || recordedTick > maxTick)
             {
-                return new ReplayDivergence("TickOutOfRange", CurrentTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash);
+                return Record(new ReplayDivergence("TickOutOfRange", CurrentTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash));
             }
 
             while (CurrentTick < recordedTick)
@@ -217,16 +238,22 @@ namespace AwithGameFrame.Core.Replay
             if (!applied.Valid)
             {
                 string reason = string.IsNullOrWhiteSpace(applied.InvalidReason) ? "CommandRejected" : applied.InvalidReason;
-                return new ReplayDivergence(reason, recordedTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash);
+                return Record(new ReplayDivergence(reason, recordedTick, recordedTick, CurrentTick, expectedHash, CurrentStateHash));
             }
 
             CurrentStateHash = applied.StateHash;
             if (!string.Equals(applied.StateHash, expectedHash, StringComparison.Ordinal))
             {
-                return new ReplayDivergence("StateMismatch", recordedTick, recordedTick, CurrentTick, expectedHash, applied.StateHash);
+                return Record(new ReplayDivergence("StateMismatch", recordedTick, recordedTick, CurrentTick, expectedHash, applied.StateHash));
             }
 
             return null;
+        }
+
+        private ReplayDivergence Record(ReplayDivergence divergence)
+        {
+            if (FirstDivergence == null) FirstDivergence = divergence;
+            return divergence;
         }
     }
 }
