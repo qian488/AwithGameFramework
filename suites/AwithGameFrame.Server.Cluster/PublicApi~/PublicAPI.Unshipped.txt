@@ -1,0 +1,182 @@
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.AllocateRoomAsync(string roomId, System.Action<AwithGameFrame.Core.Hosting.GameHost> configureHost, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation>
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.BattleNodeCoordinator(string nodeId, string endpoint, int capacity, byte[] signingSecret, AwithGameFrame.Server.Cluster.Topology.IClusterRegistry registry, AwithGameFrame.Server.Cluster.Logic.ISettlementLedger settlementLedger, int shardCount = 2, int tickRate = 30, int maxConsecutiveFaults = 3, System.TimeSpan? maxRoomDuration = null) -> void
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.CloseRoomAsync(string roomId, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.DispatchToRoomAsync(string roomId, System.Action<AwithGameFrame.Core.Hosting.GameHost> action, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.Endpoint.get -> string
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.IssueAdmissionToken(string roomId, string playerId, int seat, System.DateTimeOffset expiresUtc) -> string
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.NodeId.get -> string
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.Pool.get -> AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.ReportHeartbeatAsync(System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.StartAsync(System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.SubmitSettlementAsync(AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Battle.BattleNodeCoordinator.TryVerifyAdmission(string token, System.DateTimeOffset utcNow, out AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim claim) -> bool
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.BattleNodeId.get -> string
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.BattleRoomAllocation(string roomId, string battleNodeId, string endpoint, int shardIndex, System.DateTimeOffset createdUtc) -> void
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.CreatedUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.Endpoint.get -> string
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.RoomId.get -> string
+AwithGameFrame.Server.Cluster.Battle.BattleRoomAllocation.ShardIndex.get -> int
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.BattleNodeId.get -> string
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.ClusterAdmissionClaim(string roomId, string playerId, int seat, string battleNodeId, System.DateTimeOffset expiresUtc) -> void
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.ExpiresUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.PlayerId.get -> string
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.RoomId.get -> string
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim.Seat.get -> int
+AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionToken
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.ActiveRoomCount.get -> int
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.CreateRoomAsync(string roomId, System.Action<AwithGameFrame.Core.Hosting.GameHost> configureHost, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<int>
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.DisposeAsync() -> System.Threading.Tasks.ValueTask
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.EnqueueAsync(string roomId, System.Action<AwithGameFrame.Core.Hosting.GameHost> action, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.GetShardIndex(string roomId) -> int
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.RemoveRoomAsync(string roomId) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.RoomEvicted -> System.Action<string, string, System.Exception>
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.ShardCount.get -> int
+AwithGameFrame.Server.Cluster.Battle.ShardedBattleHostPool.ShardedBattleHostPool(int shardCount, int tickRate = 30, int dispatchBudgetPerTick = 64, int maxConsecutiveFaults = 3, System.TimeSpan? maxRoomDuration = null) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity
+AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity.GatewayIdentity(string playerId, string sessionId) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity.PlayerId.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity.SessionId.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.AuthToken.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.ClientKey.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.GatewayRequest(string requestId, string route, string authToken, string payload = "", string clientKey = null) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.Payload.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.RequestId.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRequest.Route.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.ErrorMessage.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.GatewayResponse(AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode statusCode, string payload = "", string targetNodeId = null, string errorMessage = null) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.IsSuccess.get -> bool
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.Payload.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.StatusCode.get -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayResponse.TargetNodeId.get -> string
+AwithGameFrame.Server.Cluster.Gateway.GatewayRouter
+AwithGameFrame.Server.Cluster.Gateway.GatewayRouter.GatewayRouter(AwithGameFrame.Server.Cluster.Topology.IClusterRegistry registry, AwithGameFrame.Server.Cluster.Gateway.IGatewayAuthenticator authenticator, AwithGameFrame.Server.Cluster.Gateway.IRateLimiter rateLimiter, AwithGameFrame.Server.Cluster.Gateway.IClusterNodeInvoker invoker) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayRouter.HandleAsync(AwithGameFrame.Server.Cluster.Gateway.GatewayRequest request, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Gateway.GatewayResponse>
+AwithGameFrame.Server.Cluster.Gateway.GatewayRouter.RegisterRoute(string routePrefix, AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole targetRole) -> void
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.BadRequest = 400 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.InternalError = 500 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.NotFound = 404 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.Ok = 200 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.ServiceUnavailable = 503 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.TooManyRequests = 429 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode.Unauthorized = 401 -> AwithGameFrame.Server.Cluster.Gateway.GatewayStatusCode
+AwithGameFrame.Server.Cluster.Gateway.IClusterNodeInvoker
+AwithGameFrame.Server.Cluster.Gateway.IClusterNodeInvoker.InvokeAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor targetNode, AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity identity, AwithGameFrame.Server.Cluster.Gateway.GatewayRequest request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Gateway.GatewayResponse>
+AwithGameFrame.Server.Cluster.Gateway.IGatewayAuthenticator
+AwithGameFrame.Server.Cluster.Gateway.IGatewayAuthenticator.AuthenticateAsync(string authToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Gateway.GatewayIdentity>
+AwithGameFrame.Server.Cluster.Gateway.IRateLimiter
+AwithGameFrame.Server.Cluster.Gateway.IRateLimiter.TryAcquire(string key, System.DateTimeOffset utcNow, int cost = 1) -> bool
+AwithGameFrame.Server.Cluster.Gateway.TokenBucketRateLimiter
+AwithGameFrame.Server.Cluster.Gateway.TokenBucketRateLimiter.TokenBucketRateLimiter(int capacity, double refillTokensPerSecond) -> void
+AwithGameFrame.Server.Cluster.Gateway.TokenBucketRateLimiter.TryAcquire(string key, System.DateTimeOffset utcNow, int cost = 1) -> bool
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease.ExpiresUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease.FencingToken.get -> long
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease.ResourceKey.get -> string
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockProvider
+AwithGameFrame.Server.Cluster.Logic.IDistributedLockProvider.TryAcquireAsync(string resourceKey, System.TimeSpan leaseDuration, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease>
+AwithGameFrame.Server.Cluster.Logic.IHotColdPlayerStore<TState>
+AwithGameFrame.Server.Cluster.Logic.IHotColdPlayerStore<TState>.LoadAsync(string playerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TState>
+AwithGameFrame.Server.Cluster.Logic.IHotColdPlayerStore<TState>.SaveAsync(string playerId, TState state, long fencingToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Logic.ISettlementLedger
+AwithGameFrame.Server.Cluster.Logic.ISettlementLedger.GetAsync(string matchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord>
+AwithGameFrame.Server.Cluster.Logic.ISettlementLedger.TryCommitAsync(AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Logic.InMemoryDistributedLockProvider
+AwithGameFrame.Server.Cluster.Logic.InMemoryDistributedLockProvider.InMemoryDistributedLockProvider() -> void
+AwithGameFrame.Server.Cluster.Logic.InMemoryDistributedLockProvider.TryAcquireAsync(string resourceKey, System.TimeSpan leaseDuration, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Logic.IDistributedLockLease>
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.ColdStoreReads.get -> int
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.ColdStoreWrites.get -> int
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.EvictHot(string playerId) -> bool
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.HotCacheHits.get -> int
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.InMemoryHotColdPlayerStore(System.Func<string, TState> initialFactory, System.Func<TState, TState> cloner = null) -> void
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.LoadAsync(string playerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TState>
+AwithGameFrame.Server.Cluster.Logic.InMemoryHotColdPlayerStore<TState>.SaveAsync(string playerId, TState state, long fencingToken, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Logic.InMemorySettlementLedger
+AwithGameFrame.Server.Cluster.Logic.InMemorySettlementLedger.GetAsync(string matchId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord>
+AwithGameFrame.Server.Cluster.Logic.InMemorySettlementLedger.InMemorySettlementLedger() -> void
+AwithGameFrame.Server.Cluster.Logic.InMemorySettlementLedger.TryCommitAsync(AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord record, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.BattleNodeId.get -> string
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.FinalStateHash.get -> string
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.MatchId.get -> string
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.MatchSettlementRecord(string matchId, string roomId, string battleNodeId, string winnerPlayerId, string finalStateHash, System.DateTimeOffset settledUtc, System.Collections.Generic.IReadOnlyDictionary<string, int> playerRewards) -> void
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.PlayerRewards.get -> System.Collections.Generic.IReadOnlyDictionary<string, int>
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.RoomId.get -> string
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.SettledUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Logic.MatchSettlementRecord.WinnerPlayerId.get -> string
+AwithGameFrame.Server.Cluster.Logic.PlayerCommandPipeline<TState>
+AwithGameFrame.Server.Cluster.Logic.PlayerCommandPipeline<TState>.ExecuteAsync<TResult>(string playerId, System.Func<TState, long, System.Threading.Tasks.Task<TResult>> mutator, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResult>
+AwithGameFrame.Server.Cluster.Logic.PlayerCommandPipeline<TState>.PlayerCommandPipeline(AwithGameFrame.Server.Cluster.Logic.IDistributedLockProvider lockProvider, AwithGameFrame.Server.Cluster.Logic.IHotColdPlayerStore<TState> store, System.TimeSpan? leaseDuration = null, int maxAcquireAttempts = 10, System.TimeSpan? retryDelay = null) -> void
+AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory
+AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory.BindAsync(AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute route, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory.FindAsync(string playerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute>
+AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory.SetActiveRoomAsync(string playerId, string roomId, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory.UnbindAsync(string playerId, string connectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.IPushTransport
+AwithGameFrame.Server.Cluster.Presence.IPushTransport.DeliverAsync(AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute route, AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope envelope, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory.BindAsync(AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute route, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory.FindAsync(string playerId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute>
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory.InMemoryPresenceDirectory() -> void
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory.SetActiveRoomAsync(string playerId, string roomId, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.InMemoryPresenceDirectory.UnbindAsync(string playerId, string connectionId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.ActiveRoomId.get -> string
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.ConnectionId.get -> string
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.GatewayNodeId.get -> string
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.PlayerId.get -> string
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.PlayerSessionRoute(string playerId, string gatewayNodeId, string connectionId, System.DateTimeOffset updatedUtc, string activeRoomId = null) -> void
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.UpdatedUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute.WithActiveRoom(string roomId, System.DateTimeOffset utcNow) -> AwithGameFrame.Server.Cluster.Presence.PlayerSessionRoute
+AwithGameFrame.Server.Cluster.Presence.TargetedPushDispatcher
+AwithGameFrame.Server.Cluster.Presence.TargetedPushDispatcher.DeliveredCount.get -> long
+AwithGameFrame.Server.Cluster.Presence.TargetedPushDispatcher.OfflineDroppedCount.get -> long
+AwithGameFrame.Server.Cluster.Presence.TargetedPushDispatcher.SendAsync(string playerId, string topic, string payload, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Presence.TargetedPushDispatcher.TargetedPushDispatcher(AwithGameFrame.Server.Cluster.Presence.IPresenceDirectory directory, AwithGameFrame.Server.Cluster.Presence.IPushTransport transport) -> void
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.CreatedUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.Payload.get -> string
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.PlayerId.get -> string
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.SequenceId.get -> long
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.TargetedPushEnvelope(long sequenceId, string playerId, string topic, string payload, System.DateTimeOffset createdUtc) -> void
+AwithGameFrame.Server.Cluster.Presence.TargetedPushEnvelope.Topic.get -> string
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.Capacity.get -> int
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.ClusterNodeDescriptor(string nodeId, AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole role, string endpoint, int capacity, int currentLoad, System.DateTimeOffset registeredUtc, System.DateTimeOffset lastHeartbeatUtc, System.Collections.Generic.IReadOnlyDictionary<string, string> metadata = null) -> void
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.CurrentLoad.get -> int
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.Endpoint.get -> string
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.LastHeartbeatUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.LoadRatio.get -> double
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.Metadata.get -> System.Collections.Generic.IReadOnlyDictionary<string, string>
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.NodeId.get -> string
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.RegisteredUtc.get -> System.DateTimeOffset
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.Role.get -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor.WithHeartbeat(int currentLoad, System.DateTimeOffset utcNow) -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole.Battle = 3 -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole.Gateway = 0 -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole.Logic = 1 -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole.Presence = 2 -> AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry.GetHealthyNodesAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole role, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor>>
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry.HeartbeatAsync(string nodeId, int currentLoad, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry.RegisterAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor descriptor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry.SelectLeastLoadedAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole role, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor>
+AwithGameFrame.Server.Cluster.Topology.IClusterRegistry.UnregisterAsync(string nodeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.GetHealthyNodesAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole role, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor>>
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.HeartbeatAsync(string nodeId, int currentLoad, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.InMemoryClusterRegistry(System.TimeSpan? leaseDuration = null) -> void
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.RegisterAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor descriptor, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.SelectLeastLoadedAsync(AwithGameFrame.Server.Cluster.Topology.ClusterNodeRole role, System.DateTimeOffset utcNow, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Server.Cluster.Topology.ClusterNodeDescriptor>
+AwithGameFrame.Server.Cluster.Topology.InMemoryClusterRegistry.UnregisterAsync(string nodeId, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<bool>
+static AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionToken.Issue(string roomId, string playerId, int seat, string battleNodeId, System.DateTimeOffset expiresUtc, byte[] secret) -> string
+static AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionToken.TryVerify(string token, byte[] secret, System.DateTimeOffset utcNow, out AwithGameFrame.Server.Cluster.Battle.ClusterAdmissionClaim claim, string expectedBattleNodeId = null) -> bool

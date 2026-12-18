@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>AwithGameFrame.Server.Cluster</PackageId>
+    <Description>Layer 4 optional .NET server cluster suite: node registry, gateway auth/rate-limit routing, fencing-token distributed locks, hot/cold player command pipeline, presence/push routing, and sharded GameHost battle nodes.</Description>
+    <PackageTags>gamedev;dotnet;game-server;cluster;gateway;sharded-host;distributed-lock</PackageTags>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <RootNamespace>AwithGameFrame.Server.Cluster</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
+    <ProjectReference Include="../../src/AwithGameFrame.Data/AwithGameFrame.Data.csproj" />
+    <ProjectReference Include="../../src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj" />
+  </ItemGroup>
+</Project>

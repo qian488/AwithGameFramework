@@ -82,6 +82,10 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。
+- [x] **商业联机工程韧性沉淀**（详见[商业联机架构对照与启发](research/commercial-online-architecture-notes.md)，.NET 纯 C# 契约、模板与 CLI 已完成单元测试，Unity 适配待真实编辑器实测）：
+  - [x] `Networking` 可选扩展：`HttpRequestDispatcher` / `HttpCallOptions` 请求策略分级与 FIFO 调度、`FailoverHttpTransport` 主备端点故障转移装饰器，以及 `HttpPushPullCoordinator` 纯 HTTP 单调 ID Pull/ACK 推送协调器。
+  - [x] 模板与范例：`templates/portable-feature` 三态会话驱动适配范例（`Online` / `LocalSimulation` / `Replay`，配合 `AWITH_STRIP_VERIFICATION` 发布宏剥离），以及 `templates/game-workspace/server` 分片无锁 `ShardedGameHostPool` 与 `RoomAdmissionToken` 模板。
+  - [x] 热更、表现与工具补强：`HybridClrBootstrap` AOT 启动壳端到端编排、`UnityViewFactory` 可选受控池化（`UnityViewPoolOptions` + `OnResetForPool`）、`ConfigTimestamp` 显式 UTC/时区配置契约、`StorageChannelLayout` 冷热存储通道隔离，以及 `awith skills init --with-notes` 外部仓库 `notes` 避坑经验索引约定。
 
 ## 开源分包与 AI 工程护栏演进（ADR 0004）
 
@@ -113,5 +117,11 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 DevPanel 提供游戏范围内的 UI 原型编辑入口，支持版本化设计文件与 Unity uGUI 导入，验证布局、资源绑定和重复生成（试点工作区保留在 `dev` 分支 `games/Test`）。 [开发控制台](../tools/DevPanel/README.md)
 
 H5、UE5 和更大规模游戏保留后续演进方向，需要独立的适配、构建与运行验证。框架升级与游戏独立演进的机制尚未确定，后续按维护者真实项目的同步需求决定。
+
+面向中大型商业项目的 **Layer 4 商业重型扩展套件**（独立于 Layer 1–3，不反向污染轻量内核）已依据 [ADR 0005](architecture/decisions/0005-layer4-commercial-suites.md) 在 [suites/](../suites/README.md) 下确立边界并启动最小可运行骨架孵化：
+
+- [x] `AwithGameFrame.Simulation`（双端确定性 ECS / 固定步长模拟核心）：代际句柄 `EntityId`、`SparseSet<T>`、阶段化系统管线与延迟命令缓冲、确定性 RNG、快照/恢复与 SHA-256 分歧校验、`GameHost` 桥接模块 `FixedStepSimulationModule`。
+- [x] `AwithGameFrame.Server.Cluster`（仅 `.NET 8+` 服务端商业集群骨架）：节点注册与租约选点（`IClusterRegistry`）、网关鉴权/令牌桶限流/路由（`GatewayRouter`）、带 Fencing Token 的分布式锁与冷热玩家变更管道（`PlayerCommandPipeline`）、在线会话与定向推送（`TargetedPushDispatcher`）、分片无锁战斗服协调器与幂等结算（`BattleNodeCoordinator` + `ShardedBattleHostPool`），并已通过进程内三节点闭环验证。
+- [ ] 后续演进：按真实上线项目需求补充生产外部基础设施适配器（Redis 分布式锁/缓存、ASP.NET Core / YARP 网关宿主、Consul / K8s 服务发现）与压测基线，成熟后按需独立拆仓。
 
 新增工作先明确产品、服务端或目标平台约束和验收范围，再决定是否进入通用框架。涉及平台能力时记录真实构建与运行结果。其他语言优先复用数据、协议和兼容性规则，再选择独立桥接或实现。

@@ -1,0 +1,15 @@
+{
+  "name": "AwithGameFrame.Simulation",
+  "rootNamespace": "AwithGameFrame.Simulation",
+  "references": [
+    "AwithGameFrame.Core"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "noEngineReferences": true
+}

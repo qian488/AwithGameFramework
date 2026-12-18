@@ -38,6 +38,7 @@ graph TD
 | [可选集成](../../adapters/README.md#unity-项目可选集成) | 第三方 SDK 的公共接入，具体项目选择包和配套依赖 |
 | [示例](../../samples/README.md) | 组合真实宿主和共享应用，验证模块怎样一起工作 |
 | [游戏工作区](../../games/README.md) | 游戏专属规则、应用与启动接线，已有系统的衔接，独立 .NET 服务端、配置与协议源 |
+| [商业重型套件（Layer 4 可选）](../../suites/README.md) | 在 `suites/` 独立孵化的重型扩展：`AwithGameFrame.Simulation`（双端确定性 ECS）与 `AwithGameFrame.Server.Cluster`（仅服务端集群拓扑），严格单向依赖 Layer 1，见 [ADR 0005](decisions/0005-layer4-commercial-suites.md) |
 | [开发工具](../../tools/README.md) | 生成、构建和验证；AgentKit 与模板用于开发，不进入游戏运行时 |
 
 通用包以 .NET Standard 2.1、C# 9 为基线。每包的 `Runtime/` 是唯一源码，由 `.csproj` 和 UPM asmdef 共用；asmdef 设置 `noEngineReferences=true`。`src` 不引用引擎程序集、适配包、示例或其中的第三方 DLL。编译产物统一进入忽略提交的 `artifacts/`。其他语言需要独立桥接或实现，不能直接由 C# 边界推定已支持。
