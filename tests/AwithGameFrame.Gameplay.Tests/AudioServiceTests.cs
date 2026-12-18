@@ -484,6 +484,107 @@ namespace AwithGameFrame.Core.Tests
             Assert.That(audio.ActiveCount, Is.Zero);
         });
 
+        private sealed class SpatialVoice : Voice, ISpatialAudioVoice
+        {
+            public SpatialAudioSettings LastSpatial;
+            public int SpatialUpdates;
+            public void SetSpatial(SpatialAudioSettings settings)
+            {
+                LastSpatial = settings;
+                SpatialUpdates++;
+            }
+        }
+
+        [Test]
+        public void SpatialAudioAppliesOnStartupAndSupportsLivePositionUpdates() => Run(async () =>
+        {
+            var loader = new Loader();
+            await using var resources = new ResourceStore(loader);
+            var voice = new SpatialVoice();
+            var backend = new Backend
+            {
+                Create = async (key, scope, token) =>
+                {
+                    await scope.LoadAsync<Asset>(key, token);
+                    return voice;
+                }
+            };
+            await using var audio = new AudioService(resources, backend);
+            var initial = new SpatialAudioSettings(new AudioPosition(4f, 1.5f, -3f), spatialBlend: 0.9f, minDistance: 2f, maxDistance: 24f);
+            await using var handle = await audio.PlayAsync(new AudioRequest("strike", "sfx", 0.8f).WithSpatial(initial));
+
+            Assert.That(voice.SpatialUpdates, Is.EqualTo(1));
+            Assert.That(voice.LastSpatial.Position, Is.EqualTo(new AudioPosition(4f, 1.5f, -3f)));
+            Assert.That(voice.LastSpatial.SpatialBlend, Is.EqualTo(0.9f));
+
+            var moved = new SpatialAudioSettings(new AudioPosition(8f, 1.5f, 2f), spatialBlend: 1f, minDistance: 3f, maxDistance: 30f);
+            handle.SetSpatial(moved);
+            Assert.That(voice.SpatialUpdates, Is.EqualTo(2));
+            Assert.That(voice.LastSpatial.Position, Is.EqualTo(new AudioPosition(8f, 1.5f, 2f)));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SpatialAudioSettings(AudioPosition.Zero, spatialBlend: 1.2f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new SpatialAudioSettings(AudioPosition.Zero, minDistance: 10f, maxDistance: 5f));
+        });
+
+        [Test]
+        public void CrossfadeOnSingleSlotMusicBusFadesBothTracksAndReleasesPreviousScope() => Run(async () =>
+        {
+            var loader = new Loader();
+            await using var resources = new ResourceStore(loader);
+            var backend = new Backend();
+            await using var audio = new AudioService(resources, backend, maxConcurrent: 4);
+
+            var camp = await audio.PlayAsync(new AudioRequest("camp-theme", "music", volume: 0.8f, loop: true));
+            var campVoice = backend.Voices[0];
+            Assert.That(campVoice.Volume, Is.EqualTo(0.8f).Within(0.0001));
+
+            var battle = await audio.CrossfadeAsync(camp, new AudioRequest("battle-theme", "music", volume: 0.6f, loop: true), fadeDurationSeconds: 1.0f);
+            var battleVoice = backend.Voices[1];
+            Assert.That(battleVoice.Volume, Is.EqualTo(0f).Within(0.0001));
+            Assert.That(audio.ActiveCount, Is.EqualTo(2));
+
+            audio.Tick(0.5);
+            Assert.That(campVoice.Volume, Is.EqualTo(0.4f).Within(0.01));
+            Assert.That(battleVoice.Volume, Is.EqualTo(0.3f).Within(0.01));
+            Assert.That(camp.State, Is.EqualTo(AudioPlaybackState.Playing));
+
+            audio.Tick(0.5);
+            await Task.Yield();
+            Assert.That(battleVoice.Volume, Is.EqualTo(0.6f).Within(0.0001));
+            Assert.That(camp.State, Is.EqualTo(AudioPlaybackState.Stopped));
+            Assert.That(campVoice.Disposals, Is.EqualTo(1));
+            Assert.That(loader.Releases, Is.EqualTo(1));
+            Assert.That(audio.ActiveCount, Is.EqualTo(1));
+
+            await battle.StopAsync();
+            Assert.That(loader.Releases, Is.EqualTo(2));
+        });
+
+        [Test]
+        public void CrossfadeFailureKeepsCurrentMusicPlaying() => Run(async () =>
+        {
+            var loader = new Loader();
+            await using var resources = new ResourceStore(loader);
+            int calls = 0;
+            var backend = new Backend
+            {
+                Create = async (key, scope, token) =>
+                {
+                    await scope.LoadAsync<Asset>(key, token);
+                    if (++calls == 2) throw new InvalidOperationException("missing battle music");
+                    var v = new Voice();
+                    return v;
+                }
+            };
+            await using var audio = new AudioService(resources, backend, maxConcurrent: 4);
+            var camp = await audio.PlayAsync(new AudioRequest("camp-theme", "music", volume: 0.7f, loop: true));
+
+            var ex = await Capture(audio.CrossfadeAsync(camp, new AudioRequest("broken-battle", "music", volume: 0.7f, loop: true), 0.5f));
+            Assert.That(ex, Is.TypeOf<InvalidOperationException>());
+            Assert.That(camp.State, Is.EqualTo(AudioPlaybackState.Playing));
+            Assert.That(audio.ActiveCount, Is.EqualTo(1));
+        });
+
         private static async Task<Exception> Capture(Task task)
         { try { await task; return null; } catch (Exception error) { return error; } }
 
