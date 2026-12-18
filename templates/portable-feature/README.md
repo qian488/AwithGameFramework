@@ -26,6 +26,15 @@ var feature = new FeatureService(initial, applicationStateSink);
 feature.SetEnabled(preview.IsEnabled); // 提交，然后通知显式 sink
 ```
 
+### 三态会话驱动范例（联机 / 本地模拟 / 回放）
+
+`Runtime/Application/FeatureSessionDrivers.cs` 演示了表现层通过统一的 `IFeatureSessionDriver` 消费三种执行后端而不分支耦合传输细节：
+
+- `OnlineFeatureSessionDriver`：发送 `FeatureCommand` 到远端传输，并通过 `ApplyAuthoritativeSnapshot` 接收服务端权威状态。
+- `LocalSimulationFeatureSessionDriver`：在单进程内直接运行 `FeatureRules` 并录制命令供离线开发与测试；受 `#if !AWITH_STRIP_VERIFICATION` 保护，在干净发行构建中自动剥离。
+- `ReplayFeatureSessionDriver`：基于录制命令确定性回放状态，拒绝实盘写入以保证回放一致性。
+- `FeatureDriverFactory.Create(...)` 统一按 `FeatureDriverMode` 创建对应驱动。
+
 ## 复制与改名
 
 具体游戏的功能优先使用 `tools/game.ps1 new-module` 在 `games/<游戏名>/src` 创建外部模块，再参考此模板组织规则与应用服务。以下手动复制步骤用于新增公共框架包，须同时在 `tools/verify.ps1` 注册其依赖策略；游戏模块不需要复制 UPM 或 Unity asmdef。

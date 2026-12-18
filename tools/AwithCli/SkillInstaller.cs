@@ -71,6 +71,16 @@ namespace AwithGameFrame.Cli
             IReadOnlyList<string> skillFilter,
             bool force)
         {
+            return Install(targetRoot, targets, skillFilter, force, withNotes: false);
+        }
+
+        public static SkillInstallReport Install(
+            string targetRoot,
+            IReadOnlyList<string> targets,
+            IReadOnlyList<string> skillFilter,
+            bool force,
+            bool withNotes)
+        {
             if (string.IsNullOrWhiteSpace(targetRoot))
                 throw new ArgumentException("Target root directory is required.", nameof(targetRoot));
 
@@ -88,27 +98,63 @@ namespace AwithGameFrame.Cli
                 foreach (BundledSkill skill in selected)
                 {
                     (string relativePath, string fileContent) = BuildTargetArtifact(target, skill);
-                    string destination = Path.Combine(fullRoot, relativePath);
-                    string parentDir = Path.GetDirectoryName(destination);
-                    if (!string.IsNullOrEmpty(parentDir))
-                        Directory.CreateDirectory(parentDir);
-
-                    bool exists = File.Exists(destination);
-                    if (exists && !force)
-                    {
-                        report.Skipped.Add(relativePath.Replace('\\', '/'));
-                        continue;
-                    }
-
-                    File.WriteAllText(destination, fileContent, Utf8NoBom);
-                    if (exists)
-                        report.Overwritten.Add(relativePath.Replace('\\', '/'));
-                    else
-                        report.Created.Add(relativePath.Replace('\\', '/'));
+                    WriteArtifact(fullRoot, relativePath, fileContent, force, report);
                 }
             }
 
+            if (withNotes)
+            {
+                WriteArtifact(fullRoot, Path.Combine(".agents", "notes", "README.md"), BuildNotesIndexTemplate(), force, report);
+            }
+
             return report;
+        }
+
+        private static void WriteArtifact(
+            string fullRoot,
+            string relativePath,
+            string fileContent,
+            bool force,
+            SkillInstallReport report)
+        {
+            string destination = Path.Combine(fullRoot, relativePath);
+            string parentDir = Path.GetDirectoryName(destination);
+            if (!string.IsNullOrEmpty(parentDir))
+                Directory.CreateDirectory(parentDir);
+
+            bool exists = File.Exists(destination);
+            if (exists && !force)
+            {
+                report.Skipped.Add(relativePath.Replace('\\', '/'));
+                return;
+            }
+
+            File.WriteAllText(destination, fileContent, Utf8NoBom);
+            if (exists)
+                report.Overwritten.Add(relativePath.Replace('\\', '/'));
+            else
+                report.Created.Add(relativePath.Replace('\\', '/'));
+        }
+
+        private static string BuildNotesIndexTemplate()
+        {
+            return NormalizeLineEndings(
+@"# Project Engineering Notes (Low-Token Pitfall Index)
+
+Store verified, non-obvious engineering lessons, production constraints, and recurring pitfalls here so future human and AI sessions avoid repeating past mistakes.
+
+## Rules
+
+- Keep each note short (<= 30 lines): state **Symptom / Context**, **Invariant / Root Cause**, **Rule to Follow**, and **Verification Entry**.
+- Record only facts verified against code or real runs; remove or mark notes superseded when architecture changes.
+- Link to module READMEs or tests instead of duplicating full guides.
+
+## Index
+
+| Area | Note File | Summary |
+| --- | --- | --- |
+| Example | `example-storage-isolation.md` | Keep hot small state separate from large snapshots to prevent I/O contention. |
+");
         }
 
         private static List<BundledSkill> SelectSkills(IReadOnlyList<BundledSkill> bundled, IReadOnlyList<string> filter)

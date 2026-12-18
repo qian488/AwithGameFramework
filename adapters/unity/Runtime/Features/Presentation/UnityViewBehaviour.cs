@@ -12,5 +12,7 @@ namespace AwithGameFrame.Unity.Presentation
         public virtual Task HideAsync(CancellationToken cancellationToken) => Task.CompletedTask;
         public virtual void OnPresentationChanged(ViewState state) { }
         public virtual bool HandleInput(ViewInput input) => false;
+        /// <summary>Called before a pooled view is deactivated and returned to the idle pool.</summary>
+        public virtual void OnResetForPool() { }
     }
 }

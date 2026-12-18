@@ -41,3 +41,5 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 `UnityViewFactory(parent, initialize)` 的可选初始化回调在 prefab 实例化后、Show 之前接收 `ViewRequest` 与原生 `GameObject`，供宿主注入共享应用/视图模型；回调失败仍销毁部分实例。共享样例通过此入口配置 `DemoUnityView`，引擎类型不进入通用视图契约。
 
 `UnityViewFactory` 通过 `UnitySelectionScope` 保存视图失焦时选中的控件。关闭模态后，仍在原视图里且可交互的控件恢复选中，否则选择视图内首个可用控件。独立 uGUI 页面也可以用 `Restore` 指定默认控件，在换页时传入 `reset: true`。`Move` 按控件层级顺序移动选择，`Release` 在隐藏页面之前释放该页面持有的选择。调用方从 Unity 主线程传入正在使用的 `EventSystem`。
+
+高频 UI 视图可在构造 `UnityViewFactory` 时传入可选的 `UnityViewPoolOptions(poolResourceStore, maxIdlePerKey, poolRoot?, shouldPool?)` 启用受控池化：池化实例使用工厂持有的独立 `ResourceScope` 维持 Prefab 租约，关闭视图时调用 `UnityViewBehaviour.OnResetForPool()` 并失活回收，不破坏 `ViewService` 每次打开/关闭的 `ResourceScope` 所有权契约；宿主停机或切场景时调用 `await factory.DisposeAsync()`（或 `ClearIdlePoolAsync()`）释放全部空闲视图及对应资源租约。

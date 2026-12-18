@@ -10,6 +10,10 @@
 
 加载关联表后调用 `items.ValidateReferences(categories, row => row.CategoryId, "CategoryId")`，缺少目标会抛出带源 ID、引用字段和目标 ID 的 `ConfigurationValidationException`。只有显式设置 `allowZero: true` 才将零视为可选引用。默认不限制 ID 正负值。结构哈希是宿主提供的 DTO 契约指纹，不能代替内容校验、签名或验证所有业务规则；DTO 载入后应视为不可变，避免修改 ID 导致索引与行不一致。配置载入检查取消令牌，但现有 `ISerializer` 不支持中途中断。
 
+配置时间推荐使用 `AwithGameFrame.Data.Configuration.ConfigTimestamp`：显式解析带 `Z` 或 `±HH:mm` 偏移的 ISO-8601 字符串并规范化为 UTC；无偏移的日期时间字符串必须由调用方传入显式 `defaultOffset`（例如策划/服务器时区 `+08:00`），否则拒绝解析，杜绝客户端本机时区泄漏。`ConfigTimestamp.IsWithinWindow(utcNow, startInclusive, endExclusive)` 用于确定性判断半开活动/赛季窗口。
+
+冷热存储隔离可使用 `AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout`：在同一根目录下将 `HotState`（设置/游标/高频小状态）、`ColdSnapshot`（大体积存档快照）、`ReplayArchive`（回放日志）与 `Cache`（可重建缓存）映射到独立子目录并生成对应 `DataPersistenceConfig`，拒绝目录穿越与路径分隔符，避免高频小写入与大快照互相争用或连带损坏。
+
 ```csharp
 var config = new DataPersistenceConfig
 {
