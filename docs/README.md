@@ -29,6 +29,8 @@
 - [游戏工作区与外部程序集接入](architecture/decisions/0002-game-workspace-and-binary-integration.md)记录游戏、客户端、服务端和生成产物的边界。
 - [游戏工作区的联机服务与发布](architecture/decisions/0003-online-workspace-delivery.md)记录连接、恢复、运行环境与版本产物的边界。
 - [三层标准分包与 AI 工程护栏](architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)记录 MIT 开源分发、NuGet/UPM 双发及独立护栏套件的演进方向。
+- [Layer 4 商业重型扩展套件](architecture/decisions/0005-layer4-commercial-suites.md)记录在主仓 `suites/` 孵化双端确定性模拟与服务端商业集群套件的分层边界与红线。
 - [仓库组织调研](research/repository-organization.md)记录参考项目、固定版本及采纳范围。
+- [商业联机架构对照与启发](research/commercial-online-architecture-notes.md)记录待沉淀的工程韧性启发、全量扩展层待评估方向及保留的架构边界。
 
 模块 API 和限制在各包 README 维护。新链接指向上表对应的文档。

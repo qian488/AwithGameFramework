@@ -14,6 +14,7 @@
 | 引擎对象、设备、加载和生命周期 | [adapters](adapters/README.md) | 对应真实编辑器和独立程序 |
 | 共享应用、引擎接线和协议样例 | [samples](samples/README.md) | 样例及生成产物检查 |
 | 开发工具、任务上下文与模板 | [tools](tools/README.md)、[agent](agent/README.md)、[templates](templates/README.md) | 工具契约、回归和模板编译 |
+| Layer 4 商业重型套件（可选孵化） | [suites](suites/README.md)、[ADR 0005](docs/architecture/decisions/0005-layer4-commercial-suites.md) | `tools/verify-suites.ps1` |
 | 文档和目录导航 | [文档索引](docs/README.md)、[写作约定](docs/guides/documentation.md) | `tools/verify-docs.ps1` |
 
 ## 依赖边界

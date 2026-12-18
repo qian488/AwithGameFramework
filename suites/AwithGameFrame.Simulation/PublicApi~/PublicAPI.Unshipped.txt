@@ -1,0 +1,103 @@
+AwithGameFrame.Simulation.DeterministicRng
+AwithGameFrame.Simulation.DeterministicRng.DeterministicRng(ulong seed) -> void
+AwithGameFrame.Simulation.DeterministicRng.NextInt(int minInclusive, int maxExclusive) -> int
+AwithGameFrame.Simulation.DeterministicRng.NextPermille() -> int
+AwithGameFrame.Simulation.DeterministicRng.NextUInt64() -> ulong
+AwithGameFrame.Simulation.DeterministicRng.NextUnitDouble() -> double
+AwithGameFrame.Simulation.DeterministicRng.RestoreState(ulong savedState) -> void
+AwithGameFrame.Simulation.DeterministicRng.State.get -> ulong
+AwithGameFrame.Simulation.EntityId
+AwithGameFrame.Simulation.EntityId.EntityId() -> void
+AwithGameFrame.Simulation.EntityId.EntityId(int index, int version) -> void
+AwithGameFrame.Simulation.EntityId.Equals(AwithGameFrame.Simulation.EntityId other) -> bool
+AwithGameFrame.Simulation.EntityId.Index.get -> int
+AwithGameFrame.Simulation.EntityId.IsNone.get -> bool
+AwithGameFrame.Simulation.EntityId.IsValid.get -> bool
+AwithGameFrame.Simulation.EntityId.Version.get -> int
+AwithGameFrame.Simulation.FixedStepSimulationModule
+AwithGameFrame.Simulation.FixedStepSimulationModule.AccumulatorSeconds.get -> double
+AwithGameFrame.Simulation.FixedStepSimulationModule.FixedStepSimulationModule(AwithGameFrame.Simulation.SimulationWorld world, int maxSubStepsPerTick = 4, string moduleId = "AwithGameFrame.Simulation.FixedStep", System.Action<AwithGameFrame.Simulation.SimulationWorld> beforeStep = null, System.Action<AwithGameFrame.Simulation.SimulationWorld> afterStep = null) -> void
+AwithGameFrame.Simulation.FixedStepSimulationModule.InterpolationAlpha.get -> double
+AwithGameFrame.Simulation.FixedStepSimulationModule.MaxSubStepsPerTick.get -> int
+AwithGameFrame.Simulation.FixedStepSimulationModule.World.get -> AwithGameFrame.Simulation.SimulationWorld
+AwithGameFrame.Simulation.IComponentPool
+AwithGameFrame.Simulation.IComponentPool.Clear() -> void
+AwithGameFrame.Simulation.IComponentPool.ComponentType.get -> System.Type
+AwithGameFrame.Simulation.IComponentPool.Count.get -> int
+AwithGameFrame.Simulation.IComponentPool.Has(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.IComponentPool.Remove(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.ISimulationComponentCodec<T>
+AwithGameFrame.Simulation.ISimulationComponentCodec<T>.Read(System.IO.BinaryReader reader) -> T
+AwithGameFrame.Simulation.ISimulationComponentCodec<T>.TypeKey.get -> string
+AwithGameFrame.Simulation.ISimulationComponentCodec<T>.Write(System.IO.BinaryWriter writer, in T component) -> void
+AwithGameFrame.Simulation.ISimulationSystem
+AwithGameFrame.Simulation.ISimulationSystem.Name.get -> string
+AwithGameFrame.Simulation.ISimulationSystem.Order.get -> int
+AwithGameFrame.Simulation.ISimulationSystem.Phase.get -> AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.ISimulationSystem.Step(AwithGameFrame.Simulation.SimulationWorld world, AwithGameFrame.Simulation.SimulationCommandBuffer commands) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer
+AwithGameFrame.Simulation.SimulationCommandBuffer.Clear() -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.DestroyEntity(AwithGameFrame.Simulation.EntityId entity) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.Enqueue(System.Action<AwithGameFrame.Simulation.SimulationWorld> action) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.Flush(AwithGameFrame.Simulation.SimulationWorld world) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.PendingCount.get -> int
+AwithGameFrame.Simulation.SimulationCommandBuffer.RemoveComponent<T>(AwithGameFrame.Simulation.EntityId entity) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.SetComponent<T>(AwithGameFrame.Simulation.EntityId entity, in T value) -> void
+AwithGameFrame.Simulation.SimulationCommandBuffer.SimulationCommandBuffer() -> void
+AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.SimulationPhase.Cleanup = 3 -> AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.SimulationPhase.Input = 0 -> AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.SimulationPhase.Logic = 1 -> AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.SimulationPhase.Physics = 2 -> AwithGameFrame.Simulation.SimulationPhase
+AwithGameFrame.Simulation.SimulationWorld
+AwithGameFrame.Simulation.SimulationWorld.AddSystem(AwithGameFrame.Simulation.ISimulationSystem system) -> void
+AwithGameFrame.Simulation.SimulationWorld.CaptureSnapshot() -> AwithGameFrame.Simulation.SimulationWorldSnapshot
+AwithGameFrame.Simulation.SimulationWorld.ComputeStateHash() -> string
+AwithGameFrame.Simulation.SimulationWorld.CreateEntity() -> AwithGameFrame.Simulation.EntityId
+AwithGameFrame.Simulation.SimulationWorld.DestroyEntity(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SimulationWorld.GetAliveEntities(System.Collections.Generic.List<AwithGameFrame.Simulation.EntityId> destination) -> void
+AwithGameFrame.Simulation.SimulationWorld.GetRef<T>(AwithGameFrame.Simulation.EntityId entity) -> T
+AwithGameFrame.Simulation.SimulationWorld.Has<T>(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SimulationWorld.IsAlive(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SimulationWorld.LiveEntityCount.get -> int
+AwithGameFrame.Simulation.SimulationWorld.Pool<T>() -> AwithGameFrame.Simulation.SparseSet<T>
+AwithGameFrame.Simulation.SimulationWorld.RegisterComponentCodec<T>(AwithGameFrame.Simulation.ISimulationComponentCodec<T> codec) -> void
+AwithGameFrame.Simulation.SimulationWorld.Remove<T>(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SimulationWorld.RestoreSnapshot(AwithGameFrame.Simulation.SimulationWorldSnapshot snapshot) -> void
+AwithGameFrame.Simulation.SimulationWorld.Rng.get -> AwithGameFrame.Simulation.DeterministicRng
+AwithGameFrame.Simulation.SimulationWorld.Set<T>(AwithGameFrame.Simulation.EntityId entity, in T value) -> void
+AwithGameFrame.Simulation.SimulationWorld.SimulationWorld(int stepMilliseconds, ulong seed, int initialEntityCapacity = 128) -> void
+AwithGameFrame.Simulation.SimulationWorld.Step() -> void
+AwithGameFrame.Simulation.SimulationWorld.StepMilliseconds.get -> int
+AwithGameFrame.Simulation.SimulationWorld.StepSeconds.get -> double
+AwithGameFrame.Simulation.SimulationWorld.Tick.get -> long
+AwithGameFrame.Simulation.SimulationWorld.TryGet<T>(AwithGameFrame.Simulation.EntityId entity, out T value) -> bool
+AwithGameFrame.Simulation.SimulationWorldSnapshot
+AwithGameFrame.Simulation.SimulationWorldSnapshot.GetPayloadBytes() -> byte[]
+AwithGameFrame.Simulation.SimulationWorldSnapshot.RngState.get -> ulong
+AwithGameFrame.Simulation.SimulationWorldSnapshot.StateHash.get -> string
+AwithGameFrame.Simulation.SimulationWorldSnapshot.Tick.get -> long
+AwithGameFrame.Simulation.SparseSet<T>
+AwithGameFrame.Simulation.SparseSet<T>.Clear() -> void
+AwithGameFrame.Simulation.SparseSet<T>.ComponentType.get -> System.Type
+AwithGameFrame.Simulation.SparseSet<T>.Count.get -> int
+AwithGameFrame.Simulation.SparseSet<T>.GetEntityAt(int denseIndex) -> AwithGameFrame.Simulation.EntityId
+AwithGameFrame.Simulation.SparseSet<T>.GetRef(AwithGameFrame.Simulation.EntityId entity) -> T
+AwithGameFrame.Simulation.SparseSet<T>.GetValueRefAt(int denseIndex) -> T
+AwithGameFrame.Simulation.SparseSet<T>.Has(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SparseSet<T>.Remove(AwithGameFrame.Simulation.EntityId entity) -> bool
+AwithGameFrame.Simulation.SparseSet<T>.Set(AwithGameFrame.Simulation.EntityId entity, in T value) -> void
+AwithGameFrame.Simulation.SparseSet<T>.SparseSet(int initialCapacity = 32) -> void
+AwithGameFrame.Simulation.SparseSet<T>.TryGet(AwithGameFrame.Simulation.EntityId entity, out T value) -> bool
+override AwithGameFrame.Simulation.EntityId.Equals(object obj) -> bool
+override AwithGameFrame.Simulation.EntityId.GetHashCode() -> int
+override AwithGameFrame.Simulation.EntityId.ToString() -> string
+override AwithGameFrame.Simulation.FixedStepSimulationModule.Id.get -> string
+override AwithGameFrame.Simulation.FixedStepSimulationModule.PauseAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Simulation.FixedStepSimulationModule.ResumeAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Simulation.FixedStepSimulationModule.StartAsync(AwithGameFrame.Core.Hosting.GameContext context, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+override AwithGameFrame.Simulation.FixedStepSimulationModule.Tick(AwithGameFrame.Core.Hosting.GameContext context, double deltaSeconds) -> void
+static AwithGameFrame.Simulation.EntityId.None.get -> AwithGameFrame.Simulation.EntityId
+static AwithGameFrame.Simulation.EntityId.operator !=(AwithGameFrame.Simulation.EntityId left, AwithGameFrame.Simulation.EntityId right) -> bool
+static AwithGameFrame.Simulation.EntityId.operator ==(AwithGameFrame.Simulation.EntityId left, AwithGameFrame.Simulation.EntityId right) -> bool
+static AwithGameFrame.Simulation.SimulationWorld.VerifyDigest(int expectedTick, string expectedHash, AwithGameFrame.Simulation.SimulationWorld actualWorld) -> AwithGameFrame.Core.Replay.ReplayDivergence

@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <PackageId>AwithGameFrame.Simulation</PackageId>
+    <Description>Layer 4 optional deterministic ECS and fixed-step simulation suite shared across clients and authoritative battle servers.</Description>
+    <PackageTags>gamedev;unity;godot;dotnet;ecs;deterministic-simulation;fixed-timestep</PackageTags>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <RootNamespace>AwithGameFrame.Simulation</RootNamespace>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Runtime/**/*.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
+  </ItemGroup>
+</Project>

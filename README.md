@@ -15,6 +15,7 @@
 | **Layer 1 · 纯 C# 内核** | `AwithGameFrame.Core` / `Data` / `Gameplay` / `Networking` | NuGet + UPM | `.NET Standard 2.1`、零引擎依赖、完整 `CS1591` 文档注释与 `PublicAPI.Shipped.txt` 契约保护（宿主、版本化存档、确定性回放、幂等收据同步、有界网络） |
 | **Layer 2 · 引擎适配** | `com.awithgameframe.unity`（+ `addressables` / `hybridclr` / `sqlite`）<br>`AwithGameFrame.Godot` | UPM / NuGet | 极薄引擎接线层，不绑架业务状态 |
 | **Layer 3 · AI 防腐化护栏** | `AwithGameFrame.Analyzers`<br>`AwithGameFrame.Cli`（`awith`）<br>`com.awithgameframe.unity.verification` | NuGet<br>.NET Tool<br>UPM | **可脱离 Layer 1/2 独立安装到任意现有游戏仓库**：Roslyn 编译期拦截 `*.Domain` 引擎/IO 越界（`AWITH001–004`）、跨平台 CLI 护栏与 Skills 安装、零运行时依赖的 Unity 离屏视觉/资源/图集/事务验收 |
+| **Layer 4 · 商业重型套件（可选孵化）** | `AwithGameFrame.Simulation`<br>`AwithGameFrame.Server.Cluster` | NuGet / UPM<br>仅服务端 NuGet | 位于独立目录 [suites/](suites/README.md)（详见 [ADR 0005](docs/architecture/decisions/0005-layer4-commercial-suites.md)）：双端确定性 ECS 固定步长模拟与 `.NET 8+` 多节点集群拓扑（网关/逻辑锁/推送/分片战斗服），严格单向依赖 Layer 1，零反向污染 |
 
 ## 30 秒上手
 
@@ -71,7 +72,7 @@ powershell -File tools/game.ps1 new -Name MyGame -Engine unity   # 或 -Engine g
 | --- | --- |
 | 在外部独立仓库按需接入包、护栏、Skills 与干净发行 | [外部接入与发行指南](docs/getting-started/external-adoption.md) |
 | 了解产品定位、三层分包决策与后续演进 | [产品方向](docs/product-direction.md)、[ADR 0004](docs/architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)、[路线图](docs/roadmap.md) |
-| 查阅核心运行时、引擎适配与护栏工具文档 | [通用运行时](src/README.md)、[引擎适配](adapters/README.md)、[Analyzers](tools/Analyzers/README.md)、[awith CLI](tools/AwithCli/README.md) |
+| 查阅核心运行时、引擎适配与护栏工具文档 | [通用运行时](src/README.md)、[引擎适配](adapters/README.md)、[Analyzers](tools/Analyzers/README.md)、[awith CLI](tools/AwithCli/README.md)、[商业重型套件](suites/README.md) |
 | 在同仓工作区开发自己的游戏与服务端 | [游戏工作区](games/README.md)、[创建与接入步骤](docs/getting-started/game-workspace.md) |
 | 了解架构依赖、贡献代码或查看变更记录 | [架构概览](docs/architecture/overview.md)、[开发指引](GUIDE.md)、[CHANGELOG](CHANGELOG.md) |
 | 生成配置/协议、构建资源、执行验证 | [开发工具](tools/README.md)、[验证参考](docs/reference/verification.md) |
@@ -85,6 +86,8 @@ powershell -File tools/game.ps1 new -Name MyGame -Engine unity   # 或 -Engine g
 powershell -File tools/verify.ps1
 # 完整质量门禁（含 dotnet format 与核心包 Cobertura 覆盖率门槛）
 powershell -File tools/verify.ps1 -CheckFormat -CollectCoverage
+# Layer 4 商业重型套件独立门禁（依赖方向、格式化、构建与模拟/集群闭环测试）
+powershell -File tools/verify-suites.ps1 -CheckFormat
 # 打包全部 NuGet 分发包并验证仓库外独立消费者、Analyzers 拦截与 awith CLI
 powershell -File tools/verify-packages.ps1 -Configuration Release -IncludeGodot
 # 外部独立游戏仓库全闭环验证（可选加 -EditorPath '<Unity.exe>' 实测 Unity 干净发行剥离）

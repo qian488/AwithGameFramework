@@ -1,0 +1,22 @@
+{
+  "name": "com.awithgameframe.simulation",
+  "version": "0.2.0",
+  "displayName": "AwithGameFrame Simulation (Layer 4)",
+  "description": "Optional Layer 4 deterministic ECS and fixed-step simulation core shared by clients and authoritative servers.",
+  "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "framework", "ecs", "simulation", "deterministic"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "suites/AwithGameFrame.Simulation"
+  },
+  "dependencies": {
+    "com.awithgameframe.core": "0.2.0"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/suites/AwithGameFrame.Simulation/README.md"
+}

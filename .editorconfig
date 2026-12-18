@@ -74,3 +74,14 @@ dotnet_diagnostic.CA1848.severity = none
 dotnet_diagnostic.CA1822.severity = none
 dotnet_diagnostic.CA1844.severity = none
 dotnet_diagnostic.CA2201.severity = none
+
+[suites/AwithGameFrame.Simulation/**/*.cs]
+csharp_style_namespace_declarations = block_scoped:error
+
+[suites/AwithGameFrame.Server.Cluster/**/*.cs]
+csharp_style_namespace_declarations = block_scoped:error
+
+[suites/tests/**/*.cs]
+dotnet_diagnostic.CA1822.severity = none
+dotnet_diagnostic.CA1844.severity = none
+dotnet_diagnostic.CA2201.severity = none
