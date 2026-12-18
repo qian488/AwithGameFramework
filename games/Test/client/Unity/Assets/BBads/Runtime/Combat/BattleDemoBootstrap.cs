@@ -24,9 +24,12 @@ namespace BBads.Combat
         [SerializeField] CombatBehaviorMode playerBehaviorMode = CombatBehaviorLibrary.DefaultMode;
         [SerializeField] CombatBehaviorMode enemyBehaviorMode = CombatBehaviorLibrary.DefaultMode;
         [SerializeField] bool spawnBehaviorDebugTools = true;
+        [SerializeField] bool attachCampaignHud = true;
 
         CombatWorld runtimeWorld;
         bool lastPushedAvoidance;
+
+        public BBadsCampaignHud CampaignHud { get; private set; }
 
         void Awake()
         {
@@ -106,6 +109,11 @@ namespace BBads.Combat
             combatBridge.ConfigureLayout(battleBounds);
             summonBridge.Configure(backpack, spawner);
             csv.Configure(spawner, backpack, runner);
+            if (attachCampaignHud)
+            {
+                CampaignHud = runtime.AddComponent<BBadsCampaignHud>();
+                CampaignHud.Configure(startOpen: false);
+            }
 
             runtime.SetActive(true);
             if (backpackPresenter != null)

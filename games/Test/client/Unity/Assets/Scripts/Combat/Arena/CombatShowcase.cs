@@ -38,6 +38,10 @@ namespace Test.Client.Combat
         private PassAudio audio;
         private (PassWorld World, PassSpace Space, CombatRun Run, PassEffects Effects, PassAudio Audio) original;
         private PassHud hud;
+        private RainPassAdventureSession adventure;
+        private RainPassCombatUguiHud uguiHud;
+        private bool adventureVictoryRecorded;
+        private bool drawerWasOpen;
         private IReadOnlyList<TrialOpponent> opponents;
         private IReadOnlyList<MapBossOption> mapBossOptions;
         private MapBossCatalogResult mapBossCatalog;
@@ -109,6 +113,8 @@ namespace Test.Client.Combat
         {
             if (run == null || ActivePvp != null || trials?.IsSaving == true) return;
             expedition = true;
+            adventureVictoryRecorded = false;
+            adventure?.ResetEncounterRuntime();
             run.Restart();
         }
 
@@ -128,6 +134,7 @@ namespace Test.Client.Combat
             }
             if (run == null || trials?.IsSaving == true) return;
             Debug.Log($"Rain Pass stage=return-selection map={run.Map?.Name ?? "Original"} objects={GetComponentsInChildren<Transform>(true).Length}.", this);
+            uguiHud?.SetVisible(false);
             expedition = false;
             if (original.World != null)
             {
@@ -216,6 +223,8 @@ namespace Test.Client.Combat
             run.Cue += ReceiveCue;
             run.Rebuilt += ResetPresentation;
             expedition = true;
+            adventureVictoryRecorded = false;
+            adventure?.ResetEncounterRuntime();
             ApplyEnvironment(map);
             ResetPresentation();
             Debug.Log($"Rain Pass stage=route-ready map={map.Name} boss={map.Boss.Name} objects={GetComponentsInChildren<Transform>(true).Length}.", this);
@@ -379,6 +388,18 @@ namespace Test.Client.Combat
                 opponents = catalog;
                 Debug.Log($"Rain Pass stage=selection-ready opponents={catalog.Count}.", this);
             }
+            if (this != null && !TestVerificationHooks.PassEvidenceRequested)
+            {
+                string adventureDirectory = Path.Combine(UnityEngine.Application.persistentDataPath, "RainPassAdventure");
+                adventure = new RainPassAdventureSession(adventureDirectory);
+                try { await adventure.OpenAsync(); }
+                catch (Exception error) { Debug.LogError($"Rain Pass could not read adventure save from '{adventureDirectory}'. {error}", this); }
+                if (this != null && ActivePvp == null)
+                {
+                    uguiHud = new RainPassCombatUguiHud(transform, adventure, OnAdventureRegionSelected, OnAdventureLoadoutChanged);
+                    uguiHud.SetVisible(false);
+                }
+            }
         }
 
         private static byte[] ReadConfiguration(string id)
@@ -442,21 +463,45 @@ namespace Test.Client.Combat
         {
             base.Update();
             if (run == null || Failure != null || !IsReady) return;
-            if (playingReplay != null || ActivePvp != null) return;
+            if (playingReplay != null || ActivePvp != null)
+            {
+                uguiHud?.SetVisible(false);
+                return;
+            }
             bool automation = TestVerificationHooks.PassEvidenceRequested || evidenceInput != null;
             bool focused = RainPassGamepad.HasFocus;
-            if (!automation && !UnityEngine.Application.isBatchMode && !focused && previousFocus && Playing) run.TogglePause();
+            if (!automation && focused && uguiHud != null && !IsTrialSelection && (Playing || uguiHud.IsDrawerOpen))
+            {
+                if (Input.GetKeyDown(KeyCode.Tab))
+                {
+                    uguiHud.SetVisible(true);
+                    uguiHud.ToggleDrawer();
+                }
+                else if (adventure != null && !uguiHud.IsDrawerOpen && Playing)
+                {
+                    if (Input.GetKeyDown(KeyCode.E)) adventure.TryTriggerTechnique(run.Weapon);
+                    else if (Input.GetKeyDown(KeyCode.Q)) adventure.TryUseCampfireTonic();
+                }
+            }
+            bool drawerBlocking = uguiHud != null && uguiHud.IsDrawerOpen;
+            if (drawerWasOpen != drawerBlocking)
+            {
+                drawerWasOpen = drawerBlocking;
+                if (!automation) LockCursor(!drawerBlocking && !paused && Playing);
+                accumulator = 0;
+            }
+            if (!automation && !UnityEngine.Application.isBatchMode && !focused && previousFocus && Playing && !drawerBlocking) run.TogglePause();
             previousFocus = focused;
             if (paused != (run.Status == RunStatus.Paused))
             {
                 paused = run.Status == RunStatus.Paused;
                 effects.Pause(paused);
-                LockCursor(!paused && !automation);
+                LockCursor(!paused && !automation && !drawerBlocking);
                 accumulator = 0;
             }
-            if (!Playing && !automation) LockCursor(false);
+            if ((!Playing || drawerBlocking) && !automation) LockCursor(false);
             float delta = Mathf.Min(Time.unscaledDeltaTime, .1f);
-            if (!automation && Playing && focused)
+            if (!automation && Playing && focused && !drawerBlocking)
             {
                 if (Cursor.lockState == CursorLockMode.Locked && run.Locked == 0)
                 {
@@ -501,6 +546,16 @@ namespace Test.Client.Combat
             audio.Advance(run, IsTrialSelection, delta);
             if (!paused)
             {
+                if (!automation && !drawerBlocking && adventure != null && !IsTrialSelection)
+                {
+                    adventure.Tick(delta);
+                    if (run.Status == RunStatus.Victory && !adventureVictoryRecorded && !commission && run.TrialOpponent == null)
+                    {
+                        adventureVictoryRecorded = true;
+                        adventure.RecordRegionVictory(adventure.CurrentRegion, run.Tick);
+                        _ = ObserveAdventureSave(adventure.SaveAsync());
+                    }
+                }
                 for (int actor = 0; actor < run.Count; actor++)
                 {
                     var view = run.View(actor);
@@ -511,8 +566,16 @@ namespace Test.Client.Combat
                 space.DrawArrows(run.AirborneArrows);
                 space.Gates(run.Status == RunStatus.Proceed, 1 - Mathf.Exp(-7 * delta));
                 effects.Advance(run, space, delta);
-                if (automation || !Playing || !focused) feedback.Step(delta, shakeDecay: 1.9f, fovDecay: 18f);
+                if (automation || !Playing || !focused || drawerBlocking) feedback.Step(delta, shakeDecay: 1.9f, fovDecay: 18f);
                 CameraPosition(delta);
+            }
+            if (uguiHud != null)
+            {
+                bool showUgui = !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null && playingReplay == null &&
+                    !IsTrialSelection && (Playing || uguiHud.IsDrawerOpen);
+                uguiHud.SetVisible(showUgui);
+                if (showUgui)
+                    uguiHud.Refresh(run, space, lens, Time.unscaledTime < noticeUntil ? notice : "", noticeColor);
             }
         }
 
@@ -523,6 +586,26 @@ namespace Test.Client.Combat
         {
             try { await save; }
             catch (Exception error) { Debug.LogError($"Rain Pass could not save the trial record. {error}", this); }
+        }
+
+        private async Task ObserveAdventureSave(Task save)
+        {
+            try { await save; }
+            catch (Exception error) { Debug.LogError($"Rain Pass could not save adventure progress. {error}", this); }
+        }
+
+        private void OnAdventureRegionSelected(AdventureRegionId regionId)
+        {
+            if (adventure == null) return;
+            _ = ObserveAdventureSave(adventure.SaveAsync());
+        }
+
+        private void OnAdventureLoadoutChanged()
+        {
+            if (adventure == null) return;
+            if (run != null && !commission && run.TrialOpponent == null && !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null)
+                adventure.ApplyToCombatRun(run);
+            _ = ObserveAdventureSave(adventure.SaveAsync());
         }
 
         private void CameraPosition(float delta)
@@ -569,6 +652,7 @@ namespace Test.Client.Combat
 
         private void ReceiveCue(CombatCue cue)
         {
+            adventure?.NotifyCombatCue(cue);
             if (cue.Result == ContactResult.Fall || cue.Result == ContactResult.Finish)
                 space.Fighter(cue.Target).Controller.enabled = false;
             effects.Cue(cue, space);
@@ -605,7 +689,7 @@ namespace Test.Client.Combat
                 ActivePvp.ReceiveInput(message);
                 return;
             }
-            if (run == null || IsTrialSelection || TestVerificationHooks.PassEvidenceRequested || playingReplay != null) return;
+            if (run == null || IsTrialSelection || TestVerificationHooks.PassEvidenceRequested || playingReplay != null || uguiHud?.IsDrawerOpen == true) return;
             bool pressed = message.Phase == InputActionPhase.Pressed;
             bool held = message.Phase != InputActionPhase.Released;
             switch (message.Action)
@@ -646,8 +730,11 @@ namespace Test.Client.Combat
                 if (IsTrialSelection && !commission && !TestVerificationHooks.PassEvidenceRequested) DrawPvpEntry();
                 return;
             }
-            hud.Draw(run, space, lens, debug, EffectiveEnvironmentParameters.seed, world.LayoutDigest,
-                Time.unscaledTime < noticeUntil ? notice : "", noticeColor, drawStatusOverlay: !commission);
+            if (uguiHud == null || !uguiHud.IsVisible)
+            {
+                hud.Draw(run, space, lens, debug, EffectiveEnvironmentParameters.seed, world.LayoutDigest,
+                    Time.unscaledTime < noticeUntil ? notice : "", noticeColor, drawStatusOverlay: !commission);
+            }
             if (run.TrialOpponent != null && !Playing) hud.DrawTrialResult(this, trials);
             else if (!commission && !TestVerificationHooks.PassEvidenceRequested && !Playing && GUI.Button(new Rect(Screen.width / 2f - 90f, Screen.height * .67f, 180f, 30f), "Route and trial selection"))
                 ShowTrialSelection();
@@ -659,8 +746,17 @@ namespace Test.Client.Combat
             Cursor.visible = !locked;
         }
 
+        protected override void OnClosing()
+        {
+            uguiHud?.Dispose();
+            uguiHud = null;
+            base.OnClosing();
+        }
+
         protected override void OnDestroy()
         {
+            uguiHud?.Dispose();
+            uguiHud = null;
             recording?.Dispose();
             inputEvents?.Dispose();
             world?.Dispose();

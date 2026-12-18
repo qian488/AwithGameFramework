@@ -32,6 +32,7 @@ namespace Test.Client.TrunkDuel
         private TrunkDuelReplayPanel replayPanel;
         private TrunkDuelCollectionPanel collectionPanel;
         private TrunkDuelCompetitivePanel competitivePanel;
+        private TrunkDuelCampaignOverlay campaignOverlay;
         private Action returnToHub;
         private Action<string> rememberDuelProfile;
         private bool leavingStandalone;
@@ -106,6 +107,9 @@ namespace Test.Client.TrunkDuel
             CreateOnlineControls(context.LifetimeToken);
             InstallSupplementalControls();
             InstallTutorialControls();
+            campaignOverlay = new TrunkDuelCampaignOverlay(
+                board.SupplementalRoot,
+                () => !mounted || OnlineActive || ProgressionOpen || tutorial != null || realmRun != null);
         }
 
         protected override void Update()
@@ -114,10 +118,12 @@ namespace Test.Client.TrunkDuel
             PollMatchmaking();
             PollOnline();
             PollCoop();
+            campaignOverlay?.Tick(Time.unscaledDeltaTime);
             if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {
-                if (!ProgressionOpen) Leave();
+                if (campaignOverlay != null && campaignOverlay.IsOpen) campaignOverlay.SetOpen(false);
+                else if (!ProgressionOpen) Leave();
                 else if (realmRun != null) ShowRealmChapters();
                 else if (MatchmakingActive) RequestCancelMatchmaking();
                 else if (matchmakingCleanup.IsCompleted) CloseProgression();
@@ -134,7 +140,7 @@ namespace Test.Client.TrunkDuel
         private void Advance(double deltaSeconds)
         {
             if (AdvanceTutorial(deltaSeconds)) return;
-            if (!mounted || OnlineActive || ProgressionOpen || Match.Phase == DuelPhase.Finished) return;
+            if (!mounted || OnlineActive || ProgressionOpen || (campaignOverlay != null && campaignOverlay.IsOpen) || Match.Phase == DuelPhase.Finished) return;
             elapsed += deltaSeconds;
             if (elapsed < SecondsPerTick) return;
             DuelPhase previously = Match.Phase;
@@ -327,6 +333,7 @@ namespace Test.Client.TrunkDuel
                 TrunkDuelCompetitivePanel.FormatMatchProgress(state, isQueuedRoom));
             RenderOnlineControls();
             RenderTutorialControls();
+            campaignOverlay?.SyncButtonVisibility(mounted && !OnlineActive && !ProgressionOpen && tutorial == null && realmRun == null);
             if (realmRun != null)
             {
                 board.RenderRealmControls();
@@ -393,6 +400,8 @@ namespace Test.Client.TrunkDuel
                 await owner.StopTutorialAsync();
                 await owner.ReleaseCoopSeatAsync(owner.coopState);
                 owner.StopSupplementalControls();
+                owner.campaignOverlay?.Dispose();
+                owner.campaignOverlay = null;
                 await owner.StopOnlineAsync();
                 owner.Match = null;
             }

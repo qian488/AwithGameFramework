@@ -1,0 +1,250 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using AwithGameFrame.Extensions.GameSave;
+using AwithGameFrame.Extensions.Presentation;
+using AwithGameFrame.Gameplay.Effects;
+using AwithGameFrame.Gameplay.Stats;
+using NUnit.Framework;
+using Test.Application.BBads;
+using Test.Domain.BBads;
+
+namespace Test.Application.Tests
+{
+    [TestFixture]
+    public sealed class BBadsCampaignSessionTests
+    {
+        private string tempSaveDirectory;
+
+        [SetUp]
+        public void SetUp()
+        {
+            tempSaveDirectory = Path.Combine(Path.GetTempPath(), "bbads-campaign-tests-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempSaveDirectory);
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (!string.IsNullOrEmpty(tempSaveDirectory) && Directory.Exists(tempSaveDirectory))
+            {
+                Directory.Delete(tempSaveDirectory, recursive: true);
+            }
+        }
+
+        [Test]
+        public void StatsCombineBaseInventoryEvolutionSynergiesTalentsAndStatusEffects()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(startStage: 1, seed: 777u);
+
+            BBadsCombatStatsSnapshot baseline = session.GetEffectiveCombatSnapshot();
+            Assert.That(baseline.AttackPower, Is.EqualTo(20f).Within(0.01f));
+            Assert.That(baseline.BaseHullMax, Is.EqualTo(100f).Within(0.01f));
+            Assert.That(baseline.ChargeRate, Is.EqualTo(1.0f).Within(0.01f));
+
+            // Grant two Tide Charge items to trigger 2-piece synergy and verify StatCollection + StatusEffectContainer.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: false, out BBadsOwnedItem tide1, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("fish_koi", toReserve: false, out _, out _), Is.True);
+
+            BBadsCombatStatsSnapshot withSynergy = session.GetEffectiveCombatSnapshot();
+            Assert.That(withSynergy.ChargeRate, Is.GreaterThan(baseline.ChargeRate + 0.32f));
+            Assert.That(withSynergy.ActiveSynergyCount, Is.EqualTo(1));
+            Assert.That(session.StatusEffects.Has("synergy_tide_surge"), Is.True);
+            Assert.That(session.StatusEffects.GetStacks("synergy_tide_surge"), Is.EqualTo(1));
+
+            // Grant a duplicate fish_tide in reserve and evolve to Tier 2 -> stats increase.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: true, out BBadsOwnedItem tide2, out _), Is.True);
+            float chargeBeforeMerge = session.Stats.GetValue(BBadsStatKeys.ChargeRate);
+            Assert.That(session.TryMergeItems(tide2.InstanceId, tide1.InstanceId, out BBadsOwnedItem evolved, out _), Is.True);
+            Assert.That(evolved.EvolutionTier, Is.EqualTo(2));
+            Assert.That(session.Stats.GetValue(BBadsStatKeys.ChargeRate), Is.GreaterThan(chargeBeforeMerge));
+
+            // Apply a timed wave buff via StatusEffectContainer, verify stat increase, then expire via Tick.
+            float atkBeforeBuff = session.Stats.GetValue(BBadsStatKeys.AttackPower);
+            session.ApplyTemporaryBuff(new StatusEffectSpec(
+                "test_overdrive",
+                durationSeconds: 5.0,
+                maxStacks: 1,
+                stackPolicy: StatusStackPolicy.RefreshDuration,
+                tags: new[] { "buff" },
+                modifiersPerStack: new[]
+                {
+                    new StatModifier("atk_boost", BBadsStatKeys.AttackPower, StatModifierMode.PercentAdd, 0.50f)
+                }));
+
+            Assert.That(session.Stats.GetValue(BBadsStatKeys.AttackPower), Is.GreaterThan(atkBeforeBuff * 1.25f));
+            session.Tick(6.0);
+            Assert.That(session.StatusEffects.Has("test_overdrive"), Is.False);
+            Assert.That(session.Stats.GetValue(BBadsStatKeys.AttackPower), Is.EqualTo(atkBeforeBuff).Within(0.01f));
+        }
+
+        [Test]
+        public void ShopOperationsSupportBuyLockRefreshSellExpandAndNotifications()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            var seenTitles = new List<string>();
+            session.Notifications.Changed += (NotificationMessage msg) =>
+            {
+                if (msg != null)
+                {
+                    seenTitles.Add(msg.Title);
+                }
+            };
+
+            session.StartRun(startStage: 1, seed: 2026u);
+            Assert.That(session.Shop, Is.Not.Null);
+            Assert.That(session.Shop.Offers.Count, Is.EqualTo(BBadsCampaignRules.ShopSlotCount));
+
+            // Lock slot 0 and buy slot 1 into active bag.
+            string lockedItemId = session.Shop.Offers[0].ItemId;
+            Assert.That(session.TryToggleShopLock(0), Is.True);
+            Assert.That(session.Shop.Offers[0].IsLocked, Is.True);
+
+            int goldBeforeBuy = session.Gold;
+            int offer1Cost = session.Shop.Offers[1].Cost;
+            Assert.That(session.TryBuyOffer(1, toReserve: false, out BBadsOwnedItem bought, out _), Is.True);
+            Assert.That(session.Gold, Is.EqualTo(goldBeforeBuy - offer1Cost));
+            Assert.That(session.Shop.Offers[1].IsPurchased, Is.True);
+            Assert.That(session.UsedBagSlots, Is.GreaterThan(0));
+
+            // Refresh shop: locked slot 0 persists while purchased slot 1 gets a fresh offer.
+            int refreshCost = session.GetCurrentRefreshCost();
+            int goldBeforeRefresh = session.Gold;
+            Assert.That(session.TryRefreshShop(out _), Is.True);
+            Assert.That(session.Gold, Is.EqualTo(goldBeforeRefresh - refreshCost));
+            Assert.That(session.Shop.Offers[0].ItemId, Is.EqualTo(lockedItemId));
+            Assert.That(session.Shop.Offers[0].IsLocked, Is.True);
+            Assert.That(session.Shop.Offers[1].IsPurchased, Is.False);
+
+            // Move item to reserve and back, then sell it for refund.
+            Assert.That(session.TryMoveItemBetweenBagAndReserve(bought.InstanceId, toReserve: true, out _), Is.True);
+            Assert.That(session.UsedReserveSlots, Is.EqualTo(1));
+            Assert.That(session.UsedBagSlots, Is.EqualTo(0));
+
+            int goldBeforeSell = session.Gold;
+            Assert.That(session.TrySellItem(bought.InstanceId, out int refund, out _), Is.True);
+            Assert.That(refund, Is.GreaterThan(0));
+            Assert.That(session.Gold, Is.EqualTo(goldBeforeSell + refund));
+            Assert.That(session.Inventory.Count, Is.EqualTo(0));
+
+            // Expand bag capacity.
+            int capBefore = session.BagCapacity;
+            Assert.That(session.TryExpandBag(out _), Is.True);
+            Assert.That(session.BagCapacity, Is.EqualTo(capBefore + BBadsCampaignRules.ExpandBagSlotGain));
+
+            // Advance notifications so queued toasts cycle through.
+            for (int i = 0; i < 6; i++)
+            {
+                session.Tick(4.0);
+            }
+            Assert.That(seenTitles, Does.Contain("Campaign Run Started"));
+            Assert.That(seenTitles, Does.Contain("Backpack Expanded"));
+        }
+
+        [Test]
+        public async Task FullCampaignToEndlessRunPersistsAndReloadsWithTalentsAndCheckpoints()
+        {
+            BBadsCampaignSession session = await BBadsCampaignSession.LoadAsync(tempSaveDirectory);
+            Assert.That(session.CanPersist, Is.True);
+            Assert.That(session.HighestUnlockedStage, Is.EqualTo(1));
+            Assert.That(session.IsEndlessUnlocked, Is.False);
+
+            session.StartRun(startStage: 1, seed: 9001u);
+
+            // Clear all 15 campaign stages (Chapters 1-3), upgrading talents and expanding bag along the way.
+            for (int stage = 1; stage <= BBadsCampaignRules.CampaignStageCount; stage++)
+            {
+                Assert.That(session.CurrentStageNumber, Is.EqualTo(stage));
+                Assert.That(session.BeginStageCombat(), Is.True);
+
+                // Verify stage 6 Frost Mist hazard applies a timed debuff into StatusEffectContainer.
+                if (stage == 6)
+                {
+                    Assert.That(session.StatusEffects.Has("hazard_frost_mist"), Is.True);
+                }
+
+                int goldEarned = session.CompleteStageVictory(remainingHullRatio: 0.92f);
+                Assert.That(goldEarned, Is.GreaterThan(0));
+                Assert.That(session.GetStageStars(stage), Is.EqualTo(3));
+
+                // Spend stars on meta talents when affordable.
+                if (stage == 2)
+                {
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.StartingGold, out _), Is.True);
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.ChargeRate, out _), Is.True);
+                }
+                else if (stage == 5)
+                {
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.BaseHull, out _), Is.True);
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.BagCapacity, out _), Is.True);
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.RerollDiscount, out _), Is.True);
+                    Assert.That(session.TryUpgradeTalent(BBadsTalentKind.SynergyMastery, out _), Is.True);
+                }
+            }
+
+            Assert.That(session.IsEndlessUnlocked, Is.True);
+            Assert.That(session.HighestUnlockedStage, Is.EqualTo(16));
+            Assert.That(session.CurrentStageNumber, Is.EqualTo(16));
+            Assert.That(session.TotalEarnedStars, Is.EqualTo(45));
+
+            // Buy an item, auto-merge duplicates, lock slot 0, and clear Endless Waves 1..5 (Stages 16..20).
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.AutoMergeAll(), Is.EqualTo(1));
+            Assert.That(session.Inventory.Single(i => i.ItemId == "cat_stray").EvolutionTier, Is.EqualTo(2));
+
+            for (int stage = 16; stage <= 20; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(remainingHullRatio: 0.80f);
+            }
+
+            Assert.That(session.BestEndlessWave, Is.EqualTo(5));
+            Assert.That(session.EndlessEmblems, Is.EqualTo(5));
+            Assert.That(session.CurrentStageNumber, Is.EqualTo(21));
+            Assert.That(session.StatusEffects.Has("boss_momentum"), Is.True);
+
+            // Expire transient combat momentum buff so baseline checkpoint stats match reload exactly.
+            session.Tick(35.0);
+            Assert.That(session.StatusEffects.Has("boss_momentum"), Is.False);
+
+            // Lock shop slot 2 and save mid-run checkpoint using VersionedSaveService (schema v1).
+            string lockedOfferId = session.Shop.Offers[2].ItemId;
+            Assert.That(session.TryToggleShopLock(2), Is.True);
+            int savedGold = session.Gold;
+            int savedBagCap = session.BagCapacity;
+            float savedHullMax = session.HullMax;
+            float savedAtk = session.Stats.GetValue(BBadsStatKeys.AttackPower);
+
+            SaveMetadata meta = await session.SaveAsync("Endless checkpoint wave 6");
+            Assert.That(meta.SchemaVersion, Is.EqualTo(BBadsCampaignSession.SaveSchemaVersion));
+
+            // Reload into a brand-new session instance from disk and verify every single persisted field & computed stat.
+            BBadsCampaignSession reloaded = await BBadsCampaignSession.LoadAsync(tempSaveDirectory);
+            Assert.That(reloaded.HasActiveRun, Is.True);
+            Assert.That(reloaded.InIntermission, Is.True);
+            Assert.That(reloaded.HighestUnlockedStage, Is.EqualTo(21));
+            Assert.That(reloaded.CurrentStageNumber, Is.EqualTo(21));
+            Assert.That(reloaded.BestEndlessWave, Is.EqualTo(5));
+            Assert.That(reloaded.TotalEarnedStars, Is.EqualTo(50));
+            Assert.That(reloaded.Gold, Is.EqualTo(savedGold));
+            Assert.That(reloaded.BagCapacity, Is.EqualTo(savedBagCap));
+            Assert.That(reloaded.HullMax, Is.EqualTo(savedHullMax).Within(0.01f));
+            Assert.That(reloaded.Stats.GetValue(BBadsStatKeys.AttackPower), Is.EqualTo(savedAtk).Within(0.01f));
+            Assert.That(reloaded.GetTalentRank(BBadsTalentKind.StartingGold), Is.EqualTo(1));
+            Assert.That(reloaded.GetTalentRank(BBadsTalentKind.SynergyMastery), Is.EqualTo(1));
+            Assert.That(reloaded.Inventory.Single(i => i.ItemId == "cat_stray").EvolutionTier, Is.EqualTo(2));
+            Assert.That(reloaded.Shop.Offers[2].IsLocked, Is.True);
+            Assert.That(reloaded.Shop.Offers[2].ItemId, Is.EqualTo(lockedOfferId));
+
+            // Verify defeat ends active run cleanly while preserving campaign meta unlocks.
+            reloaded.CompleteStageDefeat();
+            Assert.That(reloaded.HasActiveRun, Is.False);
+            Assert.That(reloaded.IsEndlessUnlocked, Is.True);
+            Assert.That(reloaded.BestEndlessWave, Is.EqualTo(5));
+        }
+    }
+}

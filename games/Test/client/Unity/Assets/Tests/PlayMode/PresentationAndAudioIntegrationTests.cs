@@ -5,11 +5,14 @@ using System.Threading.Tasks;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Gameplay.Audio;
+using AwithGameFrame.Gameplay.Diagnostics;
 using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Diagnostics;
+using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Pooling;
 using AwithGameFrame.Unity.Presentation;
 using NUnit.Framework;
+using Test.Domain.TrunkDuel;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -191,6 +194,90 @@ namespace Test.Client.Tests
             {
                 perf.Dispose();
                 pool.Dispose();
+                UnityEngine.Object.Destroy(root);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator GeneratedAiSpritesAndStandardizedWavAudioLoadAndPlayCleanly()
+        {
+            var run = VerifyGeneratedArtAndAudioAsync();
+            while (!run.IsCompleted) yield return null;
+            run.GetAwaiter().GetResult();
+        }
+
+        private static async Task VerifyGeneratedArtAndAudioAsync()
+        {
+            // Verify all 16 M001 AI-generated hero portraits load as real Unity Sprites.
+            Assert.That(TrunkDuelExtendedCatalog.Heroes.Count, Is.EqualTo(16));
+            foreach (var hero in TrunkDuelExtendedCatalog.Heroes)
+            {
+                var sprite = Resources.Load<Sprite>(hero.PortraitResourceKey);
+                Assert.That(sprite, Is.Not.Null, "Missing hero sprite at Resources/" + hero.PortraitResourceKey);
+            }
+
+            // Verify Rain Pass charm sprites & BBads chapter banner load cleanly.
+            foreach (var key in new[]
+            {
+                "Art/Generated/Charms/iron_deflect_seal",
+                "Art/Generated/Charms/stormdraw_quiver",
+                "Art/Generated/Charms/posture_breaker_crest",
+                "Art/Generated/Charms/hearthstone_ward",
+                "Art/Generated/bbads_chapter_banner"
+            })
+            {
+                Assert.That(Resources.Load<Sprite>(key), Is.Not.Null, "Missing art sprite at Resources/" + key);
+            }
+
+            // Verify all 8 standardized .wav audio files load and play through AudioService + UnityAudioBackend with zero leaks.
+            var root = new GameObject("Generated audio test root");
+            var resources = new ResourceStore(new UnityResourceLoader());
+            var backend = new UnityAudioBackend(root.transform);
+            var audio = new AudioService(resources, backend, maxConcurrent: 12);
+            var monitor = new FrameBudgetMonitor(windowSize: 60, budgetMs: 16.67);
+            try
+            {
+                string[] wavKeys =
+                {
+                    "Audio/Generated/ui_confirm",
+                    "Audio/Generated/ui_cancel",
+                    "Audio/Generated/shop_buy",
+                    "Audio/Generated/shop_reroll",
+                    "Audio/Generated/synergy_unlock",
+                    "Audio/Generated/deflect_clang",
+                    "Audio/Generated/victory_fanfare",
+                    "Audio/Generated/ambient_slate_loop"
+                };
+
+                foreach (var wav in wavKeys)
+                {
+                    var clip = Resources.Load<AudioClip>(wav);
+                    Assert.That(clip, Is.Not.Null, "Missing AudioClip at Resources/" + wav);
+                    Assert.That(clip.length, Is.GreaterThan(0.05f));
+                }
+
+                var spatial = new SpatialAudioSettings(new AudioPosition(3f, 1f, 2f), 0.85f, 2f, 25f);
+                var sfx = await audio.PlayAsync(new AudioRequest("Audio/Generated/deflect_clang", "sfx", 0.7f).WithSpatial(spatial));
+                var bgm = await audio.PlayAsync(new AudioRequest("Audio/Generated/ambient_slate_loop", "music", 0.5f, loop: true));
+                Assert.That(root.GetComponentsInChildren<AudioSource>().Length, Is.EqualTo(2));
+
+                for (int i = 0; i < 10; i++)
+                {
+                    monitor.Record(0.012);
+                    audio.Tick(0.016);
+                }
+                Assert.That(monitor.GetSnapshot().IsOverBudget, Is.False);
+
+                await sfx.StopAsync();
+                await bgm.StopAsync();
+                await audio.DisposeAsync();
+                await Task.Yield();
+                Assert.That(root.GetComponentsInChildren<AudioSource>().Length, Is.Zero);
+            }
+            finally
+            {
+                await audio.DisposeAsync();
+                await resources.DisposeAsync();
                 UnityEngine.Object.Destroy(root);
             }
         }

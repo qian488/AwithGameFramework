@@ -2,6 +2,16 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## Phase 1：三条路线并行扩充至 ≥ 2 小时内容纵深与 AI 统一风格资产实测（2026-12-18）
+
+- **三条玩法线并行扩充（全部复用 Phase 0 框架基座，零跨层越界）**：
+  1. **`BBads` 2D 背包构筑战役线**：新增 [BBadsCampaignRules.cs](../../games/Test/src/Test.Domain/Runtime/BBads/BBadsCampaignRules.cs)（3 章 × 15 关 + 无尽模式、确定性 4 槽波间商店刷新/锁定/买卖/背包扩容、5 流派 2/4/6 羁绊与 3 阶进化、6 项局外天赋）、[BBadsCampaignSession.cs](../../games/Test/src/Test.Application/Runtime/BBads/BBadsCampaignSession.cs) 与 uGUI 商店/战役面板 [BBadsCampaignHud.cs](../../games/Test/client/Unity/Assets/BBads/Runtime/UI/BBadsCampaignHud.cs)。
+  2. **`Rain Pass` 3D 动作冒险线**：新增 [RainPassAdventureRules.cs](../../games/Test/src/Test.Domain/Runtime/Combat/RainPassAdventureRules.cs)（6 区域 140 分钟递进战役、Boss 三阶段阈值、12 护符 + 6 武器招式、篝火升阶 + NG+ + 4 挑战词缀）、[RainPassAdventureSession.cs](../../games/Test/src/Test.Application/Runtime/Combat/RainPassAdventureSession.cs) 与正式 uGUI 战斗 HUD [RainPassCombatUguiHud.cs](../../games/Test/client/Unity/Assets/Scripts/Combat/Arena/RainPassCombatUguiHud.cs)（含 `Tab` 篝火护符面板、Boss 多阶段血/架势条与安全区适配）。
+  3. **`M001 TrunkDuel` 策略合成线**：新增 [TrunkDuelExtendedCatalog.cs](../../games/Test/src/Test.Domain/Runtime/TrunkDuel/TrunkDuelExtendedCatalog.cs)（16 英雄 4 阵营 × 4 职业矩阵与 2/4 羁绊、24 遗物/赐福三选一抽卡、4 章 × 16 关递进战役 + 无尽塔）、[TrunkDuelCampaignSession.cs](../../games/Test/src/Test.Application/Runtime/TrunkDuel/TrunkDuelCampaignSession.cs) 与立绘/羁绊/战役面板 [TrunkDuelCampaignOverlay.cs](../../games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelCampaignOverlay.cs)。
+  4. **统一风格 AI 2D 美术与标准音频资产**：通过 `gpt-image-2` 生成 6 张统一暮蓝金绿风格 1024×1024 原图并切片为 **16 张 512×512 英雄独立 Sprite**（`Resources/Art/Generated/Heroes/`）、**4 张护符 Sprite**（`Resources/Art/Generated/Charms/`）与 BBads 章节徽章；同步生成 **8 份 44.1kHz PCM `.wav` 音效与循环背景音**（`Resources/Audio/Generated/`）及全量 Unity `.meta`。
+- **`.NET` 与静态检查全通过**：`tools/verify.ps1 -StaticOnly`（全部 Domain 纯度 / 172 篇文档 / 全部 `.meta` 唯一 GUID）通过；`Test.Domain.Tests` **96/96**、`Test.Application.Tests` **207/207** 全通过。
+- **Unity 2022.3.16f1 实测与可试玩构建全通过**：`tools/verify-game-unity.ps1 -Name Test -RunTests -ReleasePlayer` 全量 **EditMode 16/16 + PlayMode 52/52 = 68/68** 全通过（含全部 16 英雄 Sprite、4 护符 Sprite、章节徽章、8 份 `.wav` 实载实播与零 `AudioSource` 泄漏校验），并构建完整 Release Windows64 Player（`artifacts/game-unity/Test/20261218-151326-0d920276/Player/Test.exe`，证据位于同目录 `EditMode.xml` / `PlayMode.xml` / `summary.json`）。
+
 ## Phase 0：全量玩法与表现通用基础设施落地与 Unity 2022.3.16f1 实测（2026-12-18）
 
 - 产品标准升级（同步 `main`）：更新 [product-direction.md](../product-direction.md)，将精品 Demo 门槛上调至 ≥ 2 小时可玩完整度（Steam 退款线），明确框架全量玩法/表现基座职责与 AI 并行推进策略。
