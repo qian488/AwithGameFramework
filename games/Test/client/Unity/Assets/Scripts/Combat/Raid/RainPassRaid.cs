@@ -30,6 +30,7 @@ namespace Test.Client.Combat
         private bool expeditionMode;
         private CoopExpeditionSession expedition;
 
+        internal static string ProfileDirectoryOverride { get; set; }
         internal bool Initialized { get; private set; }
         internal RaidSession Session => session;
         internal RaidArena Arena => arena;
@@ -37,13 +38,19 @@ namespace Test.Client.Combat
 
         protected override void ConfigureHost(GameHost host) => host.AddModule(new Lifetime(this));
 
+        protected override void OnClosing()
+        {
+            closing = true;
+            CancelExpeditionOperations();
+        }
+
         protected override async Task OnStartedAsync()
         {
             expeditionMode = gameObject.scene.path == ExpeditionScenePath;
             var loaded = await RaidContent.LoadAsync();
-            if (closing || this == null) return;
+            if (closing || ShutdownToken.IsCancellationRequested || this == null) return;
             content = loaded;
-            string profile = RainPassCamp.Argument("-contract-data") ?? UnityEngine.Application.persistentDataPath;
+            string profile = ProfileDirectoryOverride ?? RainPassCamp.Argument("-contract-data") ?? UnityEngine.Application.persistentDataPath;
             session = new RaidSession(content.Balance, Path.Combine(profile, "RainPassCoop"), Host.Events);
             if (expeditionMode) await OpenExpeditionAsync(profile);
             else
@@ -51,7 +58,7 @@ namespace Test.Client.Combat
                 try { await session.OpenAsync(); }
                 catch (Exception error) { Debug.LogWarning($"Rain Pass co-op could not read its best time: {error}", this); }
             }
-            if (closing || this == null) return;
+            if (closing || ShutdownToken.IsCancellationRequested || this == null) return;
             arena = new RaidArena(transform, content, surfaceShader, effectsShader);
             devices = new RaidDevices(session);
             session.Stepped += arena.PlayCues;
@@ -150,7 +157,7 @@ namespace Test.Client.Combat
             {
                 raid.closing = true;
                 raid.view?.Dispose();
-                raid.expeditionCancellation.Cancel();
+                raid.CancelExpeditionOperations();
                 await raid.saving;
                 raid.devices?.Dispose();
                 if (raid.session != null)

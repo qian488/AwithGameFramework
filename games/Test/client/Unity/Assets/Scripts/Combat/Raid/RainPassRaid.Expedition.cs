@@ -17,6 +17,8 @@ namespace Test.Client.Combat
     public sealed partial class RainPassRaid
     {
         private readonly CancellationTokenSource expeditionCancellation = new CancellationTokenSource();
+        private bool expeditionCancellationDisposed;
+        private bool expeditionDisposed;
         private DownloadableContracts downloads;
         private ExpeditionOnline online;
         private CoopExpeditionRecording recording;
@@ -47,11 +49,13 @@ namespace Test.Client.Combat
                 playerId = ContractSession.LoadOrCreatePlayerId(Path.Combine(profile, "RainPassProfile"));
             }
             await expedition.OpenAsync();
+            if (closing || ShutdownToken.IsCancellationRequested) return;
             offers = await downloads.ReadCachedOffersAsync();
+            if (closing || ShutdownToken.IsCancellationRequested) return;
             if (downloads.HasFeed)
             {
                 try { offers = await downloads.ReadOffersAsync(expeditionCancellation.Token); }
-                catch (Exception error) when (!expeditionCancellation.IsCancellationRequested)
+                catch (Exception error) when (!closing && !ShutdownToken.IsCancellationRequested && !expeditionCancellation.IsCancellationRequested)
                 { Debug.LogWarning($"Co-op expedition catalog: {error.Message}", this); }
             }
         }
@@ -335,15 +339,29 @@ namespace Test.Client.Combat
             }
         }
 
+        private void CancelExpeditionOperations()
+        {
+            if (expeditionCancellationDisposed) return;
+            try { expeditionCancellation.Cancel(); }
+            catch (ObjectDisposedException) { }
+        }
+
         private async Task DisposeExpeditionAsync()
         {
+            if (expeditionDisposed) return;
+            expeditionDisposed = true;
             recording?.Dispose();
+            recording = null;
             expedition?.Dispose();
             downloads?.Dispose();
             online?.Dispose();
-            expeditionCancellation.Dispose();
-            if (arenaScope != null) await arenaScope.DisposeAsync();
-            if (arenaAssets != null) await arenaAssets.DisposeAsync();
+            if (!expeditionCancellationDisposed)
+            {
+                expeditionCancellationDisposed = true;
+                expeditionCancellation.Dispose();
+            }
+            if (arenaScope != null) { await arenaScope.DisposeAsync(); arenaScope = null; }
+            if (arenaAssets != null) { await arenaAssets.DisposeAsync(); arenaAssets = null; }
         }
     }
 }

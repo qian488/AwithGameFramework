@@ -43,6 +43,7 @@ namespace Test.Client.Showcase
         internal RainPassRaid Raid => raid;
         internal int OwnedSceneCount => sceneSession.Scenes.Loaded.Count;
         internal Func<ShowcaseRoute, CancellationToken, Task> BeforeInitialize { get; set; }
+        internal Func<ShowcaseRoute, Task> BeforeLeave { get; set; }
         internal string TutorialDataDirectory { get; set; }
 
         protected override void ConfigureHost(GameHost host)
@@ -270,6 +271,7 @@ namespace Test.Client.Showcase
 
         private async Task LeaveRouteAsync()
         {
+            if (BeforeLeave != null) await BeforeLeave(navigation.Selected);
             if (pvp == null) return;
             pvp.ShowHubExitPrompt(true);
             await pvp.LeaveAsync();

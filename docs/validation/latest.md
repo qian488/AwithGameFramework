@@ -2,6 +2,14 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 主线 1：双人远征跨段恢复、席位重连与 `GameHostBehaviour` 生命周期回归（2026-12-18）
+
+- 反向打磨并同步回 `main` 的 2 项框架修复：
+  1. [GameHostBehaviour.cs](../../adapters/unity/Runtime/Engine/Hosting/GameHostBehaviour.cs)：新增 `ShutdownToken` 与 `OnClosing()`，并在 `ShutdownAsync()` 调用 `Host.StopAsync()` 前等待正在执行的 `OnStartedAsync()` 收尾，消除加载中途取消/关闭时的并发释放竞态。
+  2. [ContentUpdateService.cs](../../src/AwithGameFrame.Networking/Runtime/Content/ContentUpdateService.cs)：将临时分片目录 `partials/<fp>/<hash>.part` 缩短为 16/24 位前缀，为 Unity Mono Windows `MAX_PATH` 释放 88 字符余量（保持完整 SHA-256 校验与已安装版本目录兼容）。
+- `.NET` 回归通过：`AwithGameFrame.Networking.Tests` **105/105**、`CoopExpeditionSessionTests` **4/4**、`dotnet format` 与 `verify.ps1 -StaticOnly` 全过。
+- Unity **2022.3.16f1** 实测通过：`tools/verify-unity-minimal.ps1` 无插件导入与生命周期通过（`artifacts/UnityMinimalValidation/371d3bc1f0d74d68899602e76fa9385e/Editor.log`）；`tools/verify-game-unity.ps1 -Name Test -RunTests` 全量 EditMode **16/16** + PlayMode **45/45**（含新增双人远征取消、初始化失败重试、关闭失败重试、跨段 Rest 恢复与中途 P2 断连重连用例，证据位于 `artifacts/game-unity/Test/20261218-114148-5f52c4c9/summary.json`）。
+
 ## `dev` 分支 `games/Test` 接入 M1–M4 护栏与 Unity 2022.3.16f1 回归（2026-12-18）
 
 - 在 `dev` 分支合入 `main` 的 M1–M4 全部能力（保留 `games/Test`），并将 `AwithGameFrame.Analyzers` 编译期分析器直接接入 `Test.Domain`、`Test.Application` 与 `templates/game-workspace` 模板。
