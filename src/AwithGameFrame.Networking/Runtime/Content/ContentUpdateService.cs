@@ -112,7 +112,7 @@ namespace AwithGameFrame.Networking.Content
             if (!System.IO.Directory.Exists(destination))
             {
                 var staging = System.IO.Path.Combine(root, "staging", manifest.Fingerprint);
-                var partials = System.IO.Path.Combine(root, "partials", manifest.Fingerprint);
+                var partials = System.IO.Path.Combine(root, "partials", manifest.Fingerprint.Substring(0, 16));
                 System.IO.Directory.CreateDirectory(staging);
                 System.IO.Directory.CreateDirectory(partials);
                 var previous = OpenCurrent();
@@ -137,7 +137,7 @@ namespace AwithGameFrame.Networking.Content
                     }
                     if (!copied)
                     {
-                        var partial = System.IO.Path.Combine(partials, ContentManifest.ComputeHash(Encoding.UTF8.GetBytes(file.Path)) + ".part");
+                        var partial = System.IO.Path.Combine(partials, ContentManifest.ComputeHash(Encoding.UTF8.GetBytes(file.Path)).Substring(0, 24) + ".part");
                         var relative = string.Join("/", Array.ConvertAll(file.Path.Split('/'), Uri.EscapeDataString));
                         await DownloadAsync(new Uri(baseUri, relative), file, partial, token).ConfigureAwait(false);
                         if (File.Exists(target)) File.Delete(target); // Only uncommitted staging is replaced.
