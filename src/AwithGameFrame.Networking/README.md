@@ -59,7 +59,13 @@ powershell -File tools/generate-protocol.ps1 -Check
 
 `DurableSubmissionSync` 封装基于 `RealtimeClient` 的“周期性检查待提交数据 → 重建/重启会话并显式上报前次会话异常 → 在线发送 → 通过 `InvokeOnDispatcherAsync` 将回执提交调度回宿主线程 → 安全停机清理”的通用协调逻辑，供持久提交队列复用。
 
-此包不提供推送 ACK 或服务器进程。HttpClient/ClientWebSocket 在具体引擎、AOT 和目标平台上的支持由宿主验证；浏览器平台可以替换 transport，不能把包的可编译性当作已验证所有平台联网。忽略取消的业务回调可能保留自身副作用，项目应合作取消或幂等；客户端只保护后续交付和游标提交。
+针对纯 HTTP 或弱联网场景，包内另提供三项可选韧性组件（均遵守单次发送、不隐式重试写操作原则）：
+
+- `HttpRequestDispatcher` + `HttpCallOptions`：在 `IProtocolClient` 之上提供 `HttpRequestPriority`（`Foreground` / `CallerHandled` / `Background` / `Probe`）分级、`HttpDispatchMode`（`Concurrent` / `Sequential` FIFO 串行队列）调度，以及引用计数式 `ForegroundBusyChanged` 通知。
+- `FailoverHttpTransport`：`IHttpTransport` 装饰器，按序配置主/备基础 URI；在连续传输错误或可选 5xx 达到阈值后熔断并切至备用节点，冷却期满后自动探测切回主节点，单次调用仍最多发送一次请求。
+- `HttpPushPullCoordinator` + `IHttpPushFeed`：面向无常驻 WebSocket 游戏的单调 ID 推送拉取协调器；串行拉取、按 ID 升序排序与去重、仅在业务回调成功后推进 `LastProcessedId` 并显式上报 `AcknowledgeAsync`，提供 `NotifyForegroundResumedAsync` 用于切前台补查。
+
+此包不提供服务器进程。HttpClient/ClientWebSocket 在具体引擎、AOT 和目标平台上的支持由宿主验证；浏览器平台可以替换 transport，不能把包的可编译性当作已验证所有平台联网。忽略取消的业务回调可能保留自身副作用，项目应合作取消或幂等；客户端只保护后续交付和游标提交。
 
 ```powershell
 dotnet test tests/AwithGameFrame.Networking.Tests/AwithGameFrame.Networking.Tests.csproj

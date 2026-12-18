@@ -1,0 +1,33 @@
+AwithGameFrame.Data.Configuration.ConfigTimestamp
+AwithGameFrame.Data.Configuration.ConfigTimestamp.CompareTo(AwithGameFrame.Data.Configuration.ConfigTimestamp other) -> int
+AwithGameFrame.Data.Configuration.ConfigTimestamp.ConfigTimestamp() -> void
+AwithGameFrame.Data.Configuration.ConfigTimestamp.ConfigTimestamp(System.DateTimeOffset value) -> void
+AwithGameFrame.Data.Configuration.ConfigTimestamp.Equals(AwithGameFrame.Data.Configuration.ConfigTimestamp other) -> bool
+AwithGameFrame.Data.Configuration.ConfigTimestamp.ToIso8601Utc() -> string
+AwithGameFrame.Data.Configuration.ConfigTimestamp.UnixTimeSeconds.get -> long
+AwithGameFrame.Data.Configuration.ConfigTimestamp.Utc.get -> System.DateTimeOffset
+AwithGameFrame.Data.Configuration.ConfigTimestamp.UtcDateTime.get -> System.DateTime
+override AwithGameFrame.Data.Configuration.ConfigTimestamp.Equals(object obj) -> bool
+override AwithGameFrame.Data.Configuration.ConfigTimestamp.GetHashCode() -> int
+override AwithGameFrame.Data.Configuration.ConfigTimestamp.ToString() -> string
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.FromDateTimeOffset(System.DateTimeOffset value) -> AwithGameFrame.Data.Configuration.ConfigTimestamp
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.FromUnixTimeSeconds(long seconds) -> AwithGameFrame.Data.Configuration.ConfigTimestamp
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.IsWithinWindow(AwithGameFrame.Data.Configuration.ConfigTimestamp utcNow, AwithGameFrame.Data.Configuration.ConfigTimestamp startInclusive, AwithGameFrame.Data.Configuration.ConfigTimestamp endExclusive) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.Parse(string text, System.TimeSpan? defaultOffset = null) -> AwithGameFrame.Data.Configuration.ConfigTimestamp
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.TryParse(string text, out AwithGameFrame.Data.Configuration.ConfigTimestamp timestamp, System.TimeSpan? defaultOffset = null) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator !=(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator <(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator <=(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator ==(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator >(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+static AwithGameFrame.Data.Configuration.ConfigTimestamp.operator >=(AwithGameFrame.Data.Configuration.ConfigTimestamp left, AwithGameFrame.Data.Configuration.ConfigTimestamp right) -> bool
+AwithGameFrame.Foundation.DataPersistence.StorageChannel
+AwithGameFrame.Foundation.DataPersistence.StorageChannel.Cache = 3 -> AwithGameFrame.Foundation.DataPersistence.StorageChannel
+AwithGameFrame.Foundation.DataPersistence.StorageChannel.ColdSnapshot = 1 -> AwithGameFrame.Foundation.DataPersistence.StorageChannel
+AwithGameFrame.Foundation.DataPersistence.StorageChannel.HotState = 0 -> AwithGameFrame.Foundation.DataPersistence.StorageChannel
+AwithGameFrame.Foundation.DataPersistence.StorageChannel.ReplayArchive = 2 -> AwithGameFrame.Foundation.DataPersistence.StorageChannel
+AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout
+AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout.CreateConfig(AwithGameFrame.Foundation.DataPersistence.StorageChannel channel, string scope = null, AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig template = null) -> AwithGameFrame.Foundation.DataPersistence.DataPersistenceConfig
+AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout.GetChannelDirectory(AwithGameFrame.Foundation.DataPersistence.StorageChannel channel, string scope = null) -> string
+AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout.RootDirectory.get -> string
+AwithGameFrame.Foundation.DataPersistence.StorageChannelLayout.StorageChannelLayout(string rootDirectory) -> void

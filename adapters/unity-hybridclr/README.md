@@ -8,4 +8,6 @@
 
 启动时校验发布来源，再调用 `HybridClrUpdate.Load`。程序集和 AOT 元数据随进程加载，版本切换使用新一轮启动。安装失败时由启动入口报告并选择启动版本。
 
+需要完整的极薄 AOT 启动壳编排时，可调用 `HybridClrBootstrap.RunAsync(options, acquireManifestAsync, readFile, rollbackAsync?, entryArguments?, token)`：依次完成远端清单获取（例如衔接 `ContentUpdateService.UpdateSignedAsync` 与 Addressables Catalog）、`ExpectedLoadOrder` 依赖顺序校验、`HybridClrUpdate.Load` 全量 SHA-256 校验与加载、失败时触发 `rollbackAsync` 回滚，以及通过反射调用热更入口程序集的公开静态启动方法移交至热更内 `GameHost`。
+
 Windows 验证在隔离工程安装本地 IL2CPP，使用项目自己的插件与同版本的 HybridCLR 原生源码。追加 `-Name Test` 可验证 DLL 工作区接入。 [verify-unity-hybridclr.ps1](../../tools/verify-unity-hybridclr.ps1)

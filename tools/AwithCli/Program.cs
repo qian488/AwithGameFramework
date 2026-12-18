@@ -231,8 +231,9 @@ namespace AwithGameFrame.Cli
             List<string> targets = ReadMultiOption(args, "--target");
             List<string> skillFilter = ReadMultiOption(args, "--skill");
             bool force = HasFlag(args, "--force");
+            bool withNotes = HasFlag(args, "--with-notes");
 
-            SkillInstallReport report = SkillInstaller.Install(root, targets, skillFilter, force);
+            SkillInstallReport report = SkillInstaller.Install(root, targets, skillFilter, force, withNotes);
             foreach (string created in report.Created) stdout.WriteLine("  [created] " + created);
             foreach (string overwritten in report.Overwritten) stdout.WriteLine("  [updated] " + overwritten);
             foreach (string skipped in report.Skipped) stdout.WriteLine("  [skipped] " + skipped);
@@ -386,7 +387,7 @@ namespace AwithGameFrame.Cli
             writer.WriteLine("  awith check domain [--path <dir>]                 Audit *.Domain.csproj and sources for engine/IO leaks");
             writer.WriteLine("  awith check coverage --results <dir> --threshold <Pkg>=<0.80>");
             writer.WriteLine("  awith skills list                                 List bundled low-token AI agent skills");
-            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--force]");
+            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--with-notes] [--force]");
             writer.WriteLine("  awith upm list                                    List available AwithGameFrame UPM packages");
             writer.WriteLine("  awith upm link --manifest <manifest.json> --framework <dir> [--verification-only] [--dry-run]");
             writer.WriteLine("  awith upm link --manifest <manifest.json> --mode git --ref <tag> [--packages <a,b>]");
@@ -402,7 +403,7 @@ namespace AwithGameFrame.Cli
         {
             writer.WriteLine("Usage:");
             writer.WriteLine("  awith skills list");
-            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--skill <name>] [--force]");
+            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--skill <name>] [--with-notes] [--force]");
         }
 
         private static void PrintUpmHelp(TextWriter writer)

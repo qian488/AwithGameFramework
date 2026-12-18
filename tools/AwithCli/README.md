@@ -37,6 +37,8 @@ awith skills list
 # 安装到外部游戏仓库（支持 agents / claude / cursor / codex / all；默认不覆盖已有自定义文件，加 --force 强制覆盖）
 awith skills init --target agents --root .
 awith skills init --target all --root .
+# 追加 --with-notes 同时初始化 .agents/notes/README.md 低 Token 踩坑经验库索引
+awith skills init --target all --with-notes --root .
 ```
 
 ### 3. Unity UPM 本地 `file:` 源码直连与 Git Tag 切换（`upm`）

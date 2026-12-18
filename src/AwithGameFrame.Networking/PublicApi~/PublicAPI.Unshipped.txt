@@ -1,0 +1,60 @@
+AwithGameFrame.Networking.FailoverHttpTransport
+AwithGameFrame.Networking.FailoverHttpTransport.ActiveBaseUri.get -> System.Uri
+AwithGameFrame.Networking.FailoverHttpTransport.ActiveEndpointIndex.get -> int
+AwithGameFrame.Networking.FailoverHttpTransport.Endpoints.get -> System.Collections.Generic.IReadOnlyList<System.Uri>
+AwithGameFrame.Networking.FailoverHttpTransport.FailoverHttpTransport(AwithGameFrame.Networking.IHttpTransport inner, System.Collections.Generic.IReadOnlyList<System.Uri> baseUris, int failureThreshold = 2, System.TimeSpan? cooldown = null, bool failoverOnServerErrors = true, System.Func<System.DateTimeOffset> utcNow = null) -> void
+AwithGameFrame.Networking.FailoverHttpTransport.ResetToPrimary() -> void
+AwithGameFrame.Networking.FailoverHttpTransport.SendAsync(AwithGameFrame.Networking.TransportRequest request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.TransportResponse>
+AwithGameFrame.Networking.HttpCallOptions
+AwithGameFrame.Networking.HttpCallOptions.DispatchMode.get -> AwithGameFrame.Networking.HttpDispatchMode
+AwithGameFrame.Networking.HttpCallOptions.HttpCallOptions(AwithGameFrame.Networking.HttpRequestPriority priority = AwithGameFrame.Networking.HttpRequestPriority.CallerHandled, AwithGameFrame.Networking.HttpDispatchMode dispatchMode = AwithGameFrame.Networking.HttpDispatchMode.Concurrent, System.TimeSpan? timeout = null) -> void
+AwithGameFrame.Networking.HttpCallOptions.Priority.get -> AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.HttpCallOptions.Timeout.get -> System.TimeSpan?
+static AwithGameFrame.Networking.HttpCallOptions.Background.get -> AwithGameFrame.Networking.HttpCallOptions
+static AwithGameFrame.Networking.HttpCallOptions.CallerHandled.get -> AwithGameFrame.Networking.HttpCallOptions
+static AwithGameFrame.Networking.HttpCallOptions.Foreground.get -> AwithGameFrame.Networking.HttpCallOptions
+static AwithGameFrame.Networking.HttpCallOptions.Probe.get -> AwithGameFrame.Networking.HttpCallOptions
+static AwithGameFrame.Networking.HttpCallOptions.SequentialForeground.get -> AwithGameFrame.Networking.HttpCallOptions
+AwithGameFrame.Networking.HttpDispatchMode
+AwithGameFrame.Networking.HttpDispatchMode.Concurrent = 0 -> AwithGameFrame.Networking.HttpDispatchMode
+AwithGameFrame.Networking.HttpDispatchMode.Sequential = 1 -> AwithGameFrame.Networking.HttpDispatchMode
+AwithGameFrame.Networking.HttpPushBatch
+AwithGameFrame.Networking.HttpPushBatch.HttpPushBatch(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.HttpPushMessage> messages, int remainingCount = 0) -> void
+AwithGameFrame.Networking.HttpPushBatch.Messages.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Networking.HttpPushMessage>
+AwithGameFrame.Networking.HttpPushBatch.RemainingCount.get -> int
+AwithGameFrame.Networking.HttpPushMessage
+AwithGameFrame.Networking.HttpPushMessage.GetPayloadCopy() -> byte[]
+AwithGameFrame.Networking.HttpPushMessage.HttpPushMessage(long id, string type, byte[] payload = null) -> void
+AwithGameFrame.Networking.HttpPushMessage.Id.get -> long
+AwithGameFrame.Networking.HttpPushMessage.PayloadLength.get -> int
+AwithGameFrame.Networking.HttpPushMessage.Type.get -> string
+AwithGameFrame.Networking.HttpPushPullCoordinator
+AwithGameFrame.Networking.HttpPushPullCoordinator.Dispose() -> void
+AwithGameFrame.Networking.HttpPushPullCoordinator.DrainAsync(int maxPages = 16, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.HttpPushPullResult>
+AwithGameFrame.Networking.HttpPushPullCoordinator.HttpPushPullCoordinator(AwithGameFrame.Networking.IHttpPushFeed feed, System.Func<AwithGameFrame.Networking.HttpPushMessage, System.Threading.CancellationToken, System.Threading.Tasks.Task> handleMessageAsync, long initialProcessedId = 0) -> void
+AwithGameFrame.Networking.HttpPushPullCoordinator.LastProcessedId.get -> long
+AwithGameFrame.Networking.HttpPushPullCoordinator.NotifyForegroundResumedAsync(int maxPages = 16, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.HttpPushPullResult>
+AwithGameFrame.Networking.HttpPushPullCoordinator.PullOnceAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.HttpPushPullResult>
+AwithGameFrame.Networking.HttpPushPullCoordinator.ResetCursor(long processedId = 0) -> void
+AwithGameFrame.Networking.HttpPushPullResult
+AwithGameFrame.Networking.HttpPushPullResult.Acknowledged.get -> bool
+AwithGameFrame.Networking.HttpPushPullResult.AppliedCount.get -> int
+AwithGameFrame.Networking.HttpPushPullResult.DuplicateCount.get -> int
+AwithGameFrame.Networking.HttpPushPullResult.HttpPushPullResult(int appliedCount, int duplicateCount, int remainingCount, long lastProcessedId, bool acknowledged) -> void
+AwithGameFrame.Networking.HttpPushPullResult.LastProcessedId.get -> long
+AwithGameFrame.Networking.HttpPushPullResult.RemainingCount.get -> int
+AwithGameFrame.Networking.HttpRequestDispatcher
+AwithGameFrame.Networking.HttpRequestDispatcher.ActiveForegroundCount.get -> int
+AwithGameFrame.Networking.HttpRequestDispatcher.Dispose() -> void
+AwithGameFrame.Networking.HttpRequestDispatcher.ForegroundBusyChanged -> System.Action<bool>
+AwithGameFrame.Networking.HttpRequestDispatcher.HttpRequestDispatcher(AwithGameFrame.Networking.IProtocolClient client) -> void
+AwithGameFrame.Networking.HttpRequestDispatcher.IsForegroundBusy.get -> bool
+AwithGameFrame.Networking.HttpRequestDispatcher.SendAsync<TRequest, TResponse>(AwithGameFrame.Networking.ProtocolEndpoint<TRequest, TResponse> endpoint, TRequest request, AwithGameFrame.Networking.HttpCallOptions options = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.NetworkResult<TResponse>>
+AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.HttpRequestPriority.Background = 2 -> AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.HttpRequestPriority.CallerHandled = 1 -> AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.HttpRequestPriority.Foreground = 0 -> AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.HttpRequestPriority.Probe = 3 -> AwithGameFrame.Networking.HttpRequestPriority
+AwithGameFrame.Networking.IHttpPushFeed
+AwithGameFrame.Networking.IHttpPushFeed.AcknowledgeAsync(long processedId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task
+AwithGameFrame.Networking.IHttpPushFeed.PullAsync(long lastProcessedId, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<AwithGameFrame.Networking.HttpPushBatch>
