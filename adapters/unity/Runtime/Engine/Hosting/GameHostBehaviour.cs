@@ -13,13 +13,21 @@ namespace AwithGameFrame.Unity.Hosting
         public bool IsReady { get; private set; }
         public Exception Failure { get; private set; }
         private bool closing;
+        private bool closingNotified;
+        private bool shutdownDisposed;
         private bool applicationPaused;
         private bool allowQuit;
         private bool quitPending;
+        private Task startedTask;
         private readonly SemaphoreSlim pauseGate = new SemaphoreSlim(1, 1);
+        private readonly CancellationTokenSource shutdownSource = new CancellationTokenSource();
+
+        /// <summary>Cancelled as soon as shutdown begins, before host modules stop.</summary>
+        protected CancellationToken ShutdownToken => shutdownSource.Token;
 
         protected virtual void ConfigureHost(GameHost host) { }
         protected virtual Task OnStartedAsync() => Task.CompletedTask;
+        protected virtual void OnClosing() { }
         protected virtual Task OnFailureAsync(Exception exception) => Task.CompletedTask;
 
         protected virtual async void Awake()
@@ -34,14 +42,17 @@ namespace AwithGameFrame.Unity.Hosting
                 IsReady = true;
                 await ApplyPauseStateAsync();
                 if (closing) return;
-                await OnStartedAsync();
+                Task running = OnStartedAsync();
+                startedTask = running;
+                try { await running; }
+                finally { startedTask = null; }
             }
             catch (OperationCanceledException) when (closing) { }
             catch (Exception exception)
             {
                 Failure = exception;
                 Debug.LogException(exception);
-                try { await ShutdownAsync(); }
+                try { await ShutdownCoreAsync(waitForStartup: false); }
                 catch (Exception cleanup) { Debug.LogException(cleanup); }
                 await OnFailureAsync(exception);
             }
@@ -80,10 +91,31 @@ namespace AwithGameFrame.Unity.Hosting
         }
 
         /// <summary>Await before destroying the host object or changing its owning scene.</summary>
-        public async Task ShutdownAsync()
+        public Task ShutdownAsync() => ShutdownCoreAsync(waitForStartup: true);
+
+        private async Task ShutdownCoreAsync(bool waitForStartup)
         {
             closing = true;
             IsReady = false;
+            if (!closingNotified)
+            {
+                closingNotified = true;
+                if (!shutdownDisposed)
+                {
+                    try { shutdownSource.Cancel(); }
+                    catch (ObjectDisposedException) { }
+                }
+                OnClosing();
+            }
+            if (waitForStartup)
+            {
+                Task pendingStart = startedTask;
+                if (pendingStart != null)
+                {
+                    try { await pendingStart; }
+                    catch { /* Awake owns recording and logging startup failures. */ }
+                }
+            }
             if (Host != null) await Host.StopAsync();
             allowQuit = true;
         }
@@ -109,6 +141,14 @@ namespace AwithGameFrame.Unity.Hosting
             Application.wantsToQuit -= WantsToQuit;
             try { await ShutdownAsync(); }
             catch (Exception exception) { Debug.LogException(exception); }
+            finally
+            {
+                if (!shutdownDisposed)
+                {
+                    shutdownDisposed = true;
+                    shutdownSource.Dispose();
+                }
+            }
         }
     }
 }
