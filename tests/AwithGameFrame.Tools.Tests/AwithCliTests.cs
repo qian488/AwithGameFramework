@@ -206,6 +206,53 @@ namespace AwithGameFrame.Tests
             Assert.That(afterGit, Does.Contain("\"com.awithgameframe.unity.verification\": \"https://github.com/qian488/AwithGameFramework.git?path=adapters/unity-verification#v0.2.0\""));
         }
 
+        [Test]
+        public void SkillsInitWithNotesScaffoldsLowTokenNotesIndexWithoutClobberingCustomEdits()
+        {
+            string repoDir = Path.Combine(tempRoot, "NotesGame");
+            Directory.CreateDirectory(repoDir);
+
+            var (initCode, initOut, initErr) = Invoke("skills", "init", "--target", "agents", "--skill", "awith-safe-delivery", "--with-notes", "--root", repoDir);
+            Assert.That(initCode, Is.Zero, initErr);
+            Assert.That(initOut, Does.Contain("2 created, 0 updated, 0 skipped"));
+
+            string notesIndex = Path.Combine(repoDir, ".agents", "notes", "README.md");
+            Assert.That(File.Exists(notesIndex), Is.True);
+            Assert.That(File.ReadAllText(notesIndex), Does.Contain("Project Engineering Notes"));
+
+            File.WriteAllText(notesIndex, "# Custom team notes\n");
+            var (skipCode, skipOut, skipErr) = Invoke("skills", "init", "--target", "agents", "--skill", "awith-safe-delivery", "--with-notes", "--root", repoDir);
+            Assert.That(skipCode, Is.Zero, skipErr);
+            Assert.That(skipOut, Does.Contain("0 created, 0 updated, 2 skipped"));
+            Assert.That(File.ReadAllText(notesIndex), Is.EqualTo("# Custom team notes\n"));
+
+            var (forceCode, forceOut, forceErr) = Invoke("skills", "init", "--target", "agents", "--skill", "awith-safe-delivery", "--with-notes", "--root", repoDir, "--force");
+            Assert.That(forceCode, Is.Zero, forceErr);
+            Assert.That(forceOut, Does.Contain("0 created, 2 updated, 0 skipped"));
+            Assert.That(File.ReadAllText(notesIndex), Does.Contain("Project Engineering Notes"));
+        }
+
+        [Test]
+        public void UpmLinkSupportsOptionalLayer4SimulationPackage()
+        {
+            string manifestPath = Path.Combine(tempRoot, "Packages", "manifest.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(manifestPath));
+            File.WriteAllText(manifestPath, "{\"dependencies\":{}}\n");
+
+            var (code, stdout, stderr) = Invoke(
+                "upm", "link",
+                "--manifest", manifestPath,
+                "--mode", "git",
+                "--ref", "v0.2.0",
+                "--packages", "core,simulation");
+            Assert.That(code, Is.Zero, stderr);
+            Assert.That(stdout, Does.Contain("com.awithgameframe.simulation"));
+
+            string content = File.ReadAllText(manifestPath);
+            Assert.That(content, Does.Contain("com.awithgameframe.core"));
+            Assert.That(content, Does.Contain("?path=suites/AwithGameFrame.Simulation#v0.2.0"));
+        }
+
         private static (int Code, string Stdout, string Stderr) Invoke(params string[] args)
         {
             using var stdout = new StringWriter();
