@@ -91,7 +91,7 @@ namespace AwithGameFrame.Tests
             string runtimeDir = Path.Combine(domainDir, "Runtime");
             Directory.CreateDirectory(runtimeDir);
             File.WriteAllText(Path.Combine(domainDir, "Game.Domain.csproj"),
-                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include=\"AwithGameFrame.Analyzers\" Version=\"0.2.0\" PrivateAssets=\"all\" /></ItemGroup></Project>");
+                "<Project Sdk=\"Microsoft.NET.Sdk\"><PropertyGroup><TargetFramework>netstandard2.1</TargetFramework></PropertyGroup><ItemGroup><PackageReference Include=\"AwithGameFrame.Analyzers\" Version=\"0.2.0\" PrivateAssets=\"all\" /><ProjectReference Include=\"../../../../tools/Analyzers/AwithGameFrame.Analyzers.csproj\" OutputItemType=\"Analyzer\" ReferenceOutputAssembly=\"false\" /></ItemGroup></Project>");
             File.WriteAllText(Path.Combine(runtimeDir, "Rules.cs"), "namespace Game.Domain { public static class Rules { public static int Add(int a, int b) => a + b; } }");
 
             var (okCode, okOut, okErr) = Invoke("check", "domain", "--path", tempRoot);
