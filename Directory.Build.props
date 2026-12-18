@@ -1,5 +1,15 @@
 <Project>
   <PropertyGroup>
+    <AwithPackageVersion>0.2.0</AwithPackageVersion>
+    <Version>$(AwithPackageVersion)</Version>
+    <Authors>AwithGameFrame Contributors</Authors>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/qian488/AwithGameFramework</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/qian488/AwithGameFramework</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <IsPackable>false</IsPackable>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>

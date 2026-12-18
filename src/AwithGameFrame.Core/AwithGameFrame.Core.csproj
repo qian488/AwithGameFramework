@@ -1,11 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageId>AwithGameFrame.Core</PackageId>
+    <Description>Engine-independent C# game runtime core: GameHost, async module lifecycle, FlowMachine, EventBus, GameClock/Timers, ObjectPool, ResourceStore, and DeterministicReplay.</Description>
+    <PackageTags>gamedev;unity;godot;dotnet;game-framework;deterministic-replay;engine-independent</PackageTags>
     <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>9.0</LangVersion>
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <RootNamespace>AwithGameFrame.Core</RootNamespace>
-    <Version>0.2.0</Version>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>
   <ItemGroup>

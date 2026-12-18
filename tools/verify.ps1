@@ -259,7 +259,7 @@ foreach ($file in $projectFiles) {
     }
 }
 
-foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithGameFrame.Unity.Editor')) {
+foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithGameFrame.Unity.Editor', 'AwithGameFrame.Unity.Verification')) {
     foreach ($reference in @(Get-JsonProperty $assemblyDefinitions[$name].Definition 'references')) {
         $resolved = $reference
         if ($reference.StartsWith('GUID:') -and $assemblyGuids.ContainsKey($reference.Substring(5))) {
@@ -268,12 +268,17 @@ foreach ($name in @('AwithGameFrame.Unity', 'AwithGameFrame.Extensions', 'AwithG
         if ($resolved -match 'Foundation|Legacy|Compatibility|UniTask|DOTween|SQLite') {
             throw "Modern Unity adapter depends on a compatibility/plugin assembly: $name -> $reference"
         }
+        if ($name -eq 'AwithGameFrame.Unity.Verification' -and $resolved -match '^AwithGameFrame\.') {
+            throw "Standalone Unity verification package must not depend on AwithGameFrame runtime assemblies: $name -> $resolved"
+        }
     }
 }
-foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot 'adapters/unity') -Recurse -Filter '*.cs' -File) {
-    $code = [regex]::Replace([IO.File]::ReadAllText($file.FullName), $nonCodePattern, ' ')
-    if ($code -match '\b(Cysharp|DOTween|Sqlite)\b') {
-        throw "Modern Unity adapter contains an optional plugin dependency: $($file.FullName)"
+foreach ($adapterDir in @('adapters/unity', 'adapters/unity-verification')) {
+    foreach ($file in Get-ChildItem -LiteralPath (Join-Path $repositoryRoot $adapterDir) -Recurse -Filter '*.cs' -File) {
+        $code = [regex]::Replace([IO.File]::ReadAllText($file.FullName), $nonCodePattern, ' ')
+        if ($code -match '\b(Cysharp|DOTween|Sqlite)\b') {
+            throw "Modern Unity adapter contains an optional plugin dependency: $($file.FullName)"
+        }
     }
 }
 
@@ -291,9 +296,32 @@ foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
     if ($package.name -ne $dependency.Name) { throw "UPM package name does not match manifest: $($dependency.Name)" }
     $localFrameworkPackages[$package.name] = $true
 }
+[xml]$rootBuildProps = Get-Content -LiteralPath (Join-Path $repositoryRoot 'Directory.Build.props') -Raw
+$versionNode = $rootBuildProps.SelectSingleNode('//PropertyGroup/AwithPackageVersion')
+if ($null -eq $versionNode -or [string]::IsNullOrWhiteSpace($versionNode.InnerText)) {
+    throw 'Missing <AwithPackageVersion> in Directory.Build.props.'
+}
+$expectedPackageVersion = $versionNode.InnerText.Trim()
+if (-not (Test-Path -LiteralPath (Join-Path $repositoryRoot 'LICENSE') -PathType Leaf)) {
+    throw 'Missing repository root LICENSE file.'
+}
 foreach ($packagePath in (@($sourceFiles | Where-Object { $_.Name -eq 'package.json' }) +
     @($unityPackageRoots | ForEach-Object { Get-Item -LiteralPath (Join-Path $_ 'package.json') }))) {
     $package = Read-Json $packagePath.FullName
+    if ($package.version -cne $expectedPackageVersion) {
+        throw "UPM package version mismatch in $($packagePath.FullName): expected $expectedPackageVersion, got $($package.version)"
+    }
+    if ((Get-JsonProperty $package 'license') -cne 'MIT') {
+        throw "UPM package must declare MIT license: $($packagePath.FullName)"
+    }
+    if ([string]::IsNullOrWhiteSpace([string](Get-JsonProperty $package 'description'))) {
+        throw "UPM package must declare a description: $($packagePath.FullName)"
+    }
+    $repoMeta = Get-JsonProperty $package 'repository'
+    $expectedRelativeDir = (Split-Path $packagePath.FullName).Substring($repositoryRoot.Length + 1).Replace('\', '/')
+    if ($null -eq $repoMeta -or (Get-JsonProperty $repoMeta 'directory') -cne $expectedRelativeDir) {
+        throw "UPM package repository.directory mismatch in $($packagePath.FullName): expected $expectedRelativeDir"
+    }
     $modulePath = Join-Path (Split-Path $packagePath.FullName) 'module.json'
     if (Test-Path -LiteralPath $modulePath -PathType Leaf) {
         $module = Read-Json $modulePath
@@ -313,6 +341,14 @@ foreach ($domainProject in $domainProjects) {
     [xml]$domainXml = Get-Content -LiteralPath $domainProject.FullName -Raw
     foreach ($ref in $domainXml.SelectNodes("//*[local-name()='ProjectReference' or local-name()='Reference' or local-name()='PackageReference']")) {
         $include = $ref.GetAttribute('Include')
+        $privateAssets = $ref.GetAttribute('PrivateAssets')
+        if ([string]::IsNullOrWhiteSpace($privateAssets)) {
+            $paNode = $ref.SelectSingleNode("./*[local-name()='PrivateAssets']")
+            if ($null -ne $paNode) { $privateAssets = $paNode.InnerText }
+        }
+        if ($ref.LocalName -eq 'PackageReference' -and $include -ieq 'AwithGameFrame.Analyzers' -and $privateAssets -ieq 'all') {
+            continue
+        }
         if ($include -match 'AwithGameFrame\.|Unity|Godot|UniTask|Cysharp') {
             throw "Domain project must depend on BCL only: $($domainProject.FullName) -> $include"
         }

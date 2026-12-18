@@ -56,6 +56,10 @@ jobs:
         id: changes
         shell: pwsh
         run: |
+          if (-not (Test-Path -LiteralPath 'games/Test/game.json' -PathType Leaf)) {
+              Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'run_test_integration=false'
+              return
+          }
           if ('${{ github.event_name }}' -ne 'pull_request') {
               Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value 'run_test_integration=true'
               return
@@ -103,6 +107,9 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "Tests failed for FeatureTemplate." }
           dotnet run --project samples/Headless/AwithGameFrame.Headless.csproj --configuration Release --no-build --no-restore
           if ($LASTEXITCODE -ne 0) { throw "Headless sample failed." }
+      - name: Pack NuGet packages and verify external consumer
+        shell: pwsh
+        run: ./tools/verify-packages.ps1 -Configuration Release -IncludeGodot
       - name: Publish TRX summary and failure annotations
         if: always()
         shell: pwsh
@@ -174,7 +181,7 @@ jobs:
 
   test-integration:
     needs: [quality-gate, framework-core]
-    if: needs.quality-gate.outputs.run-test-integration == 'true'
+    if: needs.quality-gate.outputs.run_test_integration == 'true'
     runs-on: windows-latest
     defaults:
       run:

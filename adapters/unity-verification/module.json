@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "unity-verification",
+  "purpose": "Standalone Unity Editor verification, visual/resource/atlas audits, texture import profiles, migration preflight, and transactional scene automation.",
+  "sourcePaths": [
+    "adapters/unity-verification/Editor"
+  ],
+  "entryPoints": [
+    "adapters/unity-verification/Editor/Automation/EditorAutomation.cs",
+    "adapters/unity-verification/Editor/UnityVisualVerification.cs",
+    "adapters/unity-verification/Editor/UnityResourceAudit.cs",
+    "adapters/unity-verification/Editor/UnityMigrationAudit.cs",
+    "adapters/unity-verification/Editor/Content/UnitySpriteAtlasAudit.cs"
+  ],
+  "readme": "adapters/unity-verification/README.md",
+  "dependencies": [],
+  "verificationTools": [
+    "unity-editor-verify"
+  ]
+}

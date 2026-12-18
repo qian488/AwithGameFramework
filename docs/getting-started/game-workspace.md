@@ -61,9 +61,9 @@ powershell -File tools/game.ps1 protocol -Name MyGame
 powershell -File tools/game.ps1 protocol -Name MyGame -Check
 ```
 
-生成的 C# DTO 与 JSON 默认位于 Application 的 `Runtime/Generated/Configuration`，也可在 `game.json` 的 `configurations` 数组声明额外子域配置组（`schema`、`data`、`output` 指向 `Runtime/Generated/<Group>`），随游戏源码提交并由生成命令统一维护。存在 `configuration/schema.json`、`configuration/copies.json` 或 `configurations` 时，`build`、`run-server` 和仓库标准验证会只读检查全部产物；`unityConfiguration` 可直接绑定 `configuration/` 或 `src/<App>/Runtime/Generated/` 下任意生成的 JSON。完整接线见 [Test 配置说明](../../games/Test/configuration/README.md)。协议继续使用显式输入和输出。
+生成的 C# DTO 与 JSON 默认位于 Application 的 `Runtime/Generated/Configuration`，也可在 `game.json` 的 `configurations` 数组声明额外子域配置组（`schema`、`data`、`output` 指向 `Runtime/Generated/<Group>`），随游戏源码提交并由生成命令统一维护。存在 `configuration/schema.json`、`configuration/copies.json` 或 `configurations` 时，`build`、`run-server` 和仓库标准验证会只读检查全部产物；`unityConfiguration` 可直接绑定 `configuration/` 或 `src/<App>/Runtime/Generated/` 下任意生成的 JSON。协议继续使用显式输入和输出。
 
-已有场景或 Prefab 通过 GUID 引用 CSV 或 JSON 时，可在 `configuration/copies.json` 登记 `source` 和 `destination`。源路径位于 `configuration/`，目标位于本游戏客户端。运行 `game.ps1 config -Name <Game>` 更新文件字节并保留同路径的 Unity `.meta`。检查模式定位到缺失文件或首个差异行，构建和客户端同步会执行同一检查。 [Test 的 CSV 映射](../../games/Test/configuration/copies.json)
+已有场景或 Prefab 通过 GUID 引用 CSV 或 JSON 时，可在 `configuration/copies.json` 登记 `source` 和 `destination`。源路径位于 `configuration/`，目标位于本游戏客户端。运行 `game.ps1 config -Name <Game>` 更新文件字节并保留同路径的 Unity `.meta`。检查模式定位到缺失文件或首个差异行，构建和客户端同步会执行同一检查。
 
 ```powershell
 powershell -File tools/game.ps1 build -Name MyGame -Configuration Debug
@@ -212,4 +212,4 @@ powershell -File tools/game.ps1 publish-content -Name MyGame -Configuration Rele
 
 服务端发布会检查配置和协议产物，然后生成依赖目标机器 .NET 运行时的目录。`server-package.json` 记录入口、目标框架、源码提交、框架与游戏构建源码指纹及包内各文件的 SHA-256。运行环境配置可用 `--config` 从包外传入。服务端和签名内容分别发布到 `artifacts/games/<Name>/<Configuration>/server/<Version>` 和 `content/<Version>`。命令在输出完整后公布版本目录，已存在的版本目录由调用方保留。
 
-将内容版本目录发布到 HTTPS 源站后，可用 `tools/verify-content.ps1` 验签、下载安装、检查缓存响应头并验证回滚。Test 提供 HTTPS、Bearer 凭据与双客户端验证入口。 [发布内容](../guides/content-pipeline.md) · [Test 服务端](../../games/Test/server/Test.Server/README.md)
+将内容版本目录发布到 HTTPS 源站后，可用 `tools/verify-content.ps1` 验签、下载安装、检查缓存响应头并验证回滚。完整联机与 HTTPS/Bearer 演示工作区保留在 `dev` 分支的 `games/Test`。 [发布内容](../guides/content-pipeline.md)

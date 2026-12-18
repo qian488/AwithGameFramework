@@ -1,9 +1,16 @@
 <Project Sdk="Godot.NET.Sdk/4.5.2">
   <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>AwithGameFrame.Godot</PackageId>
+    <Description>Godot 4.5+ .NET adapter for AwithGameFrame: GameHostNode, PCK/resource loader, Control views, scenes, input, and audio backends.</Description>
+    <PackageTags>gamedev;godot;dotnet;game-framework;adapter</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <TargetFramework>net8.0</TargetFramework>
     <EnableDynamicLoading>true</EnableDynamicLoading>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="README.md" Pack="true" PackagePath="" />
+    <None Include="../../LICENSE" Pack="true" PackagePath="" />
     <ProjectReference Include="../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
     <ProjectReference Include="../../src/AwithGameFrame.Gameplay/AwithGameFrame.Gameplay.csproj" />
   </ItemGroup>

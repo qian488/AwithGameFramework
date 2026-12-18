@@ -1,0 +1,8 @@
+{
+  "name": "AwithGameFrame.Unity.Verification",
+  "references": ["UnityEngine.UI"],
+  "overrideReferences": true,
+  "precompiledReferences": ["Newtonsoft.Json.dll"],
+  "includePlatforms": ["Editor"],
+  "autoReferenced": false
+}

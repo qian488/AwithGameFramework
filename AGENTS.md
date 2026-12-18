@@ -27,5 +27,5 @@
 - 澄清需求时先查仓库和对话。向维护者确认仍缺失且会改变结果的决定。新增地图、Boss、UI 等内容时，先确认玩家体验与验收路径。 [内容澄清](.agents/skills/awith-content-design/SKILL.md)
 - 诊断故障时先从受影响的入口复现。 [诊断技能](.agents/skills/awith-diagnose/SKILL.md)
 - 操作 Unity 时先定位工程和目标资产，再选择实时或后台命令。 [Unity 编辑器技能](.agents/skills/awith-unity-editor/SKILL.md)
-- 任务复杂或需要交接时，记录目标、读写范围和验收。模块入口变更时同步更新 `module.json`。`games/Test` 已冻结为框架验证场与集成探针，不再新增独立玩法功能。 [AgentKit](agent/README.md)
+- 任务复杂或需要交接时，记录目标、读写范围和验收。模块入口变更时同步更新 `module.json`。`main` 分支仅维护通用框架、引擎适配、工具、模板与共享示例；`games/Test` 验证场保留在 `dev` 分支，不再新增独立玩法功能。 [AgentKit](agent/README.md)
 - 保留已有工作区修改，按授权决定是否提交。任务上下文只存所需数据，排除凭据。现有授权可继续使用，机器检查与人工评审分别记录。

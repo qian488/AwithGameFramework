@@ -55,7 +55,7 @@ powershell -File tools/generate-protocol.ps1 -Check
 
 服务端可以使用 `RealtimeServerConnection` 驱动已接受的 WebSocket，由有界队列串行发送任意时刻提交的推送。宿主组合鉴权、协议和游戏状态。 [服务端主动推送](Runtime/Realtime/README.md#服务端主动推送)
 
-`SequencedReceiptLedger<TReceipt>` 面向单个写入者拥有的追加式回执流。宿主从已保存的回执构建实例，提供回执键和原子保存整批快照的回调。`CommitAsync` 串行提交，复用相同请求的原回执，报告同键异内容冲突，并给新回执分配从 1 开始的提交序号。保存成功后才更新 `Snapshot`。保存回调应在持久化提交完成后返回成功，并在抛出时保留旧快照。调用方把回执视为不可变，并负责存储实例的独占写入和保留策略。Test 的委托和远征成绩通过此接口接入版本化文件存档。 [Test.Server 使用说明](../../games/Test/server/Test.Server/README.md)
+`SequencedReceiptLedger<TReceipt>` 面向单个写入者拥有的追加式回执流。宿主从已保存的回执构建实例，提供回执键和原子保存整批快照的回调。`CommitAsync` 串行提交，复用相同请求的原回执，报告同键异内容冲突，并给新回执分配从 1 开始的提交序号。保存成功后才更新 `Snapshot`。保存回调应在持久化提交完成后返回成功，并在抛出时保留旧快照。调用方把回执视为不可变，并负责存储实例的独占写入和保留策略。
 
 `DurableSubmissionSync` 封装基于 `RealtimeClient` 的“周期性检查待提交数据 → 重建/重启会话并显式上报前次会话异常 → 在线发送 → 通过 `InvokeOnDispatcherAsync` 将回执提交调度回宿主线程 → 安全停机清理”的通用协调逻辑，供持久提交队列复用。
 

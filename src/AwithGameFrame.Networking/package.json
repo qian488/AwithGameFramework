@@ -2,10 +2,21 @@
   "name": "com.awithgameframe.networking",
   "version": "0.2.0",
   "displayName": "AwithGameFrame Networking",
-  "description": "Optional engine-independent HTTP transport, protocol contracts and session-aware client.",
+  "description": "Optional engine-independent HTTP protocol client, resumable content updates, WebSocket realtime sessions, sequenced receipt ledger, and durable submission sync.",
   "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "framework", "networking", "websocket", "content-update"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "src/AwithGameFrame.Networking"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/src/AwithGameFrame.Networking/README.md",
   "dependencies": {
     "com.awithgameframe.core": "0.2.0"
-  },
-  "author": { "name": "AwithGameFrame" }
+  }
 }

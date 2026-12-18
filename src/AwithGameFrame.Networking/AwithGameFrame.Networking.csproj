@@ -1,5 +1,8 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
+    <PackageId>AwithGameFrame.Networking</PackageId>
+    <Description>Optional engine-independent networking: session-scoped HTTP protocol client, resumable content updates, WebSocket realtime sessions, sequenced receipt ledger, and durable submission sync.</Description>
+    <PackageTags>gamedev;unity;godot;dotnet;networking;websocket;http;content-update</PackageTags>
     <TargetFramework>netstandard2.1</TargetFramework>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
   </PropertyGroup>

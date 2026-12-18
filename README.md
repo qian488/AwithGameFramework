@@ -1,50 +1,98 @@
 ﻿# AwithGameFrame
 
-在 `games/<Name>` 开发游戏，使用独立 C# 运行时、Unity 或 Godot .NET 客户端，以及按需接入的 .NET 服务端。涉及框架能力范围时查阅 [产品方向](docs/product-direction.md)。
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-## 开始使用
+面向 Unity 与 Godot .NET 的**纯 C# 跨引擎运行时**与 **AI 时代防腐化工程护栏套件**。
 
-安装 .NET 9 SDK 和 .NET 8 Runtime，在仓库根目录为自己的游戏生成外部代码骨架：
+核心目标很简单：**让核心玩法与业务规则彻底脱离引擎保持确定性与可测性，并通过编译期分析器、跨平台 CLI、独立 Unity 自动验收包与低 Token Agent Skills，在长期人机协作中阻止架构腐化。**
 
-```powershell
-powershell -File tools/game.ps1 new -Name MyGame -Engine unity
-# 使用 Godot 时将 unity 改为 godot
+所有层级均可按需独立采用，无需整套绑定；可与 VContainer、R3、Luban、YooAsset、Unity 6 CLI / MCP 等生态工具自由组合。详见 [产品方向](docs/product-direction.md) 与 [ADR 0004](docs/architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)。
+
+## 三层独立分包
+
+| 层级 | 包名 | 分发形式 | 职责与独立性 |
+| --- | --- | --- | --- |
+| **Layer 1 · 纯 C# 内核** | `AwithGameFrame.Core` / `Data` / `Gameplay` / `Networking` | NuGet + UPM | `.NET Standard 2.1`、零引擎依赖、完整 `CS1591` 文档注释与 `PublicAPI.Shipped.txt` 契约保护（宿主、版本化存档、确定性回放、幂等收据同步、有界网络） |
+| **Layer 2 · 引擎适配** | `com.awithgameframe.unity`（+ `addressables` / `hybridclr` / `sqlite`）<br>`AwithGameFrame.Godot` | UPM / NuGet | 极薄引擎接线层，不绑架业务状态 |
+| **Layer 3 · AI 防腐化护栏** | `AwithGameFrame.Analyzers`<br>`AwithGameFrame.Cli`（`awith`）<br>`com.awithgameframe.unity.verification` | NuGet<br>.NET Tool<br>UPM | **可脱离 Layer 1/2 独立安装到任意现有游戏仓库**：Roslyn 编译期拦截 `*.Domain` 引擎/IO 越界（`AWITH001–004`）、跨平台 CLI 护栏与 Skills 安装、零运行时依赖的 Unity 离屏视觉/资源/图集/事务验收 |
+
+## 30 秒上手
+
+### 方式 A：在已有游戏仓库单独引入护栏与 AI Skills（推荐起步）
+
+1. 在 `*.Domain.csproj` / `*.Application.csproj` 添加编译期护栏：
+
+```xml
+<PackageReference Include="AwithGameFrame.Analyzers" Version="0.2.0" PrivateAssets="all" />
 ```
 
-在 `games/MyGame/client/Unity` 或 `games/MyGame/client/Godot` 手动创建选定引擎的工程。游戏代码放在 `games/MyGame/src`，服务端放在 `games/MyGame/server`；外部构建与客户端接入见[游戏工作区入门](docs/getting-started/game-workspace.md)。命令不会代建引擎工程。
+2. 安装跨平台 CLI、初始化低 Token Agent Skills 并运行检查：
 
-如需先了解现有模块如何组合，可运行无引擎示例：
+```powershell
+dotnet tool install --global AwithGameFrame.Cli
+awith skills init --target all --root .
+awith check domain --path .
+awith check docs --root .
+awith check unity-meta --assets client/Unity/Assets
+```
+
+3. 在外部 Unity 工程中按需接入独立验证包或全部 UPM 包（开发期本地 `file:` 源码直连，发布期一键切 Git Tag）：
+
+```powershell
+# 开发期：仅接入零运行时依赖的 Unity 自动验收包
+awith upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
+# 发布期：切换为不可变 Git Tag
+awith upm link --manifest client/Unity/Packages/manifest.json --mode git --ref v0.2.0 --packages core,data,gameplay,unity,unity-verification
+```
+
+完整外部仓库接入、Unity 6 CLI/MCP 协同与 `AWITH_STRIP_VERIFICATION` 干净发行流程见 [外部接入与发行指南](docs/getting-started/external-adoption.md)。
+
+### 方式 B：无需安装引擎，直接运行 Headless 示例
+
+需要 .NET 9 SDK 与 .NET 8 Runtime：
 
 ```powershell
 dotnet run --project samples/Headless/AwithGameFrame.Headless.csproj
 ```
 
-成功输出包含 `SHARED_SCENARIO_PASSED`。示例执行关卡、暂停、保存与重建恢复，无需安装引擎。步骤和输出含义见 [首次运行](docs/getting-started/headless.md)。
+成功输出包含 `SHARED_SCENARIO_PASSED`。详见 [Headless 入门](docs/getting-started/headless.md)。
 
-Unity 打开 `samples/Unity`，运行 `Assets/SharedDemo.unity`；Godot **4.5.2 .NET** 打开 `samples/Godot/project.godot`，构建 C# 后运行。两端使用同一份应用逻辑，原生 UI、设备和资源由各自适配器负责。Unity 工程记录版本为 **2022.3.40f1c1**，实际验证版本和平台见 [验证记录](docs/validation/latest.md)。
+### 方式 C：同仓工作区开发（框架共研 / 内置脚手架）
+
+```powershell
+powershell -File tools/game.ps1 new -Name MyGame -Engine unity   # 或 -Engine godot
+```
+
+详见 [游戏工作区入门](docs/getting-started/game-workspace.md)。共享双引擎示例位于 [Unity 示例](samples/Unity/README.md)（实测 Unity **2022.3.16f1**）与 [Godot 示例](samples/Godot/README.md)（实测 Godot **4.5.2 .NET**）。
 
 ## 按任务查找
 
 | 要做什么 | 入口 |
 | --- | --- |
-| 了解产品形态与框架调整依据 | [产品方向](docs/product-direction.md) |
-| 开发自己的游戏与服务端 | [游戏工作区](games/README.md)、[创建与接入步骤](docs/getting-started/game-workspace.md) |
-| 了解能力、依赖和限制 | [架构概览](docs/architecture/overview.md)、[路线图](docs/roadmap.md) |
-| 使用宿主、数据、游戏服务或网络能力 | [通用运行时](src/README.md) |
-| 接入 Unity 或 Godot | [引擎适配](adapters/README.md)、[示例](samples/README.md) |
-| 修改框架或增加功能 | [开发指引](GUIDE.md)、[功能模板](templates/README.md) |
-| 生成配置/协议、构建资源、执行验证 | [工具](tools/README.md) |
+| 在外部独立仓库按需接入包、护栏、Skills 与干净发行 | [外部接入与发行指南](docs/getting-started/external-adoption.md) |
+| 了解产品定位、三层分包决策与后续演进 | [产品方向](docs/product-direction.md)、[ADR 0004](docs/architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)、[路线图](docs/roadmap.md) |
+| 查阅核心运行时、引擎适配与护栏工具文档 | [通用运行时](src/README.md)、[引擎适配](adapters/README.md)、[Analyzers](tools/Analyzers/README.md)、[awith CLI](tools/AwithCli/README.md) |
+| 在同仓工作区开发自己的游戏与服务端 | [游戏工作区](games/README.md)、[创建与接入步骤](docs/getting-started/game-workspace.md) |
+| 了解架构依赖、贡献代码或查看变更记录 | [架构概览](docs/architecture/overview.md)、[开发指引](GUIDE.md)、[CHANGELOG](CHANGELOG.md) |
+| 生成配置/协议、构建资源、执行验证 | [开发工具](tools/README.md)、[验证参考](docs/reference/verification.md) |
 | 与 AI 协作并保存任务上下文和验证证据 | [AgentKit](agent/README.md)、[协作约定](AGENTS.md) |
-| 查找全部当前文档 | [文档索引](docs/README.md) |
+| 查看全部文档与真实引擎实测记录 | [文档索引](docs/README.md)、[最近验证](docs/validation/latest.md) |
 
-## 验证
+## 验证门禁
 
 ```powershell
+# 标准交付检查
 powershell -File tools/verify.ps1
-# 完整质量门禁（含格式校验与覆盖率门槛，与 CI 一致）
+# 完整质量门禁（含 dotnet format 与核心包 Cobertura 覆盖率门槛）
 powershell -File tools/verify.ps1 -CheckFormat -CollectCoverage
-# PowerShell 7 / CI
-pwsh -File tools/verify.ps1 -CheckFormat -CollectCoverage
+# 打包全部 NuGet 分发包并验证仓库外独立消费者、Analyzers 拦截与 awith CLI
+powershell -File tools/verify-packages.ps1 -Configuration Release -IncludeGodot
+# 外部独立游戏仓库全闭环验证（可选加 -EditorPath '<Unity.exe>' 实测 Unity 干净发行剥离）
+powershell -File tools/verify-external-dogfood.ps1 -Configuration Release
 ```
 
-标准检查覆盖文档本地链接、源码与 `*.Domain` 依赖边界、包元数据与 GUID、配置/协议生成产物、AgentKit 契约、在 `TreatWarningsAsErrors` / `PublicApiAnalyzers` / `CS1591` 约束下的 Release 构建、按模块拆分的 5 个测试工程、功能模板和 Headless；追加 `-CheckFormat -CollectCoverage` 启用 `dotnet format` 校验与核心包行覆盖率门槛检查（`Core >= 80%`、`Data >= 80%`、`Gameplay >= 85%`、`Networking >= 85%`）。分层 [CI 流水线](.github/workflows/verify.yml) 及真实引擎编译、运行和导出工具见 [验证参考](docs/reference/verification.md)。
+分层 [CI 流水线](.github/workflows/verify.yml) 与 [发布流水线](.github/workflows/release.yml) 覆盖静态架构与元数据、格式化、`PublicApiAnalyzers` / `CS1591`、按模块拆分的 5 个测试工程、覆盖率门槛（`Core >= 80%`、`Data >= 80%`、`Gameplay >= 85%`、`Networking >= 85%`）、仓库外打包消费验证与 Godot .NET 真实宿主。
+
+## 许可协议
+
+本项目基于 [MIT License](LICENSE) 开源。

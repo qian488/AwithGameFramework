@@ -2,6 +2,19 @@
   "name": "com.awithgameframe.unity.hybridclr",
   "version": "0.2.0",
   "displayName": "AwithGameFrame Unity HybridCLR",
+  "description": "Optional HybridCLR hot-update assembly loader and verification bridge for AwithGameFrame.",
   "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "unity", "hybridclr", "hot-update"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "adapters/unity-hybridclr"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/adapters/unity-hybridclr/README.md",
   "dependencies": {}
 }

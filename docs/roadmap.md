@@ -83,15 +83,34 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。
 
+## 开源分包与 AI 工程护栏演进（ADR 0004）
+
+依据 [ADR 0004](architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)，将框架按“纯 C# 标准包内核（Layer 1/2）+ 可独立安装的 AI 防腐化护栏与自动验收套件（Layer 3）”分四个里程碑演进：
+
+- **M1 标准化分发基座**
+  - [x] 添加 MIT `LICENSE`、`CHANGELOG.md` 与 `Directory.Build.props` 单一版本号源（与全部 `package.json` 一致性静态校验）。
+  - [x] 补全 4 个核心包与 `AwithGameFrame.Godot` 的 NuGet（含 `.snupkg`）及 UPM 元数据，归档 `PublicAPI.Shipped.txt` 基线。
+  - [x] 提供 `tools/pack-packages.ps1` 与 `tools/verify-packages.ps1`，在 CI 中实测仓库外独立消费者项目安装并运行打包产物。
+- **M2 护栏与自动验收独立分包**
+  - [x] 新建 `AwithGameFrame.Analyzers`（Roslyn Analyzer NuGet 包），在编译期与 IDE 中直接拦截 `*.Domain` 引擎/IO 越界、跨层依赖与生命周期常见缺陷。
+  - [x] 将 `adapters/unity/Editor` 中的自动画面验收、资源/图集审计、纹理导入规范、迁移预检与编辑器事务自动化拆分为可脱离运行时独立安装的 `com.awithgameframe.unity.verification` UPM 包。
+  - [x] 新建跨平台 .NET Tool `AwithGameFrame.Cli`（`awith`），承接元数据、文档、架构与覆盖率检查及引擎验证编排。
+- **M3 AI-Native 开发体验打磨**
+  - [x] 将 `.agents/skills/` 整理为可通过 `awith skills init` 安装到任意外部仓库的低 Token 技能包，兼容 Unity 2022.3 与 Unity 6 CLI/MCP 协同工作流。
+  - [x] 优化开发期 UPM 本地 `file:` 源码直连体验与 `-CleanRelease` 干净发行包流程。
+- **M4 外部独立仓库真实验证与 `v0.2.0` 发布**
+  - [x] 在脱离本仓库的独立游戏仓库中，仅通过 NuGet / UPM / `awith` CLI / Skills 跑通开发、调试、升级与目标平台发布闭环（含真实 Unity 2022.3.16f1 `AWITH_STRIP_VERIFICATION` 干净发行包构建与剥离校验，见 `tools/verify-external-dogfood.ps1`）。
+  - [x] 升级根 README 门面、完成 `CHANGELOG.md` `0.2.0` 归档并配置 `.github/workflows/release.yml` 自动发布流水线（推送 `v0.2.0` Git Tag 即可触发 GitHub Release；配置 `NUGET_API_KEY` 后同步推 NuGet.org）。
+
 ## 从真实游戏沉淀业务模块
 
-以 Test 的实际需求检验现有能力。先沿对应的领域规则、应用编排、Unity 接入或服务端入口实现并验收。遇到跨层问题时，核对现有公共契约和参考项目的职责分工，再判断是修正框架能力、更新接入工具，还是继续由 Test 负责。框架改动以触发它的 Test 路径作为回归依据。 [Test 工作区](../games/Test/README.md) · [架构参考](architecture/decisions/0001-engine-independent-runtime.md#本地参考项目)
+以具体游戏工作区（及 `dev` 分支的 `games/Test` 验证场）的实际需求检验现有能力。先沿对应的领域规则、应用编排、Unity 接入或服务端入口实现并验收。遇到跨层问题时，核对现有公共契约和参考项目的职责分工，再判断是修正框架能力、更新接入工具，还是继续由游戏层负责。框架改动以触发它的回归路径作为依据。 [架构参考](architecture/decisions/0001-engine-independent-runtime.md#本地参考项目)
 
 战斗、任务、背包、数值、活动、商店、商业化、登录/登出和具体推送补查等先在游戏区域实现。经过实际迭代后，再提取有复用价值的模块、契约与模板；当前阶段的基础交付围绕技术基座推进。
 
 ## 长期方向与待定事项
 
-DevPanel 提供游戏范围内的 UI 原型编辑入口。Test 擂台赛大厅使用版本化设计文件，通过 Unity uGUI 导入验证布局、资源绑定和重复生成。 [试点与复跑入口](../games/Test/design/tournament-ui-pipeline/verification.md)
+DevPanel 提供游戏范围内的 UI 原型编辑入口，支持版本化设计文件与 Unity uGUI 导入，验证布局、资源绑定和重复生成（试点工作区保留在 `dev` 分支 `games/Test`）。 [开发控制台](../tools/DevPanel/README.md)
 
 H5、UE5 和更大规模游戏保留后续演进方向，需要独立的适配、构建与运行验证。框架升级与游戏独立演进的机制尚未确定，后续按维护者真实项目的同步需求决定。
 

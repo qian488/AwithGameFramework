@@ -1,0 +1,23 @@
+{
+  "name": "com.awithgameframe.unity.verification",
+  "version": "0.2.0",
+  "displayName": "AwithGameFrame Unity Verification",
+  "description": "Standalone Unity Editor verification and AI automation toolkit: offscreen visual checks, resource/atlas audits, texture import profiles, migration preflight, and transactional scene automation without requiring AwithGameFrame runtime.",
+  "unity": "2022.3",
+  "license": "MIT",
+  "keywords": ["gamedev", "unity", "verification", "automation", "ai-workflow", "visual-testing", "audit"],
+  "author": {
+    "name": "AwithGameFrame Contributors",
+    "url": "https://github.com/qian488/AwithGameFramework"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/qian488/AwithGameFramework.git",
+    "directory": "adapters/unity-verification"
+  },
+  "documentationUrl": "https://github.com/qian488/AwithGameFramework/blob/main/adapters/unity-verification/README.md",
+  "dependencies": {
+    "com.unity.ugui": "1.0.0",
+    "com.unity.nuget.newtonsoft-json": "3.2.1"
+  }
+}
