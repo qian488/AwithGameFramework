@@ -1,4 +1,6 @@
 using System;
+using AwithGameFrame.Extensions.Presentation;
+using AwithGameFrame.Unity.Presentation;
 using Test.Application.Combat;
 using Test.Domain.Combat;
 using UnityEngine;
@@ -11,9 +13,10 @@ namespace Test.Client.Combat
 {
     internal sealed class RaidView : IDisposable
     {
-        private static readonly Color Ink = new Color32(237, 245, 247, 255);
-        private static readonly Color Surface = new Color32(18, 34, 43, 243);
-        private static readonly Color Mint = new Color32(147, 235, 194, 255);
+        private static readonly UiThemeTokens Theme = UiThemeTokens.CreateDefault();
+        private static readonly Color Ink = Theme.TextPrimary.ToColor();
+        private static readonly Color Surface = Theme.PanelElevated.ToColor();
+        private static readonly Color Mint = Theme.Accent.ToColor();
         private static readonly Color Gold = new Color32(255, 211, 139, 255);
         private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private readonly Text sword, bow, boss, help, title, body, primaryLabel, optionLabel;
@@ -201,12 +204,7 @@ namespace Test.Client.Combat
             var rect = Place(parent, name, new Vector2(.5f, .5f), bounds);
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = rect.gameObject.AddComponent<Image>();
-            button.colors = new ColorBlock
-            {
-                normalColor = new Color32(44, 68, 77, 255), selectedColor = new Color32(64, 113, 109, 255),
-                highlightedColor = new Color32(64, 91, 101, 255), pressedColor = new Color32(46, 117, 110, 255),
-                disabledColor = new Color32(31, 45, 53, 255), colorMultiplier = 1
-            };
+            button.colors = Theme.ToButtonColorBlock(fadeDuration: 0.06f);
             button.onClick.AddListener(() => action());
             caption = Label(rect, "Caption", new Rect(-bounds.width / 2, -bounds.height / 2, bounds.width, bounds.height),
                 19, Ink, FontStyle.Bold, TextAnchor.MiddleCenter);

@@ -4,8 +4,10 @@ using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Core.Resources;
+using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Extensions.Scenes;
 using AwithGameFrame.Unity.Hosting;
+using AwithGameFrame.Unity.Presentation;
 using BBads.Data;
 using Test.Application.Showcase;
 using Test.Client.BBads;
@@ -24,6 +26,8 @@ namespace Test.Client.Showcase
         private GameplaySceneSession sceneSession;
         private ShowcaseNavigation navigation;
         private ShowcaseHubView view;
+        private UnityTransitionOverlay transitionOverlay;
+        private SceneTransitionCoordinator transitions;
         private Scene candidate => sceneSession.Scene;
         private RainPassCamp camp;
         private RainPassRaid raid;
@@ -49,6 +53,8 @@ namespace Test.Client.Showcase
         protected override void ConfigureHost(GameHost host)
         {
             view = new ShowcaseHubView(transform, Enter, FindDuelMatch, OpenDuelTutorial, Cancel, RequestReturn, Retry, CancelReturn, ConfirmReturn);
+            transitionOverlay = new UnityTransitionOverlay(transform, UiThemeTokens.CreateDefault(), sortingOrder: 120);
+            transitions = new SceneTransitionCoordinator(transitionOverlay);
             var resources = new ResourceStore(new UnityResourceLoader(), host.Dispatcher);
             sceneSession = new GameplaySceneSession(host.Context, resources, gameObject.scene, handOffInput: true, leaving: LeaveRouteAsync);
             navigation = new ShowcaseNavigation(host.Context, OpenAsync, CloseAsync);
@@ -104,19 +110,24 @@ namespace Test.Client.Showcase
             if (stopped) return;
             if (Phase == ShowcasePhase.Playing)
             {
-                view.SuspendLobbyInput();
-                sceneSession.CommitInput();
-                if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
-                if (route == ShowcaseRoute.TrunkDuel)
+                await RunTransitionAsync($"Entering {route}", async (_, _) =>
                 {
-                    duel.CommitHubEntry();
-                    if (quickMatch) duel.OpenMatchmaking(duelProfileName);
-                    if (tutorial)
+                    view.SuspendLobbyInput();
+                    sceneSession.CommitInput();
+                    if (route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition) raid?.CommitHubEntry();
+                    if (route == ShowcaseRoute.TrunkDuel)
                     {
-                        duel.TutorialDataDirectory = TutorialDataDirectory;
-                        await duel.OpenTutorialAsync();
+                        duel.CommitHubEntry();
+                        if (quickMatch) duel.OpenMatchmaking(duelProfileName);
+                        if (tutorial)
+                        {
+                            duel.TutorialDataDirectory = TutorialDataDirectory;
+                            await duel.OpenTutorialAsync();
+                        }
                     }
-                }
+                    Refresh();
+                });
+                return;
             }
             Refresh();
         }
@@ -162,10 +173,20 @@ namespace Test.Client.Showcase
 
         private async Task ReturnAsync()
         {
-            Task returning = navigation.ReturnAsync();
-            Refresh();
-            await returning;
-            if (!stopped) Refresh();
+            await RunTransitionAsync("Returning to Showcase", async (_, _) =>
+            {
+                Task returning = navigation.ReturnAsync();
+                Refresh();
+                await returning;
+                if (!stopped) Refresh();
+            });
+        }
+
+        private Task RunTransitionAsync(string label, Func<IProgress<float>, CancellationToken, Task> work)
+        {
+            if (transitions == null || transitions.IsTransitioning || UnityEngine.Application.isBatchMode)
+                return work(null, CancellationToken.None);
+            return transitions.RunAsync(label, work, fadeOutSeconds: 0.1f, fadeInSeconds: 0.16f);
         }
 
         private bool HandleBattleAction(Scene scene, bool restart)
@@ -283,6 +304,7 @@ namespace Test.Client.Showcase
         protected override void OnDestroy()
         {
             BBadsSceneActions.HostedBattleAction -= HandleBattleAction;
+            transitionOverlay?.Dispose();
             base.OnDestroy();
         }
 
@@ -296,7 +318,11 @@ namespace Test.Client.Showcase
             {
                 hub.stopped = true;
                 try { await hub.navigation.StopAsync(); }
-                finally { await hub.CloseAsync(); }
+                finally
+                {
+                    try { await hub.CloseAsync(); }
+                    finally { hub.transitionOverlay?.Dispose(); }
+                }
             }
         }
     }

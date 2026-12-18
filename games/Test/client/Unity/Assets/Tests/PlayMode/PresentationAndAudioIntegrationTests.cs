@@ -1,0 +1,132 @@
+using System;
+using System.Collections;
+using System.Threading;
+using System.Threading.Tasks;
+using AwithGameFrame.Core.Resources;
+using AwithGameFrame.Extensions.Presentation;
+using AwithGameFrame.Gameplay.Audio;
+using AwithGameFrame.Unity.Audio;
+using AwithGameFrame.Unity.Presentation;
+using NUnit.Framework;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace Test.Client.Tests
+{
+    public sealed class PresentationAndAudioIntegrationTests
+    {
+        private sealed class SyntheticClipLoader : IResourceLoader
+        {
+            public int Releases;
+
+            public Task<LoadedResource> LoadAsync(string key, Type resourceType, CancellationToken cancellationToken)
+            {
+                if (resourceType != typeof(AudioClip))
+                    throw new NotSupportedException("Only AudioClip is supported by SyntheticClipLoader.");
+                var clip = AudioClip.Create(key, 4410, 1, 44100, false);
+                return Task.FromResult(new LoadedResource(clip, () =>
+                {
+                    Releases++;
+                    UnityEngine.Object.Destroy(clip);
+                    return Task.CompletedTask;
+                }));
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UnityTransitionOverlayFadesCleanlyAndRecoversFromLoadFailure()
+        {
+            var host = new GameObject("Transition test root");
+            using var overlay = new UnityTransitionOverlay(host.transform, UiThemeTokens.CreateDefault(), sortingOrder: 300);
+            var coordinator = new SceneTransitionCoordinator(overlay);
+            try
+            {
+                float observedAlphaDuringWork = 0f;
+                var run = coordinator.RunAsync("Loading Cedar Grove", async (progress, token) =>
+                {
+                    observedAlphaDuringWork = overlay.Alpha;
+                    progress.Report(0.5f);
+                    await Task.Yield();
+                }, fadeOutSeconds: 0.04f, fadeInSeconds: 0.04f);
+
+                while (!run.IsCompleted) yield return null;
+                run.GetAwaiter().GetResult();
+
+                Assert.That(observedAlphaDuringWork, Is.EqualTo(1f).Within(0.01f));
+                Assert.That(overlay.Alpha, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(coordinator.Current.Phase, Is.EqualTo(TransitionPhase.Idle));
+
+                var failing = coordinator.RunAsync("Broken Route", (_, _) =>
+                    Task.FromException(new InvalidOperationException("Simulated route load failure.")),
+                    fadeOutSeconds: 0.03f, fadeInSeconds: 0.03f);
+                while (!failing.IsCompleted) yield return null;
+                Assert.That(() => failing.GetAwaiter().GetResult(), Throws.InvalidOperationException);
+                Assert.That(overlay.Alpha, Is.EqualTo(0f).Within(0.01f));
+                Assert.That(coordinator.IsTransitioning, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(host);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UnityAudioBackendSupports3DSpatialSourcesAndMusicCrossfadeCleanup()
+        {
+            var run = VerifyUnityAudioBackendAsync();
+            while (!run.IsCompleted) yield return null;
+            run.GetAwaiter().GetResult();
+        }
+
+        private static async Task VerifyUnityAudioBackendAsync()
+        {
+            var root = new GameObject("Audio integration root");
+            var loader = new SyntheticClipLoader();
+            var resources = new ResourceStore(loader);
+            var backend = new UnityAudioBackend(root.transform);
+            var audio = new AudioService(resources, backend, maxConcurrent: 8);
+            try
+            {
+                var spatialSettings = new SpatialAudioSettings(new AudioPosition(4f, 1.5f, -3f), spatialBlend: 0.9f, minDistance: 2f, maxDistance: 24f);
+                var sfx = await audio.PlayAsync(new AudioRequest("deflect", "sfx", 0.8f, loop: true).WithSpatial(spatialSettings));
+
+                var sources = root.GetComponentsInChildren<AudioSource>();
+                Assert.That(sources.Length, Is.EqualTo(1));
+                Assert.That(sources[0].spatialBlend, Is.EqualTo(0.9f).Within(0.001f));
+                Assert.That(sources[0].transform.position, Is.EqualTo(new Vector3(4f, 1.5f, -3f)));
+                Assert.That(sources[0].minDistance, Is.EqualTo(2f).Within(0.001f));
+                Assert.That(sources[0].maxDistance, Is.EqualTo(24f).Within(0.001f));
+
+                sfx.SetSpatial(new SpatialAudioSettings(new AudioPosition(-2f, 2f, 5f), spatialBlend: 1f, minDistance: 1.5f, maxDistance: 20f));
+                Assert.That(sources[0].transform.position, Is.EqualTo(new Vector3(-2f, 2f, 5f)));
+                Assert.That(sources[0].spatialBlend, Is.EqualTo(1f).Within(0.001f));
+
+                await sfx.StopAsync();
+                await Task.Yield();
+
+                var camp = await audio.PlayAsync(new AudioRequest("camp-bgm", "music", 0.8f, loop: true));
+                var battle = await audio.CrossfadeAsync(camp, new AudioRequest("battle-bgm", "music", 0.6f, loop: true), fadeDurationSeconds: 0.4f);
+                Assert.That(audio.ActiveCount, Is.EqualTo(2));
+
+                audio.Tick(0.2);
+                Assert.That(camp.State, Is.EqualTo(AudioPlaybackState.Playing));
+                audio.Tick(0.25);
+                await Task.Yield();
+                Assert.That(camp.State, Is.EqualTo(AudioPlaybackState.Stopped));
+                Assert.That(battle.State, Is.EqualTo(AudioPlaybackState.Playing));
+                Assert.That(audio.ActiveCount, Is.EqualTo(1));
+
+                await audio.DisposeAsync();
+                await Task.Yield();
+                Assert.That(root.GetComponentsInChildren<AudioSource>().Length, Is.Zero);
+                Assert.That(loader.Releases, Is.EqualTo(3));
+            }
+            finally
+            {
+                await audio.DisposeAsync();
+                await resources.DisposeAsync();
+                UnityEngine.Object.Destroy(root);
+            }
+        }
+    }
+}

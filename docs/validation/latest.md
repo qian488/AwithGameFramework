@@ -2,6 +2,17 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## Rain Pass 精品 Demo 标杆切片与表现/音频基座（2026-12-18）
+
+- 产品方向与标准对齐（同步 `main`）：更新 [product-direction.md](../product-direction.md)，确立 AI 时代个人“精品 Demo”标准（可长期演进维护 + 体验完整可上手试玩）与“精品 Demo → 完整商业化游戏”的纯技术链路边界。
+- 反向打磨并同步回 `main` 的框架新基座：
+  1. 转场与 UI 主题基座：[SceneTransitionCoordinator.cs](../../src/AwithGameFrame.Gameplay/Runtime/Presentation/SceneTransitionCoordinator.cs)、[UiThemeTokens.cs](../../src/AwithGameFrame.Gameplay/Runtime/Presentation/UiThemeTokens.cs)、[UnityTransitionOverlay.cs](../../adapters/unity/Runtime/Features/Presentation/UnityTransitionOverlay.cs)、[UnityUiThemeExtensions.cs](../../adapters/unity/Runtime/Features/Presentation/UnityUiThemeExtensions.cs)（串行淡出/进度/必执行淡入保护 + 引擎无关 RGBA/主题色块映射）。
+  2. 3D 空间音频与 BGM 交叉淡变：[AudioService.cs](../../src/AwithGameFrame.Gameplay/Runtime/Audio/AudioService.cs)（`AudioPosition`、`SpatialAudioSettings`、`ISpatialAudioVoice`、`AudioRequest.WithSpatial`、`AudioHandle.FadeVolume` / `SetSpatial`、`AudioService.Tick(double)`、`CrossfadeAsync`）与 [UnityAudioBackend.cs](../../adapters/unity/Runtime/Features/Audio/UnityAudioBackend.cs)（3D 对数衰减与实时坐标更新），同步更新 `PublicAPI.Unshipped.txt`。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）全通过：文档 172 篇 / 765 处本地目标、依赖/元数据/生成产物、AgentKit 契约、Release 0 警告 0 错误、`dotnet format` 0 告警、框架/工具单元测试 **625/625**（`Core` 102、`Data` 132、`Gameplay` 133、`Networking` 105、`Tools` 153）、模板 **13/13** 与 Headless 全部通过；4 核心包覆盖率达标（`Core` 89.3%、`Data` 85.0%、`Gameplay` 94.0%、`Networking` 93.5%）。
+- Unity **2022.3.16f1** 实测全通过：
+  - `tools/verify-unity-minimal.ps1` 无插件导入与模块生命周期验证通过（`artifacts/UnityMinimalValidation/c1dc82813e834d78b247163e9f6b4853/Editor.log`）。
+  - `tools/verify-game-unity.ps1 -Name Test -RunTests -ReleasePlayer` 全量 EditMode **16/16** + PlayMode **50/50**（共 **66/66**，新增 `PresentationAndAudioIntegrationTests` 实测真实 Unity 淡入淡出异常恢复、3D `AudioSource` 空间坐标/衰减及单轨 BGM 交叉淡变零泄漏），并构建包含 `ShowcaseHub` 与 Rain Pass 全线场景的可试玩 Release Windows64 Player（`artifacts/game-unity/Test/20261218-141000-fa3235fe/Player/Test.exe`，证据位于同目录 `EditMode.xml` / `PlayMode.xml` / `summary.json`）。
+
 ## 主线 4：UI 焦点与输入切换、双人席位隔离与 `UnitySelectionScope` 增强（2026-12-18）
 
 - 反向打磨并同步回 `main` 的框架增强（[UnitySelectionScope.cs](../../adapters/unity/Runtime/Features/Presentation/UnitySelectionScope.cs)）：在 `SetSelection()` 中增加 `EventSystem.alreadySelecting` 防重入保护；`Move()` 在鼠标点空白清焦（`currentSelectedGameObject == null`）后改以记忆控件 `previous` 为锚点续导；新增 `Current` 只读属性与 `Remember(Selectable)` 显式记忆入口。

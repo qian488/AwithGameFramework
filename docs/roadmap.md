@@ -78,7 +78,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [ ] 在真实发布环境验证 Catalog 分发、CDN 缓存及回滚，并在目标客户端验证引擎 Catalog 加载。
 - [x] 原始内容更新链路提供 hash 校验、续传、原子激活、回滚和显式历史版本清理；清理会保留当前版本、回滚版本和调用方指定的旧快照版本。
 - [x] Data 的程序化资产 manifest 已接入 Test Rain Pass 的实际烘焙。旧清单可读，重烘焙保留 GUID，验证可区分参数过期和烘焙后的手工编辑。
-- [ ] 产品页面、加载/转场动画、布局主题、手柄/触屏与目标设备焦点策略、3D/流式音频。
+- [x] 产品级转场协调/主题令牌基座与 3D 空间/淡变音频基座：`SceneTransitionCoordinator` + `UnityTransitionOverlay`、`UiThemeTokens`、`AudioService` 3D 空间定位（`ISpatialAudioVoice` / `SpatialAudioSettings`）与单轨 BGM 交叉淡变（`CrossfadeAsync` / `FadeVolume`）已落地并接入 `games/Test` Rain Pass 垂直切片及 Release Windows Player。
+- [ ] 更丰富的动画表现主题、触屏/移动焦点策略、流式长音频与目标设备实机性能调优。
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。

@@ -54,7 +54,7 @@ namespace Test.Client.Combat
         private float forwardHeld, backHeld, leftHeld, rightHeld;
         private bool guard, paused, debug, fixedCamera, previousFocus;
         private RainPassGamepad gamepad;
-        private float yaw, pitch = 17, noticeUntil, shake;
+        private float yaw, pitch = 17, noticeUntil, shake, hitStopRemaining, fovPunch;
         private string notice = "";
         private Color noticeColor;
         private double accumulator;
@@ -467,7 +467,14 @@ namespace Test.Client.Combat
                     yaw += look.x * 155 * delta;
                     pitch = Mathf.Clamp(pitch - look.y * 95 * delta, 6, 43);
                 }
-                accumulator += delta;
+                if (hitStopRemaining > 0f)
+                {
+                    hitStopRemaining = Mathf.Max(0f, hitStopRemaining - delta);
+                }
+                else
+                {
+                    accumulator += delta;
+                }
                 var forward = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
                 var right = Quaternion.Euler(0, yaw, 0) * Vector3.right;
                 var desired = Vector2.ClampMagnitude(new Vector2(rightHeld - leftHeld, forwardHeld - backHeld), 1);
@@ -489,7 +496,7 @@ namespace Test.Client.Combat
                         Task save = trials.Step(movement, facing, guard, arrowAim);
                         if (save != null) _ = ObserveTrialSave(save);
                     }
-                    audio.Step(run);
+                    audio.Step(run, space);
                     if (!Playing) break;
                 }
             }
@@ -507,6 +514,7 @@ namespace Test.Client.Combat
                 space.Gates(run.Status == RunStatus.Proceed, 1 - Mathf.Exp(-7 * delta));
                 effects.Advance(run, space, delta);
                 shake = Mathf.MoveTowards(shake, 0, delta * 1.9f);
+                fovPunch = Mathf.MoveTowards(fovPunch, 0, delta * 18f);
                 CameraPosition(delta);
             }
         }
@@ -544,6 +552,7 @@ namespace Test.Client.Combat
             desired += Quaternion.Euler(0, yaw, 0) * Vector3.right * Mathf.Sin(Time.unscaledTime * 142) * shake * .11f;
             lens.transform.position = delta <= 0 || fixedCamera ? desired : Vector3.Lerp(lens.transform.position, desired, 1 - Mathf.Exp(-18 * delta));
             lens.transform.rotation = Quaternion.LookRotation(focus - lens.transform.position);
+            lens.fieldOfView = fixedCamera ? 58f : 58f - fovPunch;
         }
 
         private void ResetPresentation()
@@ -554,6 +563,8 @@ namespace Test.Client.Combat
             forwardHeld = backHeld = leftHeld = rightHeld = 0;
             accumulator = 0;
             shake = 0;
+            hitStopRemaining = 0;
+            fovPunch = 0;
             noticeUntil = 0;
             effects.Reset();
             audio.Reset(run);
@@ -566,7 +577,7 @@ namespace Test.Client.Combat
             if (cue.Result == ContactResult.Fall || cue.Result == ContactResult.Finish)
                 space.Fighter(cue.Target).Controller.enabled = false;
             effects.Cue(cue, space);
-            audio.Cue(cue, run);
+            audio.Cue(cue, run, space);
             bool deflect = cue.Result == ContactResult.Deflect;
             bool playerTarget = cue.Target == 0;
             notice = deflect ? (run.View(cue.Attacker).Broken ? "POSTURE BROKEN" : "DEFLECT")
@@ -580,6 +591,25 @@ namespace Test.Client.Combat
             }
             else noticeUntil = 0;
             if (deflect || playerTarget) shake = deflect ? .54f : .32f;
+            bool interactive = !TestVerificationHooks.PassEvidenceRequested && evidenceInput == null && playingReplay == null;
+            if (interactive)
+            {
+                if (cue.Result == ContactResult.Finish || cue.Result == ContactResult.Break)
+                {
+                    hitStopRemaining = Mathf.Max(hitStopRemaining, 0.068f);
+                    fovPunch = Mathf.Max(fovPunch, 4.6f);
+                }
+                else if (deflect)
+                {
+                    hitStopRemaining = Mathf.Max(hitStopRemaining, 0.042f);
+                    fovPunch = Mathf.Max(fovPunch, 3.2f);
+                }
+                else if (cue.Result == ContactResult.Hit)
+                {
+                    hitStopRemaining = Mathf.Max(hitStopRemaining, 0.024f);
+                    fovPunch = Mathf.Max(fovPunch, 1.8f);
+                }
+            }
         }
 
         private void Receive(InputActionEvent message)

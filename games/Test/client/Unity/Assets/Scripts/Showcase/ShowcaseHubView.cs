@@ -1,4 +1,5 @@
 using System;
+using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Unity.Presentation;
 using Test.Application.Showcase;
 using UnityEngine;
@@ -11,11 +12,12 @@ namespace Test.Client.Showcase
 {
     internal sealed class ShowcaseHubView
     {
-        private static readonly Color Ink = new Color32(231, 238, 244, 255);
-        private static readonly Color Muted = new Color32(160, 184, 203, 255);
-        private static readonly Color Night = new Color32(15, 23, 35, 255);
-        private static readonly Color Surface = new Color32(31, 45, 63, 255);
-        private static readonly Color Mint = new Color32(140, 225, 186, 255);
+        private static readonly UiThemeTokens Theme = UiThemeTokens.CreateDefault();
+        private static readonly Color Ink = Theme.TextPrimary.ToColor();
+        private static readonly Color Muted = Theme.TextMuted.ToColor();
+        private static readonly Color Night = Theme.CanvasBackground.ToColor();
+        private static readonly Color Surface = Theme.PanelSurface.ToColor();
+        private static readonly Color Mint = Theme.Accent.ToColor();
         private static readonly string[] Titles = { "Effect Library", "Rain Pass", "BBads Battle", "Dual-Mode Tournament", "Rain Pass Co-op", "Co-op Expedition", "M001 Duel" };
         private static readonly string[] Descriptions =
             { "Preview nine particle effects", "Take a contract and challenge the Cedar Sentinel",
@@ -253,12 +255,7 @@ namespace Test.Client.Showcase
             image.color = Color.white;
             var button = rect.gameObject.AddComponent<Button>();
             button.targetGraphic = image;
-            button.colors = new ColorBlock
-            {
-                normalColor = Surface, highlightedColor = new Color32(52, 75, 97, 255),
-                selectedColor = new Color32(52, 92, 101, 255), pressedColor = new Color32(54, 105, 97, 255),
-                disabledColor = new Color32(22, 32, 45, 255), colorMultiplier = 1, fadeDuration = 0
-            };
+            button.colors = Theme.ToButtonColorBlock(fadeDuration: 0f);
             if (!string.IsNullOrEmpty(caption))
             {
                 var text = Label(rect, caption, 19, Mint,
