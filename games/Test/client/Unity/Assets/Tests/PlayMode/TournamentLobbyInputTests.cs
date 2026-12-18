@@ -7,11 +7,14 @@ using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Presentation;
 using NUnit.Framework;
 using Test.Application.Protocol;
+using Test.Application.Showcase;
 using Test.Client.Combat;
+using Test.Client.Showcase;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
+using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 
 namespace Test.Client.Tests
@@ -94,6 +97,92 @@ namespace Test.Client.Tests
             var run = VerifyModalSelectionAsync();
             while (!run.IsCompleted) yield return null;
             run.GetAwaiter().GetResult();
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        [UnityTest]
+        public IEnumerator DeviceSwitchAndPageReturnRestoreUsableFocus()
+        {
+            var background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            var editorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            Keyboard keyboard = null;
+            Gamepad gamepad = null;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+                var startup = ShowcasePlayerSmoke.ReadyAsync();
+                while (!startup.IsCompleted) yield return null;
+                var hub = startup.GetAwaiter().GetResult();
+
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                gamepad = InputSystem.AddDevice<Gamepad>();
+                yield return null;
+
+                // Remember card 2, simulate mouse click on empty space clearing focus, then recover on gamepad input.
+                var targetCard = hub.View.Cards[(int)ShowcaseRoute.BBads];
+                EventSystem.current.SetSelectedGameObject(targetCard.gameObject);
+                yield return null;
+                EventSystem.current.SetSelectedGameObject(null);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.Null);
+
+                gamepad.MakeCurrent();
+                InputSystem.QueueStateEvent(gamepad, new GamepadState().WithButton(GamepadButton.DpadDown));
+                yield return null;
+                yield return null;
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.Not.Null);
+                Assert.That(EventSystem.current.currentSelectedGameObject.activeInHierarchy, Is.True);
+                InputSystem.QueueStateEvent(gamepad, new GamepadState());
+                yield return null;
+
+                // Enter Effects page, then return via Gamepad East -> focus returns directly to Effects entry card.
+                ShowcasePlayerSmoke.Click(hub.View.Cards[(int)ShowcaseRoute.Effects]);
+                var playing = ShowcasePlayerSmoke.Playing(hub);
+                while (!playing.IsCompleted) yield return null;
+                playing.GetAwaiter().GetResult();
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(hub.View.Back.gameObject));
+
+                InputSystem.QueueStateEvent(gamepad, new GamepadState().WithButton(GamepadButton.East));
+                yield return null;
+                yield return null;
+                InputSystem.QueueStateEvent(gamepad, new GamepadState());
+                var returned = ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.Effects);
+                while (!returned.IsCompleted) yield return null;
+                returned.GetAwaiter().GetResult();
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(hub.View.Cards[(int)ShowcaseRoute.Effects].gameObject));
+
+                // Switch from Gamepad back to Keyboard after clearing focus.
+                EventSystem.current.SetSelectedGameObject(null);
+                yield return null;
+                keyboard.MakeCurrent();
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState(Key.DownArrow));
+                yield return null;
+                yield return null;
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.Not.Null,
+                    $"Keyboard focus recovery failed: phase={hub.Phase}, kbEnabled={keyboard.enabled}, downPressed={keyboard.downArrowKey.isPressed}, events={EventSystem.current?.name}");
+                InputSystem.QueueStateEvent(keyboard, new KeyboardState());
+
+                var shutdown = hub.ShutdownAsync();
+                while (!shutdown.IsCompleted) yield return null;
+                shutdown.GetAwaiter().GetResult();
+            }
+            finally
+            {
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorBehavior;
+#endif
+                InputSystem.settings.backgroundBehavior = background;
+                if (keyboard?.added == true) InputSystem.RemoveDevice(keyboard);
+                if (gamepad?.added == true) InputSystem.RemoveDevice(gamepad);
+            }
         }
 
         private static async Task VerifyModalSelectionAsync()

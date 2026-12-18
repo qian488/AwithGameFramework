@@ -18,6 +18,7 @@ using Test.Client.Combat;
 using Test.Client.Showcase;
 using Test.Domain.Expedition;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.InputSystem.Users;
@@ -29,6 +30,7 @@ namespace Test.Client.Tests
     public sealed class RainPassCoopTests
     {
         private Gamepad first, second, secondReconnect;
+        private Keyboard keyboard;
         private string tempProfile;
 
         [UnityTest]
@@ -175,10 +177,100 @@ namespace Test.Client.Tests
             yield return Await(hub.ShutdownAsync());
         }
 
+        [UnityTest]
+        public IEnumerator TwoSeatFocusStaysOwnedByPlayerOneAcrossKeyboardMouseAndGamepadSwitch()
+        {
+            var background = InputSystem.settings.backgroundBehavior;
+            InputSystem.settings.backgroundBehavior = InputSettings.BackgroundBehavior.IgnoreFocus;
+#if UNITY_EDITOR
+            var editorBehavior = InputSystem.settings.editorInputBehaviorInPlayMode;
+            InputSystem.settings.editorInputBehaviorInPlayMode = InputSettings.EditorInputBehaviorInPlayMode.AllDeviceInputAlwaysGoesToGameView;
+#endif
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+                var startup = ShowcasePlayerSmoke.ReadyAsync();
+                yield return Await(startup);
+                var hub = startup.Result;
+                int usersBefore = InputUser.all.Count;
+
+                ShowcasePlayerSmoke.Click(hub.View.Cards[(int)ShowcaseRoute.RainPassCoop]);
+                yield return Await(ShowcasePlayerSmoke.Playing(hub));
+                var raid = hub.Raid;
+
+                // Seat 0 (P1) joins with Keyboard, Seat 1 (P2) joins with Gamepad.
+                keyboard = InputSystem.AddDevice<Keyboard>();
+                second = InputSystem.AddDevice<Gamepad>();
+                yield return null;
+                yield return PressKey(keyboard, Key.Enter);
+                yield return Press(second, GamepadButton.South);
+                yield return PressKey(keyboard, Key.Enter);
+                yield return Press(second, GamepadButton.South);
+                Assert.That(raid.Session.Phase, Is.EqualTo(RaidPhase.Fighting));
+                Assert.That(raid.Session.Device(0), Is.EqualTo(keyboard.deviceId));
+                Assert.That(raid.Session.Device(1), Is.EqualTo(second.deviceId));
+
+                // P1 opens pause menu via Escape -> Primary ("Resume") is focused.
+                yield return PressKey(keyboard, Key.Escape);
+                Assert.That(raid.Session.Phase, Is.EqualTo(RaidPhase.Paused));
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(raid.View.Primary.gameObject));
+
+                // Simulate mouse click on empty space clearing focus -> RaidView restores P1 selection.
+                EventSystem.current.SetSelectedGameObject(null);
+                yield return null;
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(raid.View.Primary.gameObject));
+
+                // P2 gamepad D-pad and South must not move focus or resume the shared menu.
+                yield return Press(second, GamepadButton.DpadDown);
+                yield return Press(second, GamepadButton.South);
+                Assert.That(raid.Session.Phase, Is.EqualTo(RaidPhase.Paused));
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(raid.View.Primary.gameObject));
+
+                // P1 Keyboard DownArrow moves focus to Leave ("Back to Showcase").
+                yield return PressKey(keyboard, Key.DownArrow);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(raid.View.Leave.gameObject));
+
+                // P1 switches input device from Keyboard to Gamepad mid-pause.
+                InputSystem.RemoveDevice(keyboard);
+                yield return Await(ShowcasePlayerSmoke.WaitAsync(() => raid.Session.Phase == RaidPhase.WaitingForDevices,
+                    "P1 keyboard removal enters WaitingForDevices"));
+
+                first = InputSystem.AddDevice<Gamepad>();
+                yield return Press(first, GamepadButton.South);
+                yield return Await(ShowcasePlayerSmoke.WaitAsync(() => raid.Session.Phase == RaidPhase.Paused,
+                    "P1 gamepad reclaim returns to Paused menu"));
+                Assert.That(raid.Session.Device(0), Is.EqualTo(first.deviceId));
+
+                // P1 uses the new Gamepad to navigate back to Primary and confirm Resume, then pause and Leave.
+                if (EventSystem.current.currentSelectedGameObject != raid.View.Primary.gameObject)
+                    yield return Press(first, GamepadButton.DpadUp);
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(raid.View.Primary.gameObject));
+                yield return Press(first, GamepadButton.South);
+                Assert.That(raid.Session.Phase, Is.EqualTo(RaidPhase.Fighting));
+
+                yield return Press(first, GamepadButton.Start);
+                Assert.That(raid.Session.Phase, Is.EqualTo(RaidPhase.Paused));
+                ShowcasePlayerSmoke.Click(raid.View.Leave);
+                yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.RainPassCoop));
+                Assert.That(EventSystem.current.currentSelectedGameObject, Is.EqualTo(hub.View.Cards[(int)ShowcaseRoute.RainPassCoop].gameObject));
+                Assert.That(InputUser.all.Count, Is.EqualTo(usersBefore));
+
+                yield return Await(hub.ShutdownAsync());
+            }
+            finally
+            {
+#if UNITY_EDITOR
+                InputSystem.settings.editorInputBehaviorInPlayMode = editorBehavior;
+#endif
+                InputSystem.settings.backgroundBehavior = background;
+            }
+        }
+
         [UnityTearDown]
         public IEnumerator TearDown()
         {
             RainPassRaid.ProfileDirectoryOverride = null;
+            if (keyboard?.added == true) InputSystem.RemoveDevice(keyboard);
             if (first?.added == true) InputSystem.RemoveDevice(first);
             if (second?.added == true) InputSystem.RemoveDevice(second);
             if (secondReconnect?.added == true) InputSystem.RemoveDevice(secondReconnect);
@@ -312,6 +404,17 @@ namespace Test.Client.Tests
             yield return null;
             yield return null;
             InputSystem.QueueStateEvent(device, new GamepadState());
+            yield return null;
+            yield return null;
+        }
+
+        private static IEnumerator PressKey(Keyboard device, Key key)
+        {
+            device.MakeCurrent();
+            InputSystem.QueueStateEvent(device, new KeyboardState(key));
+            yield return null;
+            yield return null;
+            InputSystem.QueueStateEvent(device, new KeyboardState());
             yield return null;
             yield return null;
         }

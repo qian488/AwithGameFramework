@@ -1,4 +1,5 @@
 using System;
+using AwithGameFrame.Unity.Presentation;
 using Test.Application.Showcase;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -29,6 +30,7 @@ namespace Test.Client.Showcase
         private readonly Font font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
         private readonly RectTransform lobby, prompt;
         private readonly EventSystem input;
+        private readonly UnitySelectionScope lobbySelection;
         private readonly Text status;
         private readonly Action cancelLoad, cancelReturn, goBack;
         private readonly Button quickMatch, tutorial;
@@ -107,6 +109,7 @@ namespace Test.Client.Showcase
             eventHost.transform.SetParent(owner, false);
             input = eventHost.AddComponent<EventSystem>();
             eventHost.AddComponent<InputSystemUIInputModule>().AssignDefaultActions();
+            lobbySelection = new UnitySelectionScope(lobby);
         }
 
         internal void Show(ShowcasePhase phase, ShowcaseRoute route, bool allowBack, bool confirming)
@@ -147,9 +150,23 @@ namespace Test.Client.Showcase
                 focusBeforePrompt = null;
             }
             else if (changingPhase && inLobby)
-                Select(loading ? Cancel.gameObject : error ? Retry.gameObject : selectable ? Cards[(int)route].gameObject : null);
+            {
+                if (loading) Select(Cancel.gameObject);
+                else if (error) Select(Retry.gameObject);
+                else if (selectable)
+                {
+                    lobbySelection.Remember(Cards[(int)route]);
+                    lobbySelection.Restore(input, Cards[(int)route], reset: true);
+                }
+                else Select(null);
+            }
             else if (changingPhase && allowBack && EventSystem.current == input)
                 Select(Back.gameObject);
+            else if (selectable && input.isActiveAndEnabled && EventSystem.current == input &&
+                     input.currentSelectedGameObject != null)
+            {
+                lobbySelection.Remember(input.currentSelectedGameObject.GetComponent<Selectable>());
+            }
 
             previous = phase;
             promptWasVisible = confirming;
@@ -157,12 +174,47 @@ namespace Test.Client.Showcase
 
         internal void UpdateInput(ShowcasePhase phase, ShowcaseRoute route, bool confirming)
         {
-            if (Keyboard.current?.escapeKey.wasPressedThisFrame == true || Gamepad.current?.buttonEast.wasPressedThisFrame == true)
+            if (HasCancelInput())
             {
                 if (confirming) cancelReturn();
                 else if (phase == ShowcasePhase.Loading) cancelLoad();
                 else if (route != ShowcaseRoute.Tournament && Back.gameObject.activeSelf) goBack();
+                return;
             }
+
+            if ((phase == ShowcasePhase.Lobby || phase == ShowcasePhase.LoadFailed) &&
+                input.isActiveAndEnabled && EventSystem.current == input &&
+                input.currentSelectedGameObject == null && HasKeyboardOrGamepadNavigation())
+            {
+                lobbySelection.Restore(input, Cards[(int)route]);
+            }
+        }
+
+        private static bool HasCancelInput()
+        {
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is Keyboard kb && kb.escapeKey.wasPressedThisFrame) return true;
+                if (device is Gamepad pad && pad.buttonEast.wasPressedThisFrame) return true;
+            }
+            return false;
+        }
+
+        private static bool HasKeyboardOrGamepadNavigation()
+        {
+            foreach (var device in InputSystem.devices)
+            {
+                if (device is Keyboard kb && (kb.tabKey.wasPressedThisFrame || kb.upArrowKey.wasPressedThisFrame ||
+                    kb.downArrowKey.wasPressedThisFrame || kb.leftArrowKey.wasPressedThisFrame ||
+                    kb.rightArrowKey.wasPressedThisFrame || kb.enterKey.wasPressedThisFrame))
+                    return true;
+
+                if (device is Gamepad pad && (pad.dpad.up.wasPressedThisFrame || pad.dpad.down.wasPressedThisFrame ||
+                    pad.dpad.left.wasPressedThisFrame || pad.dpad.right.wasPressedThisFrame ||
+                    pad.buttonSouth.wasPressedThisFrame || pad.leftStick.ReadValue().sqrMagnitude > 0.25f))
+                    return true;
+            }
+            return false;
         }
 
         internal void SuspendLobbyInput()

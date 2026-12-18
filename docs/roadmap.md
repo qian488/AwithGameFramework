@@ -63,7 +63,7 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 | 玩法会话与场景切换 | 大厅与雨夜委托复用场景会话，覆盖取消、初始化失败和关闭重试 | **已完成**：双人远征跨段恢复、取消/初始化失败/关闭重试与中途本地席位重连已纳入统一生命周期检查，反向修复 `GameHostBehaviour` 启动/停止竞态与 `ContentUpdateService` Windows 长路径问题 |
 | 玩法故障复现 | Rain Pass 服务端权威输入可离线复算 | **已完成**：Unity 客户端与 `PvpClientSession` 接入 `ReplayLog` + `DeterministicTickVerifier` 录制实收帧与首个分歧并支持 JSON 导出离线复跑；反向增强 `Core.Replay`（`DroppedCount` / `FirstDivergence` / 诊断摘要） |
 | 存档兼容 | 雨夜委托用历史写入器产物验证迁移与备份保全 | **已完成**：远征（`ExpeditionSession`）与擂台（`TournamentStore`）均升级至 Schema v2 迁移链并补齐旧档内容引用、主档损坏备份恢复、未来版本与非法迁移保护测试；反向为 `VersionedSaveService` 新增只读 `TryReadMetadataAsync` |
-| UI 焦点与输入 | 擂台赛和模态视图恢复可用焦点 | 在真实键鼠和手柄上验证设备切换、页面返回及双人席位焦点 |
+| UI 焦点与输入 | 擂台赛和模态视图恢复可用焦点 | **已完成**：大厅与双人副本均已接入键鼠失焦恢复、页面返回原入口焦点与双人席位（P1 独享共享菜单 + 键鼠/手柄中途切换）焦点隔离验证；反向增强 `UnitySelectionScope`（防重入保护、空焦点记忆锚点、`Current`/`Remember` API） |
 
 ## 按实际项目补充基础与平台能力
 

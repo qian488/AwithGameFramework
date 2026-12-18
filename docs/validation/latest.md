@@ -2,6 +2,14 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 主线 4：UI 焦点与输入切换、双人席位隔离与 `UnitySelectionScope` 增强（2026-12-18）
+
+- 反向打磨并同步回 `main` 的框架增强（[UnitySelectionScope.cs](../../adapters/unity/Runtime/Features/Presentation/UnitySelectionScope.cs)）：在 `SetSelection()` 中增加 `EventSystem.alreadySelecting` 防重入保护；`Move()` 在鼠标点空白清焦（`currentSelectedGameObject == null`）后改以记忆控件 `previous` 为锚点续导；新增 `Current` 只读属性与 `Remember(Selectable)` 显式记忆入口。
+- 仓库完整质量门禁（`tools/verify.ps1 -CheckFormat -CollectCoverage`）全通过：文档 172 篇 / 763 处本地目标、依赖/元数据/生成产物、AgentKit 契约、Release 0 警告 0 错误、`dotnet format` 0 告警、框架/工具单元测试 **619/619**（`Core` 102、`Data` 132、`Gameplay` 127、`Networking` 105、`Tools` 153）、模板 **13/13** 与 Headless 全部通过；4 个核心包行覆盖率全部达标（`Core` 89.3%、`Data` 85.0%、`Gameplay` 95.6%、`Networking` 93.5%）；`games/Test` 全量 .NET 单测 **298/298**（`Domain` 67、`Application` 197、`Server` 34）全通过。
+- Unity **2022.3.16f1** 实测全通过：
+  - `tools/verify-unity-minimal.ps1` 无插件导入与模块生命周期验证通过。
+  - `tools/verify-game-unity.ps1 -Name Test -RunTests` 全量 EditMode **16/16** + PlayMode **48/48**（共 **64/64**，新增大厅键鼠/手柄失焦恢复与页面返回原卡片聚焦测试 `DeviceSwitchAndPageReturnRestoreUsableFocus`，以及双人副本 P1 键鼠→鼠标清焦→P2 手柄隔离→P1 切手柄续控并退回原卡片的 `TwoSeatFocusStaysOwnedByPlayerOneAcrossKeyboardMouseAndGamepadSwitch`；证据位于 `artifacts/game-unity/Test/20261218-123102-2047e724/EditMode.xml` 与 `PlayMode.xml`）。
+
 ## 主线 3：远征与擂台旧档迁移、备份恢复与 `VersionedSaveService` 增强（2026-12-18）
 
 - 反向打磨并同步回 `main` 的框架增强（[VersionedSaveService.cs](../../src/AwithGameFrame.Gameplay/Runtime/GameSave/VersionedSaveService.cs) + [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)）：新增只读非变更的 `TryReadMetadataAsync()`（校验 SHA-256 封包并支持主档损坏时只读回退 `.bak`，不触发迁移或改写磁盘）。

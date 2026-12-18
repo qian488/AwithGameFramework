@@ -116,6 +116,8 @@ namespace Test.Client.Combat
                 mounted && menu);
             if (!menu) selected = null;
             else if (!Available(selected)) Select(Available(Primary) ? Primary : Leave);
+            else if (events.isActiveAndEnabled && !events.alreadySelecting && events.currentSelectedGameObject == null)
+                events.SetSelectedGameObject(selected.gameObject);
 
             string SeatStatus(int seat) => session.Device(seat) == 0 ? "Join" : session.Ready(seat) ? "Ready" : "Press to ready";
         }
@@ -145,6 +147,8 @@ namespace Test.Client.Combat
             optionLabel.text = option;
             Leave.interactable = !busy;
             if (!Available(selected)) Select(Available(Primary) ? Primary : Available(Option) ? Option : Leave);
+            else if (events.isActiveAndEnabled && !events.alreadySelecting && events.currentSelectedGameObject == null)
+                events.SetSelectedGameObject(selected.gameObject);
         }
 
         private void SizeMenu(bool extended)
@@ -176,7 +180,7 @@ namespace Test.Client.Combat
         private void Select(Button button)
         {
             selected = button;
-            if (events.isActiveAndEnabled) events.SetSelectedGameObject(button.gameObject);
+            if (events.isActiveAndEnabled && !events.alreadySelecting) events.SetSelectedGameObject(button.gameObject);
         }
 
         private static string Actor(string name, string device, RaidActor actor, RaidBalance balance) =>
