@@ -1,17 +1,274 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using NUnit.Framework;
 using Test.Application.Combat;
 using Test.Client.Combat;
+using Test.Domain.Combat;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UI;
+using Numerics = System.Numerics;
 
 namespace Test.Client.Tests
 {
     public sealed class CombatSceneTests
     {
+        [UnityTest]
+        public IEnumerator FirstAdventureTeachesGuardAndDodgeThroughGamepadContacts()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassPractice-" + System.Guid.NewGuid().ToString("N"));
+            var pad = InputSystem.AddDevice<Gamepad>();
+            pad.MakeCurrent();
+            int previousFrameRate = UnityEngine.Application.targetFrameRate;
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                UnityEngine.Application.targetFrameRate = CombatRun.StepsPerSecond;
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady);
+                Assert.That(showcase.StartAdventure(), Is.True);
+
+                CombatRun run = showcase.Run;
+                var results = new List<ContactResult>();
+                run.Cue += cue => results.Add(cue.Result);
+                Assert.That(run.PracticeStage, Is.EqualTo(AdventurePracticeStage.Guard));
+                Assert.That(run.Count, Is.EqualTo(2));
+                yield return AwaitAdventure(() => results.Contains(ContactResult.Hit));
+                Assert.That(run.PracticeStage, Is.EqualTo(AdventurePracticeStage.Guard));
+                Assert.That(run.View(0).Vitality.Health, Is.EqualTo(run.View(0).HealthLimit));
+                Assert.That(run.View(0).Vitality.Posture, Is.Zero);
+
+                InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.LeftShoulder));
+                yield return AwaitAdventure(() => run.PracticeStage == AdventurePracticeStage.Dodge);
+                Assert.That(results, Does.Contain(ContactResult.Guard));
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                yield return AwaitAdventure(() => run.View(1).Phase == AttackPhase.Windup && run.View(1).PhaseProgress >= .88f);
+                InputSystem.QueueStateEvent(pad, new GamepadState(GamepadButton.West) { leftStick = Vector2.up });
+                yield return AwaitAdventure(() => run.PracticeStage == AdventurePracticeStage.Complete);
+                InputSystem.QueueStateEvent(pad, new GamepadState());
+                Assert.That(results, Does.Contain(ContactResult.Dodge));
+
+                var proceed = showcase.GetComponentsInChildren<Button>(true).Single(button => button.name == "Rain Pass Adventure Primary");
+                yield return AwaitAdventure(() => proceed.gameObject.activeInHierarchy && proceed.interactable);
+                Assert.That(proceed.GetComponentInChildren<Text>().text, Is.EqualTo("Enter courtyard"));
+                proceed.onClick.Invoke();
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+                Assert.That(run.Count, Is.EqualTo(4));
+                run.TogglePause();
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                showcase.ShowTrialSelection();
+                Assert.That(showcase.StartAdventure(), Is.True);
+                Assert.That(showcase.Run.PracticeStage, Is.EqualTo(AdventurePracticeStage.None));
+                Assert.That(showcase.Run.Encounter, Is.EqualTo(Encounter.Courtyard));
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                UnityEngine.Application.targetFrameRate = previousFrameRate;
+                InputSystem.RemoveDevice(pad);
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        [UnityTest]
+        public IEnumerator AdventureResumesSavedChapterAndContinuesFromNativeClearMenu()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassAdventure-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            saved.RecordRegionVictory(AdventureRegionId.MistwoodBridge, 140);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.SaltCauseway), Is.True);
+            Assert.That(saved.TryUpgradeCampfire(), Is.True);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                Assert.That(showcase.StartAdventure(), Is.True);
+                Assert.That(showcase.ActiveAdventureRegion, Is.EqualTo(AdventureRegionId.SaltCauseway));
+                Assert.That(showcase.ActiveMapId, Is.EqualTo(CombatMapId.SaltCauseway));
+                Assert.That(showcase.Run.View(0).HealthLimit, Is.EqualTo(saved.ComputeCombatBalance().PlayerMaxHealth));
+
+                CombatRun run = showcase.Run;
+                for (int index = 1; index < run.Count; index++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(1000, 0, reach: 24), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                var player = showcase.Space.Fighter(0).Root;
+                player.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(run.ApplyPlayerTechniqueBurst(1000, 0, reach: 24), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Victory));
+
+                var next = showcase.GetComponentsInChildren<Button>(true).Single(button => button.name == "Rain Pass Adventure Primary");
+                yield return AwaitAdventure(() => next.gameObject.activeInHierarchy && next.interactable);
+                StringAssert.Contains("Continue to Tidal Bastion", next.GetComponentInChildren<Text>().text);
+                next.onClick.Invoke();
+                Assert.That(showcase.ActiveAdventureRegion, Is.EqualTo(AdventureRegionId.TidalBastion));
+                Assert.That(showcase.Run.Map.Boss.Name, Is.EqualTo("Tidebreaker Warden"));
+                showcase.Run.TogglePause();
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+
+                var reopened = new RainPassAdventureSession(directory);
+                var open = reopened.OpenAsync();
+                yield return AwaitAdventure(() => open.IsCompleted);
+                open.GetAwaiter().GetResult();
+                Assert.That(reopened.CurrentRegion, Is.EqualTo(AdventureRegionId.TidalBastion));
+                Assert.That(reopened.GetBossKillRecord(AdventureRegionId.SaltCauseway).ClearCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        private static IEnumerator AwaitAdventure(System.Func<bool> condition)
+        {
+            float deadline = Time.realtimeSinceStartup + 20f;
+            while (!condition() && Time.realtimeSinceStartup < deadline) yield return null;
+            Assert.That(condition(), Is.True, "Rain Pass adventure did not reach the expected state.");
+        }
+
+        [UnityTest]
+        public IEnumerator AdventureHudLayoutBossPhasesAndAudioCleanupHoldCleanly()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassPolish-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.MistwoodBridge), Is.True);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                int baselineAudioSources = showcase.GetComponentsInChildren<AudioSource>(true).Length;
+
+                Assert.That(showcase.StartAdventure(), Is.True);
+                yield return null;
+
+                // 1. Verify Campfire Drawer header meta and upgrade button do NOT overlap.
+                var drawerToggle = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Campfire Drawer Toggle");
+                drawerToggle.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                var allTransforms = showcase.GetComponentsInChildren<RectTransform>(true);
+                RectTransform drawerMeta = allTransforms.Single(rt => rt.name == "Drawer Meta");
+                RectTransform upgradeBtn = allTransforms.Single(rt => rt.name == "Upgrade Campfire");
+                Assert.That(drawerMeta.gameObject.activeInHierarchy, Is.True);
+                Assert.That(upgradeBtn.gameObject.activeInHierarchy, Is.True);
+                Assert.That(RectsOverlap(drawerMeta, upgradeBtn), Is.False,
+                    "Expected Drawer Meta and Upgrade Campfire button not to overlap.");
+
+                var closeDrawer = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Close Drawer");
+                closeDrawer.onClick.Invoke();
+                yield return null;
+
+                // 2. Verify Courtyard patrol guard hides Boss Phase ticks and PHASE text.
+                Transform bossBar = showcase.GetComponentsInChildren<Transform>(true)
+                    .Single(t => t.name == "Boss Bar Panel");
+                Text bossPhaseText = bossBar.Find("Boss Phase").GetComponent<Text>();
+                GameObject phase2Tick = bossBar.Find("Boss HP Track/Phase2 Tick").gameObject;
+                GameObject phase3Tick = bossBar.Find("Boss HP Track/Phase3 Tick").gameObject;
+                Assert.That(bossBar.gameObject.activeInHierarchy, Is.True);
+                Assert.That(phase2Tick.activeSelf, Is.False, "Courtyard patrol should hide Phase 2 tick.");
+                Assert.That(phase3Tick.activeSelf, Is.False, "Courtyard patrol should hide Phase 3 tick.");
+                Assert.That(bossPhaseText.text, Does.Not.Contain("PHASE"),
+                    "Courtyard patrol should not display Boss PHASE labels.");
+
+                // 3. Advance to Gate Boss and verify Phase I -> II -> III HUD state and windup telegraph.
+                CombatRun run = showcase.Run;
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                showcase.Space.Fighter(0).Root.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                yield return null;
+
+                Assert.That(phase2Tick.activeSelf, Is.True, "Gate boss should display Phase 2 tick.");
+                Assert.That(phase3Tick.activeSelf, Is.True, "Gate boss should display Phase 3 tick.");
+                StringAssert.Contains("PHASE I", bossPhaseText.text);
+
+                int bossMaxHp = run.View(1).HealthLimit;
+                Assert.That(run.ApplyPlayerTechniqueBurst(Mathf.RoundToInt(bossMaxHp * 0.45f), 0, reach: 30f), Is.True);
+                yield return null;
+                StringAssert.Contains("PHASE II", bossPhaseText.text);
+
+                Assert.That(run.ApplyPlayerTechniqueBurst(Mathf.RoundToInt(bossMaxHp * 0.35f), 0, reach: 30f), Is.True);
+                yield return null;
+                StringAssert.Contains("PHASE III", bossPhaseText.text);
+
+                // Position player near boss so boss begins windup telegraph and verify HUD telegraph widgets.
+                Vector3 bossPos = showcase.Space.Fighter(1).Root.localPosition;
+                showcase.Space.Fighter(0).Root.localPosition = bossPos - Vector3.forward * 1.6f;
+                Physics.SyncTransforms();
+                for (int tick = 0; tick < 260 && !(run.AttackOwner == 1 && run.View(1).Phase == AttackPhase.Windup); tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.AttackOwner, Is.EqualTo(1));
+                Assert.That(run.View(1).Phase, Is.EqualTo(AttackPhase.Windup));
+                yield return null;
+
+                Transform windupPanel = showcase.GetComponentsInChildren<Transform>(true)
+                    .Single(t => t.name == "Enemy Windup");
+                Assert.That(windupPanel.Find("Timing Track/Deflect Sweet Spot"), Is.Not.Null);
+                Text windupLabel = windupPanel.Find("Timing Label").GetComponent<Text>();
+                Assert.That(windupLabel.text, Does.Contain("COMBO").Or.Contain("HEAVY").Or.Contain("INCOMING"));
+
+                // 4. Pause, return to selection, and confirm zero AudioSource leaks.
+                run.TogglePause();
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                showcase.ShowTrialSelection();
+                yield return null;
+                Assert.That(showcase.GetComponentsInChildren<AudioSource>(true).Length, Is.EqualTo(baselineAudioSources),
+                    "Returning from Adventure leaked AudioSource instances.");
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Unloading CombatShowcase leaked AudioSource instances.");
+        }
+
+        private static bool RectsOverlap(RectTransform first, RectTransform second)
+        {
+            var a = new Vector3[4];
+            var b = new Vector3[4];
+            first.GetWorldCorners(a);
+            second.GetWorldCorners(b);
+            return a[0].x < b[2].x - 0.5f && a[2].x > b[0].x + 0.5f &&
+                   a[0].y < b[2].y - 0.5f && a[2].y > b[0].y + 0.5f;
+        }
+
         [UnityTest]
         public IEnumerator NewRoutesLoadDistinctNativeLayoutsAndRestoreTheOriginalSelection()
         {

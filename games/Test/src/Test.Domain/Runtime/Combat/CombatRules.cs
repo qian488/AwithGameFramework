@@ -4,10 +4,12 @@ namespace Test.Domain.Combat
 {
     public enum AttackPhase { Ready, Windup, Active, Recovery }
     public enum ContactResult { Miss, Hit, Guard, Deflect, Dodge, Break, Fall, Finish }
+    public enum StrikeKind { Normal = 0, Heavy = 1, Combo = 2 }
 
     public readonly struct Strike
     {
-        public Strike(int windup, int active, int recovery, int damage, int pressure, float reach, float arc)
+        public Strike(int windup, int active, int recovery, int damage, int pressure, float reach, float arc,
+            StrikeKind kind = StrikeKind.Normal)
         {
             Windup = windup;
             Active = active;
@@ -16,6 +18,7 @@ namespace Test.Domain.Combat
             Pressure = pressure;
             Reach = reach;
             Arc = arc;
+            Kind = kind;
         }
 
         public int Windup { get; }
@@ -25,6 +28,7 @@ namespace Test.Domain.Combat
         public int Pressure { get; }
         public float Reach { get; }
         public float Arc { get; }
+        public StrikeKind Kind { get; }
         public int Duration => Windup + Active + Recovery;
         public AttackPhase At(int elapsed) => elapsed < 0 || elapsed >= Duration ? AttackPhase.Ready
             : elapsed < Windup ? AttackPhase.Windup : elapsed < Windup + Active ? AttackPhase.Active : AttackPhase.Recovery;
@@ -54,11 +58,11 @@ namespace Test.Domain.Combat
 
         public static (Vitality Attacker, Vitality Defender, ContactResult Result) Resolve(Vitality attacker,
             Vitality defender, Strike strike, int tick, int guardPressedTick, bool guarding, bool facing,
-            bool dodging, int attackerLimit, int defenderLimit)
+            bool dodging, int attackerLimit, int defenderLimit, int deflectWindow = DeflectTicks)
         {
             if (!attacker.Alive || !defender.Alive) return (attacker, defender, ContactResult.Miss);
             if (dodging) return (attacker, defender, ContactResult.Dodge);
-            if (facing && !defender.Broken(tick) && tick - (long)guardPressedTick >= 0 && tick - (long)guardPressedTick < DeflectTicks)
+            if (facing && !defender.Broken(tick) && tick - (long)guardPressedTick >= 0 && tick - (long)guardPressedTick < deflectWindow)
             {
                 var pressured = Pressure(attacker, strike.Pressure * 2, attackerLimit, tick);
                 return (pressured, defender, ContactResult.Deflect);

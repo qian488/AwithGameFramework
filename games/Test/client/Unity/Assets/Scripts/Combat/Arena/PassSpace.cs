@@ -35,10 +35,37 @@ namespace Test.Client.Combat
             flash = world.Material("Cold blade", Color.white, 0, .7f, new Color(.49f, 1.67f, 2.3f));
             alert = world.Material("Hot blade", Color.white, 0, .7f, new Color(3.3f, .45f, .08f));
             if (world.Map != null)
-                routeCloth = world.Material("Route uniform", PassWorld.RoutePalette.For(world.Map.Id).Trim, 6, .30f);
+                routeCloth = world.Material("Route uniform", PassWorld.RoutePalette.For(world.Map.Id, world.Map.RegionId).Trim, 6, .30f);
         }
 
         internal PassFighter Fighter(int actor) => fighters[actor];
+
+        internal void TriggerHitFlash(CombatCue cue)
+        {
+            if (cue.Target < 0 || cue.Target >= count || cue.Attacker < 0 || cue.Attacker >= count) return;
+            switch (cue.Result)
+            {
+                case ContactResult.Hit:
+                    fighters[cue.Target].TriggerHitFlash(
+                        cue.Target == 0 ? new Color(2.4f, .35f, .25f) : new Color(2.2f, 1.95f, 1.75f),
+                        duration: .15f, flinch: .75f);
+                    break;
+                case ContactResult.Guard:
+                    fighters[cue.Target].TriggerHitFlash(new Color(.65f, 1.45f, 1.85f), duration: .10f, flinch: .35f);
+                    break;
+                case ContactResult.Deflect:
+                    fighters[cue.Target].TriggerHitFlash(new Color(2.1f, 1.85f, 1.0f), duration: .12f, flinch: .25f);
+                    fighters[cue.Attacker].TriggerHitFlash(new Color(2.4f, 1.6f, .65f), duration: .16f, flinch: .85f);
+                    break;
+                case ContactResult.Break:
+                    fighters[cue.Target].TriggerHitFlash(new Color(3.2f, .75f, .22f), duration: .24f, flinch: 1.25f);
+                    break;
+                case ContactResult.Fall:
+                case ContactResult.Finish:
+                    fighters[cue.Target].TriggerHitFlash(new Color(3.4f, .45f, .22f), duration: .26f, flinch: 1.35f);
+                    break;
+            }
+        }
 
         public void Reset(Encounter checkpoint, int actorCount)
         {
@@ -55,8 +82,10 @@ namespace Test.Client.Combat
             {
                 var map = world.Map;
                 bool boss = checkpoint == Encounter.Gate;
+                bool practice = checkpoint == Encounter.Practice;
                 Add(0, 0, new Vector3(0, .02f, boss ? map.GateDepth + 2.9f : 1.6f));
                 if (boss) Add(1, 2, new Vector3(0, .02f, map.GateDepth + 10.7f), map.Boss);
+                else if (practice) Add(1, 1, new Vector3(0, .02f, 3.7f), map.Patrol);
                 else
                 {
                     Add(1, 1, new Vector3(0, .02f, 8.4f), map.Patrol);

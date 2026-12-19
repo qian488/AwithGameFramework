@@ -42,6 +42,9 @@ namespace Test.Client.Combat
         }
 
         internal static Vector2 Look => Gamepad.current?.rightStick.ReadValue() ?? Vector2.zero;
+        internal static bool AdventureDrawerPressed => Gamepad.current?.selectButton.wasPressedThisFrame == true;
+        internal static bool AdventureTechniquePressed => Gamepad.current?.buttonNorth.wasPressedThisFrame == true;
+        internal static bool AdventureTonicPressed => Gamepad.current?.dpad.up.wasPressedThisFrame == true;
 
         internal static void Navigate(MonoBehaviour menu, Action back)
         {

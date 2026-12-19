@@ -12,6 +12,62 @@ namespace Test.Application.Tests
     public sealed class RainPassAdventureSessionTests
     {
         [Test]
+        public async Task DefensePracticeRequiresResolvedDefenseAndRemembersLeavingIt()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassPractice-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var session = new RainPassAdventureSession(directory);
+                Assert.That(session.ShouldPracticeDefense, Is.True);
+                var run = new CombatRun(new StubCombatSpace { EnableEnemyHits = true },
+                    CombatMap.ForAdventureRegion(AdventureRegionId.CedarOutskirts), teachDefense: true);
+                session.ApplyToCombatRun(run);
+                var contacts = new List<ContactResult>();
+                run.Cue += cue => contacts.Add(cue.Result);
+
+                run.Queue(CombatButtons.Attack | CombatButtons.EquipBow);
+                Assert.That(run.ApplyPlayerTechniqueBurst(1000, 1000), Is.False);
+                for (int tick = 0; tick < 160 && contacts.Count == 0; tick++)
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+                Assert.That(contacts, Is.EqualTo(new[] { ContactResult.Hit }));
+                Assert.That(run.PracticeStage, Is.EqualTo(AdventurePracticeStage.Guard));
+                Assert.That(run.Weapon, Is.EqualTo(PlayerWeapon.Sword));
+                Assert.That(run.View(0).Vitality.Health, Is.EqualTo(run.View(0).HealthLimit));
+                Assert.That(run.View(0).Vitality.Posture, Is.Zero);
+
+                for (int tick = 0; tick < 220 && run.PracticeStage == AdventurePracticeStage.Guard; tick++)
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: true);
+                Assert.That(run.PracticeStage, Is.EqualTo(AdventurePracticeStage.Dodge));
+                Assert.That(contacts[^1], Is.EqualTo(ContactResult.Guard));
+
+                for (int tick = 0; tick < 240 && run.PracticeStage != AdventurePracticeStage.Complete; tick++)
+                {
+                    FighterView scout = run.View(1);
+                    bool strikeSoon = scout.Phase == AttackPhase.Windup && scout.PhaseProgress >= .90f;
+                    if (strikeSoon && !run.View(0).Dodging) run.Queue(CombatButtons.Dodge);
+                    run.Step(strikeSoon ? Vector3.UnitZ : Vector3.Zero, Vector3.UnitZ, guard: false);
+                }
+                Assert.That(run.PracticeStage, Is.EqualTo(AdventurePracticeStage.Complete));
+                Assert.That(contacts[^1], Is.EqualTo(ContactResult.Dodge));
+                Assert.That(run.EnterCourtyardAfterPractice(), Is.True);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+                Assert.That(run.Count, Is.EqualTo(4));
+
+                session.CompleteDefensePractice();
+                await session.SaveAsync();
+                var reopened = new RainPassAdventureSession(directory);
+                await reopened.OpenAsync();
+                Assert.That(reopened.ShouldPracticeDefense, Is.False);
+                Assert.That(reopened.Seals, Is.Zero);
+                Assert.That(reopened.GetBossKillRecord(AdventureRegionId.CedarOutskirts), Is.Null);
+            }
+            finally
+            {
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        [Test]
         public async Task SaveAndReloadRoundTripsFullAdventureState()
         {
             string tempDir = Path.Combine(Path.GetTempPath(), "RainPassAdventureTests_" + Guid.NewGuid().ToString("N"));
@@ -180,6 +236,41 @@ namespace Test.Application.Tests
         }
 
         [Test]
+        public void LiveLoadoutUpdatesReachCombatWithoutRefillingQuiverOrVitality()
+        {
+            var session = new RainPassAdventureSession();
+            session.RecordRegionVictory(AdventureRegionId.CedarOutskirts, elapsedTicks: 120);
+            Assert.That(session.TrySelectRegion(AdventureRegionId.MistwoodBridge), Is.True);
+            Assert.That(session.TryUpgradeCampfire(), Is.True);
+            Assert.That(session.TryEquipCharm("stormdraw_quiver"), Is.True);
+
+            CombatMap map = CombatMap.ForAdventureRegion(session.CurrentRegion);
+            var space = new StubCombatSpace { EnableEnemyHits = true };
+            var run = new CombatRun(space, map);
+            AdventureCombatBalance balance = session.ComputeCombatBalance();
+            session.ApplyToCombatRun(run);
+
+            Assert.That(run.View(0).HealthLimit, Is.EqualTo(balance.PlayerMaxHealth));
+            Assert.That(run.View(1).HealthLimit, Is.GreaterThan(new CombatRun(new StubCombatSpace(), map).View(1).HealthLimit));
+            run.Queue(CombatButtons.EquipBow | CombatButtons.Attack);
+            for (int tick = 0; tick < 150 && (run.ArrowsRemaining == run.QuiverCapacity ||
+                run.View(0).Vitality.Health == balance.PlayerMaxHealth); tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(run.View(0).Vitality.Health, Is.InRange(1, balance.PlayerMaxHealth - 1));
+            Assert.That(run.ArrowsRemaining, Is.EqualTo(balance.PlayerQuiverCapacity - 1));
+            int damagedHealth = run.View(0).Vitality.Health;
+            int arrows = run.ArrowsRemaining;
+            session.ApplyToCombatRun(run);
+            Assert.That(run.View(0).Vitality.Health, Is.EqualTo(damagedHealth));
+            Assert.That(run.ArrowsRemaining, Is.EqualTo(arrows));
+
+            run.Retry();
+            Assert.That(run.View(0).Vitality.Health, Is.EqualTo(balance.PlayerMaxHealth));
+            Assert.That(run.ArrowsRemaining, Is.EqualTo(balance.PlayerQuiverCapacity));
+        }
+
+        [Test]
         public void CombatRunTonicAndTechniqueBurstApplyDeterministically()
         {
             var tonicSpace = new StubCombatSpace { EnableEnemyHits = true };
@@ -254,6 +345,169 @@ namespace Test.Application.Tests
             Assert.That(lockedCue.Target, Is.EqualTo(1));
             Assert.That(courtyardRun.View(1).Vitality.Health, Is.LessThan(courtyardRun.View(1).HealthLimit));
             Assert.That(courtyardRun.View(2).Vitality.Health, Is.EqualTo(courtyardRun.View(2).HealthLimit));
+        }
+
+        [Test]
+        public void StrikeKindAndIsBossMetadataPropagateToFighterView()
+        {
+            var defaultStrike = new Strike(20, 4, 20, 10, 10, 2f, 90f);
+            Assert.That(defaultStrike.Kind, Is.EqualTo(StrikeKind.Normal));
+
+            var heavyStrike = new Strike(50, 5, 35, 30, 28, 2.8f, 110f, StrikeKind.Heavy);
+            Assert.That(heavyStrike.Kind, Is.EqualTo(StrikeKind.Heavy));
+
+            var session = new RainPassAdventureSession();
+            foreach (AdventureRegionSpec region in RainPassAdventureRules.Regions)
+                session.RecordRegionVictory(region.Id, elapsedTicks: 300);
+            Assert.That(session.TrySelectRegion(AdventureRegionId.AshSovereignSanctum), Is.True);
+
+            var space = new StubCombatSpace { EnableEnemyHits = false };
+            CombatMap map = CombatMap.ForAdventureRegion(AdventureRegionId.AshSovereignSanctum);
+            var run = new CombatRun(space, map);
+            session.ApplyToCombatRun(run);
+
+            Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+            Assert.That(run.View(1).IsBoss, Is.False);
+            Assert.That(run.ActiveBossPhase, Is.Null);
+
+            for (int actor = 1; actor < run.Count; actor++)
+                Assert.That(run.ApplyPlayerTechniqueBurst(1000, 0, reach: 20f), Is.True);
+            Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+            space.Move(0, new Vector3(0f, 0f, map.GateDepth + 2f));
+            run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+            Assert.That(run.View(1).IsBoss, Is.True);
+            Assert.That(run.ActiveBossPhase, Is.EqualTo(BossPhase.Phase1Opening));
+
+            for (int tick = 0; tick < 220 && run.View(1).Phase != AttackPhase.Windup; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            FighterView bossView = run.View(1);
+            Assert.That(bossView.Phase, Is.EqualTo(AttackPhase.Windup));
+            Assert.That(bossView.StrikeKind, Is.EqualTo(StrikeKind.Heavy));
+            Assert.That(bossView.ComboStep, Is.EqualTo(1));
+            Assert.That(bossView.ComboLength, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void AllSixAdventureBossesEscalateMovesAcrossPhase2AndPhase3Thresholds()
+        {
+            var session = new RainPassAdventureSession();
+            foreach (AdventureRegionSpec region in RainPassAdventureRules.Regions)
+                session.RecordRegionVictory(region.Id, elapsedTicks: 300);
+
+            foreach (AdventureRegionSpec region in RainPassAdventureRules.Regions)
+            {
+                Assert.That(session.TrySelectRegion(region.Id), Is.True, region.Name);
+                CombatMap map = CombatMap.ForAdventureRegion(region.Id);
+                Assert.That(map.RegionId, Is.EqualTo(region.Id), region.Name);
+
+                var space = new StubCombatSpace { EnableEnemyHits = false };
+                var run = new CombatRun(space, map);
+                session.ApplyToCombatRun(run);
+
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 24f), Is.True, region.Name);
+                space.Move(0, new Vector3(0f, 0f, map.GateDepth + 2f));
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate), region.Name);
+                Assert.That(run.ActiveBossPhase, Is.EqualTo(BossPhase.Phase1Opening), region.Name);
+
+                int maxHp = run.View(1).HealthLimit;
+                int phase2TargetHp = Math.Max(2, (int)Math.Floor(maxHp * (region.Phase2HealthThreshold - 0.08f)));
+                int damageToPhase2 = run.View(1).Vitality.Health - phase2TargetHp;
+                Assert.That(run.ApplyPlayerTechniqueBurst(damageToPhase2, 0, reach: 24f), Is.True, region.Name);
+                Assert.That(run.ActiveBossPhase, Is.EqualTo(BossPhase.Phase2Enrage), region.Name);
+
+                for (int tick = 0; tick < 260 && run.View(1).Phase != AttackPhase.Windup; tick++)
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+                FighterView phase2View = run.View(1);
+                Assert.That(phase2View.Phase, Is.EqualTo(AttackPhase.Windup), region.Name);
+                Assert.That(phase2View.StrikeKind, Is.Not.EqualTo(StrikeKind.Normal),
+                    $"Expected Phase II boss move on {region.Name} to be Heavy or Combo.");
+
+                // Wait for boss attack to finish before transitioning to Phase III
+                for (int tick = 0; tick < 360 && run.AttackOwner != 0; tick++)
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+                int phase3TargetHp = Math.Max(1, (int)Math.Floor(maxHp * (region.Phase3HealthThreshold - 0.08f)));
+                int damageToPhase3 = run.View(1).Vitality.Health - phase3TargetHp;
+                Assert.That(run.ApplyPlayerTechniqueBurst(damageToPhase3, 0, reach: 24f), Is.True, region.Name);
+                Assert.That(run.ActiveBossPhase, Is.EqualTo(BossPhase.Phase3Desperation), region.Name);
+
+                for (int tick = 0; tick < 260 && run.View(1).Phase != AttackPhase.Windup; tick++)
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+                FighterView phase3View = run.View(1);
+                Assert.That(phase3View.Phase, Is.EqualTo(AttackPhase.Windup), region.Name);
+                Assert.That(phase3View.ComboLength, Is.EqualTo(3),
+                    $"Expected Phase III desperation 3-hit combo on {region.Name}.");
+                Assert.That(phase3View.StrikeKind, Is.EqualTo(StrikeKind.Combo), region.Name);
+            }
+        }
+
+        [Test]
+        public void CycleLockedTargetCyclesAcrossAliveCourtyardEnemiesInBothDirections()
+        {
+            var space = new SpreadStubCombatSpace();
+            var run = new CombatRun(space, CombatMap.ForAdventureRegion(AdventureRegionId.CedarOutskirts));
+            Assert.That(run.Count, Is.EqualTo(4));
+            Assert.That(run.Locked, Is.Zero);
+
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            int first = run.Locked;
+            Assert.That(first, Is.InRange(1, 3));
+
+            var visited = new HashSet<int> { first };
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            int second = run.Locked;
+            Assert.That(visited.Add(second), Is.True);
+
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            int third = run.Locked;
+            Assert.That(visited.Add(third), Is.True);
+
+            // Wrap around forward back to first
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            Assert.That(run.Locked, Is.EqualTo(first));
+
+            // Reverse cycle back to third
+            Assert.That(run.CycleLockedTarget(-1), Is.True);
+            Assert.That(run.Locked, Is.EqualTo(third));
+
+            // Defeat the currently locked enemy and ensure cycling skips dead actors
+            Assert.That(run.ApplyPlayerTechniqueBurst(500, 0, reach: 10f), Is.True);
+            Assert.That(run.View(third).Vitality.Alive, Is.False);
+            Assert.That(run.Locked, Is.Not.EqualTo(third));
+            int aliveA = run.Locked;
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            int aliveB = run.Locked;
+            Assert.That(aliveB, Is.Not.EqualTo(aliveA).And.Not.EqualTo(third));
+            Assert.That(run.CycleLockedTarget(1), Is.True);
+            Assert.That(run.Locked, Is.EqualTo(aliveA));
+        }
+
+        private sealed class SpreadStubCombatSpace : ICombatSpace
+        {
+            private Vector3[] positions = Array.Empty<Vector3>();
+
+            public void Reset(Encounter encounter, int actorCount)
+            {
+                positions = new Vector3[actorCount];
+                positions[0] = Vector3.Zero;
+                if (actorCount > 1) positions[1] = new Vector3(-3f, 0f, 4f);
+                if (actorCount > 2) positions[2] = new Vector3(0f, 0f, 3.5f);
+                if (actorCount > 3) positions[3] = new Vector3(3f, 0f, 4f);
+            }
+
+            public Vector3 Position(int actor) => positions[actor];
+            public void Move(int actor, Vector3 displacement) => positions[actor] += displacement;
+            public void Sweep(int actor, Vector3 facing, Strike strike, List<int> contacts) { }
+            public bool TraceArrow(Vector3 from, Vector3 to, out int target)
+            {
+                target = 0;
+                return false;
+            }
         }
 
         private sealed class StubCombatSpace : ICombatSpace

@@ -10,7 +10,7 @@ namespace Test.Client.Combat
         private readonly AudioSource theme, percussion, ambient, foley, result;
         private readonly AudioSource[] spatialPool = new AudioSource[6];
         private int nextSpatial;
-        private readonly AudioClip victory, defeat;
+        private readonly AudioClip victory, defeat, deflectClangClip;
         private readonly AudioClip[][] clips;
         private readonly int[] variants;
         private readonly AttackPhase[] phases = new AttackPhase[4];
@@ -19,7 +19,8 @@ namespace Test.Client.Combat
         private readonly float effectsVolume;
         private float musicGain = 1, effectsGain = 1;
         private RunStatus lastStatus = RunStatus.Fighting;
-        private int nextFootstep, previousArrows;
+        private int nextFootstep, previousArrows, deflectStreak;
+        private float deflectStreakTimer;
         private bool dodged, loopsStarted;
         private float tension;
 
@@ -45,6 +46,7 @@ namespace Test.Client.Combat
                 spatialPool[i] = emitter;
             }
             if (volume == 0) return;
+            deflectClangClip = Resources.Load<AudioClip>("Audio/Generated/deflect_clang");
             if (musicVolume > 0)
             {
                 (theme.clip, percussion.clip) = PassScore.Render(world);
@@ -58,7 +60,7 @@ namespace Test.Client.Combat
             for (int index = 0; index < soundCount; index++)
             {
                 var sound = (PassSoundId)index;
-                int count = sound == PassSoundId.Gate || sound == PassSoundId.Finish ? 1 : 3;
+                int count = sound == PassSoundId.Gate || sound == PassSoundId.Finish || sound == PassSoundId.PhaseShift ? 1 : 3;
                 clips[index] = new AudioClip[count];
                 for (int variant = 0; variant < count; variant++) clips[index][variant] = PassSound.Foley(world, sound, variant);
             }
@@ -91,8 +93,7 @@ namespace Test.Client.Combat
             percussion.Stop();
             ambient.Stop();
             foley.Stop();
-            for (int i = 0; i < spatialPool.Length; i++)
-                if (spatialPool[i] != null) spatialPool[i].Stop();
+            StopSpatialPool();
             result.Stop();
             loopsStarted = false;
         }
@@ -102,13 +103,14 @@ namespace Test.Client.Combat
             Array.Clear(phases, 0, phases.Length);
             Array.Clear(segments, 0, segments.Length);
             nextFootstep = 0;
+            deflectStreak = 0;
+            deflectStreakTimer = 0;
             dodged = false;
             previousArrows = run.ArrowsRemaining;
             lastStatus = run.Status;
             tension = 0;
             foley.Stop();
-            for (int i = 0; i < spatialPool.Length; i++)
-                if (spatialPool[i] != null) spatialPool[i].Stop();
+            StopSpatialPool();
             result.Stop();
         }
 
@@ -119,16 +121,54 @@ namespace Test.Client.Combat
                 : (Vector3?)null;
             switch (cue.Result)
             {
-                case ContactResult.Hit: Play(cue.IsArrow ? PassSoundId.ArrowHit : PassSoundId.Hit, .73f, position); break;
-                case ContactResult.Guard: Play(PassSoundId.Guard, .87f, position); break;
-                case ContactResult.Deflect:
-                    Play(PassSoundId.Deflect, .85f, position);
-                    if (run.View(cue.Attacker).Broken) Play(PassSoundId.Break, .65f, position);
+                case ContactResult.Hit:
+                    if (cue.Target == 0) deflectStreak = 0;
+                    Play(cue.IsArrow ? PassSoundId.ArrowHit : PassSoundId.Hit, .73f, position);
                     break;
-                case ContactResult.Break: Play(PassSoundId.Break, .96f, position); break;
-                case ContactResult.Fall: Play(PassSoundId.Fall, .83f, position); break;
-                case ContactResult.Finish: Play(PassSoundId.Finish, .98f, position); break;
+                case ContactResult.Guard:
+                    Play(PassSoundId.Guard, .87f, position);
+                    break;
+                case ContactResult.Deflect:
+                {
+                    if (cue.Target == 0)
+                    {
+                        deflectStreak = Math.Min(deflectStreak + 1, 6);
+                        deflectStreakTimer = 3.6f;
+                    }
+                    float pitch = Mathf.Clamp(1.0f + Math.Max(0, deflectStreak - 1) * 0.08f, 1.0f, 1.32f);
+                    Play(PassSoundId.Deflect, .86f, position, pitch);
+                    PlayClip(deflectClangClip, .62f, position, Mathf.Clamp(pitch * 1.03f, 1.0f, 1.36f));
+                    if (run.View(cue.Attacker).Broken)
+                    {
+                        Play(PassSoundId.Break, .96f, position, .92f);
+                        PlayClip(deflectClangClip, .76f, position, .74f);
+                    }
+                    break;
+                }
+                case ContactResult.Break:
+                    if (cue.Target == 0) deflectStreak = 0;
+                    Play(PassSoundId.Break, 1.0f, position, .90f);
+                    PlayClip(deflectClangClip, .80f, position, .72f);
+                    break;
+                case ContactResult.Fall:
+                    Play(PassSoundId.Fall, .86f, position);
+                    break;
+                case ContactResult.Finish:
+                    Play(PassSoundId.Finish, 1.0f, position);
+                    PlayClip(deflectClangClip, .68f, position, .85f);
+                    break;
             }
+        }
+
+        internal void PlayPhaseShift(Vector3? worldPosition = null)
+        {
+            Play(PassSoundId.PhaseShift, .96f, worldPosition, .96f);
+            PlayClip(deflectClangClip, .58f, worldPosition, .66f);
+        }
+
+        internal void PlayTechnique(bool bow, Vector3? worldPosition = null)
+        {
+            Play(bow ? PassSoundId.TechniqueBow : PassSoundId.TechniqueSword, .88f, worldPosition, 1.04f);
         }
 
         internal void Step(CombatRun run, PassSpace space = null)
@@ -146,6 +186,13 @@ namespace Test.Client.Combat
                     if (actor == 0 && run.Weapon == PlayerWeapon.Bow)
                     {
                         if (view.Phase == AttackPhase.Windup) Play(PassSoundId.Draw, .77f, actorPos);
+                    }
+                    else if (actor > 0 && view.Phase == AttackPhase.Windup)
+                    {
+                        float pitch = view.StrikeKind == StrikeKind.Heavy ? .82f
+                            : view.StrikeKind == StrikeKind.Combo ? 1.12f + view.Segment * .05f : 1.0f;
+                        float gain = view.StrikeKind == StrikeKind.Heavy ? .68f : .56f;
+                        Play(PassSoundId.WindupDraw, gain, actorPos, pitch);
                     }
                     else if (view.Phase == AttackPhase.Active) Play(Swing(run, actor), actor == 0 ? .53f : .65f, actorPos);
                 }
@@ -189,13 +236,22 @@ namespace Test.Client.Combat
                     percussion.PlayScheduled(start);
                 }
             }
+            if (deflectStreakTimer > 0f)
+            {
+                deflectStreakTimer -= delta;
+                if (deflectStreakTimer <= 0f) deflectStreak = 0;
+            }
             var status = run.Status;
             if (!menu && status != lastStatus)
             {
                 if (status == RunStatus.Proceed) Play(PassSoundId.Gate, .82f);
                 if (status == RunStatus.Victory && victory != null) result.PlayOneShot(victory);
                 if (status == RunStatus.Defeated && defeat != null) result.PlayOneShot(defeat);
-                if (status == RunStatus.Paused) foley.Stop();
+                if (status == RunStatus.Paused)
+                {
+                    foley.Stop();
+                    StopSpatialPool();
+                }
             }
             lastStatus = status;
             bool fighting = !menu && status == RunStatus.Fighting;
@@ -209,21 +265,35 @@ namespace Test.Client.Combat
             ambient.volume = Mathf.Lerp(ambient.volume, ambientVolume * effectsGain * (menu || status == RunStatus.Paused ? .48f : 1), blend);
         }
 
-        private void Play(PassSoundId sound, float gain, Vector3? worldPosition = null)
+        private void StopSpatialPool()
+        {
+            for (int i = 0; i < spatialPool.Length; i++)
+                if (spatialPool[i] != null) spatialPool[i].Stop();
+        }
+
+        private void Play(PassSoundId sound, float gain, Vector3? worldPosition = null, float pitch = 1f)
         {
             if (clips == null) return;
             int index = (int)sound;
             var options = clips[index];
             var clip = options[variants[index]];
             variants[index] = (variants[index] + 1) % options.Length;
+            PlayClip(clip, gain, worldPosition, pitch);
+        }
+
+        private void PlayClip(AudioClip clip, float gain, Vector3? worldPosition = null, float pitch = 1f)
+        {
+            if (clip == null) return;
             if (worldPosition.HasValue)
             {
                 var emitter = spatialPool[nextSpatial];
                 nextSpatial = (nextSpatial + 1) % spatialPool.Length;
                 emitter.transform.position = worldPosition.Value;
+                emitter.pitch = pitch;
                 emitter.PlayOneShot(clip, gain);
                 return;
             }
+            foley.pitch = pitch;
             foley.PlayOneShot(clip, gain);
         }
     }

@@ -22,6 +22,7 @@ namespace Test.Application.Combat
     public sealed class RainPassAdventureSaveData
     {
         public int CurrentRegion { get; set; }
+        public bool DefensePracticeComplete { get; set; }
         public int HighestUnlockedRegion { get; set; }
         public int CampfireRank { get; set; }
         public int Seals { get; set; }
@@ -165,6 +166,9 @@ namespace Test.Application.Combat
         public bool IsLoaded { get; private set; }
         public bool HasPersistence => saves != null;
         public AdventureRegionId CurrentRegion { get; private set; }
+        public bool DefensePracticeComplete { get; private set; }
+        public bool ShouldPracticeDefense => CurrentRegion == AdventureRegionId.CedarOutskirts &&
+            HighestUnlockedRegion == AdventureRegionId.CedarOutskirts && !DefensePracticeComplete;
         public AdventureRegionId HighestUnlockedRegion { get; private set; }
         public int CampfireRank { get; private set; }
         public int Seals { get; private set; }
@@ -280,6 +284,8 @@ namespace Test.Application.Combat
             HealingCharges = MaxHealingCharges;
             CurrentBossPhase = BossPhase.Phase1Opening;
         }
+
+        public void CompleteDefensePractice() => DefensePracticeComplete = true;
 
         public bool IsRegionUnlocked(AdventureRegionId region) => (int)region <= (int)HighestUnlockedRegion;
         public bool HasShortcut(AdventureRegionId region) => unlockedShortcuts.Contains(region);
@@ -714,17 +720,14 @@ namespace Test.Application.Combat
         public void ApplyToCombatRun(CombatRun run)
         {
             if (run == null) throw new ArgumentNullException(nameof(run));
-            AdventureCombatBalance balance = ComputeCombatBalance();
-            int capacity = Math.Max(1, balance.PlayerQuiverCapacity);
-            int postureLimit = Math.Max(50, balance.PlayerMaxPosture);
-            int recoveryBonus = ClampInt(balance.PlayerPostureRecoveryBonus, 0, 10);
-            run.ConfigureExpeditionKit(capacity, capacity, 0, postureLimit, recoveryBonus);
+            run.ConfigureAdventure(CurrentRegion, ComputeCombatBalance());
         }
 
         private void InitializeDefaultState()
         {
             CurrentRegion = AdventureRegionId.CedarOutskirts;
             HighestUnlockedRegion = AdventureRegionId.CedarOutskirts;
+            DefensePracticeComplete = false;
             CampfireRank = 0;
             Seals = 0;
             TotalSealsEarned = 0;
@@ -769,6 +772,7 @@ namespace Test.Application.Combat
             int maxRegionIndex = RainPassAdventureRules.Regions.Count - 1;
             HighestUnlockedRegion = (AdventureRegionId)ClampInt(data.HighestUnlockedRegion, 0, maxRegionIndex);
             CurrentRegion = (AdventureRegionId)ClampInt(data.CurrentRegion, 0, (int)HighestUnlockedRegion);
+            DefensePracticeComplete = data.DefensePracticeComplete;
 
             if (data.UnlockedCharms != null)
             {
@@ -855,6 +859,7 @@ namespace Test.Application.Combat
             var data = new RainPassAdventureSaveData
             {
                 CurrentRegion = (int)CurrentRegion,
+                DefensePracticeComplete = DefensePracticeComplete,
                 HighestUnlockedRegion = (int)HighestUnlockedRegion,
                 CampfireRank = CampfireRank,
                 Seals = Seals,

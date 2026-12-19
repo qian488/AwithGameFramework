@@ -21,6 +21,7 @@ namespace Test.Client.Combat
     internal static class TestVerificationHooks
     {
         internal static Func<bool> IsPassEvidenceRequested { get; set; }
+        internal static string AdventureSaveDirectory { get; set; }
         internal static Action<CombatShowcase> OnCombatShowcaseStarted { get; set; }
         internal static Action<RainPassCamp> OnRainPassCampInitialized { get; set; }
 

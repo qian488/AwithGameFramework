@@ -7,7 +7,8 @@ namespace Test.Client.Combat
 {
     internal enum PassSoundId
     {
-        Footstep, Draw, Arrow, Blade, Pole, HeavySwing, Hit, ArrowHit, Deflect, Guard, Break, Fall, Finish, Dodge, Gate
+        Footstep, Draw, Arrow, Blade, Pole, HeavySwing, Hit, ArrowHit, Deflect, Guard, Break, Fall, Finish, Dodge, Gate,
+        WindupDraw, PhaseShift, TechniqueSword, TechniqueBow
     }
 
     internal static class PassSound
@@ -78,8 +79,10 @@ namespace Test.Client.Combat
                 float grains = voice.Noise * (smooth + .18f * noise);
                 float body = voice.Body * (Wave(phase) + voice.Ring * Wave(phase * 2.73f) * Mathf.Exp(-time * 8));
                 float envelope = Mathf.Clamp01(time / voice.Attack) * Mathf.Exp(-time * voice.Decay) * Mathf.Clamp01((1 - progress) * 9);
-                if (sound == PassSoundId.Break || sound == PassSoundId.Finish || sound == PassSoundId.Gate)
-                    grains *= .75f + .25f * Wave(time * (sound == PassSoundId.Gate ? 9 : 28));
+                if (sound == PassSoundId.Break || sound == PassSoundId.Finish || sound == PassSoundId.Gate || sound == PassSoundId.PhaseShift)
+                    grains *= .75f + .25f * Wave(time * (sound == PassSoundId.Gate ? 9 : sound == PassSoundId.PhaseShift ? 14 : 28));
+                if (sound == PassSoundId.WindupDraw)
+                    body *= .78f + .22f * Wave(time * 42);
                 samples[frame] = Mathf.Clamp((grains + body) * envelope, -.95f, .95f);
             }
             return CreateClip(world, $"{sound} {variant + 1}", samples, 1);
@@ -106,11 +109,15 @@ namespace Test.Client.Combat
                 PassSoundId.ArrowHit => (.17f, 310, 111, .36f, .81f, .37f, .22f, .003f, 25),
                 PassSoundId.Deflect => (.58f, 1280, 1075, .45f, .47f, .35f, .63f, .002f, 9),
                 PassSoundId.Guard => (.23f, 376, 195, .27f, .52f, .54f, .44f, .003f, 19),
-                PassSoundId.Break => (.48f, 302, 93, .45f, .91f, .44f, .34f, .009f, 11),
+                PassSoundId.Break => (.56f, 340, 78, .58f, .96f, .46f, .46f, .006f, 9.5f),
                 PassSoundId.Fall => (.38f, 124, 48, .44f, .75f, .16f, .07f, .029f, 11),
                 PassSoundId.Finish => (.76f, 225, 47, .55f, .89f, .28f, .22f, .027f, 7),
                 PassSoundId.Dodge => (.28f, 114, 77, .08f, .81f, .13f, .11f, .042f, 7),
                 PassSoundId.Gate => (.94f, 116, 49, .28f, .70f, .15f, .41f, .064f, 3),
+                PassSoundId.WindupDraw => (.27f, 440, 980, .24f, .36f, .38f, .72f, .022f, 6.5f),
+                PassSoundId.PhaseShift => (.86f, 172, 54, .64f, .54f, .24f, .78f, .016f, 3.2f),
+                PassSoundId.TechniqueSword => (.44f, 620, 190, .34f, .78f, .46f, .68f, .008f, 6.5f),
+                PassSoundId.TechniqueBow => (.36f, 940, 260, .30f, .74f, .44f, .42f, .005f, 9f),
                 _ => throw new ArgumentOutOfRangeException(nameof(sound), sound, null)
             };
     }

@@ -124,13 +124,18 @@ namespace Test.Client.Combat
             Fill(new Rect(left, top, panelWidth, panelHeight), Panel);
             Fill(new Rect(left, top, panelWidth, 2), Amber);
             Label(new Rect(left + 24, top + 12, 560, 56), "RAIN PASS", title, Ivory);
-            bool expedition = GUI.Button(new Rect(left + 406, top + 25, 190, 32), "Play original Rain Pass");
+            bool adventure = false;
+            if (showcase.AdventureReady && !TestVerificationHooks.PassEvidenceRequested)
+                adventure = GUI.Button(new Rect(left + 386, top + 25, 210, 32), "Rain Pass Adventure");
+            else if (showcase.AdventureLoadFailed)
+                Label(new Rect(left + 376, top + 25, 220, 32), "Adventure save unavailable", small, Red);
             CombatMapId? route = null;
             for (int index = 0; index < CombatMap.Routes.Count; index++)
             {
                 var map = CombatMap.Routes[index];
-                if (GUI.Button(new Rect(left + 24 + index * 194, top + 72, 184, 41), map.Name)) route = map.Id;
+                if (GUI.Button(new Rect(left + 24 + index * 145, top + 72, 136, 41), map.Name)) route = map.Id;
             }
+            bool expedition = GUI.Button(new Rect(left + 459, top + 72, 137, 41), "Original Rain Pass");
             const float rowHeight = 86;
             const float rowWidth = 552;
             const float headingHeight = 28;
@@ -171,6 +176,7 @@ namespace Test.Client.Combat
             }
             GUI.EndScrollView();
             GUI.matrix = matrix;
+            if (adventure) showcase.StartAdventure();
             if (selected.HasValue) showcase.StartTrial(selected.Value);
             if (expedition) showcase.RestartRun();
             if (route.HasValue) showcase.StartMap(route.Value);

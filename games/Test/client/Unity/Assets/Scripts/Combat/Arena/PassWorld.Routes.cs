@@ -1,4 +1,5 @@
 using Test.Application.Combat;
+using Test.Domain.Combat;
 using UnityEngine;
 
 namespace Test.Client.Combat
@@ -9,7 +10,7 @@ namespace Test.Client.Combat
         {
             float depth = map.GateDepth;
             float end = depth + 20;
-            var palette = RoutePalette.For(map.Id);
+            var palette = RoutePalette.For(map.Id, map.RegionId);
             var ground = Material("Route floor", palette.Ground, 18, .24f);
             var structure = Material("Route structure", palette.Structure, 15, .34f);
             var highlight = Material("Route trim", palette.Trim, 9, .39f, palette.Glow);
@@ -85,6 +86,10 @@ namespace Test.Client.Combat
             for (int bar = -5; bar <= 5; bar++)
                 Shape("Checkpoint bar", PrimitiveType.Cube, new Vector3(bar * .41f, 1.92f, 0), new Vector3(.13f, 3.84f, .26f), structure, CourtGate);
             Shape("Checkpoint brace", PrimitiveType.Cube, Vector3.up * 1.82f, new Vector3(opening * 2, .17f, .3f), highlight, CourtGate);
+
+            if (map.RegionId.HasValue)
+                BuildRegionLandmarks(map.RegionId.Value, palette, depth, end, structure);
+
             RefreshLayoutDigest();
 
             void Cover(float x, float z)
@@ -97,9 +102,95 @@ namespace Test.Client.Combat
             }
         }
 
+        private void BuildRegionLandmarks(AdventureRegionId region, RoutePalette palette, float depth, float end,
+            Material structure)
+        {
+            var brazierFlame = Material("Region landmark glow", Color.white, 0, .35f, palette.LandmarkGlow);
+            float edgeX = palette.Width - .55f;
+            switch (region)
+            {
+                case AdventureRegionId.CedarOutskirts:
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        Box("Watch road milepost", new Vector3(side * (edgeX - .35f), .85f, 4.5f), new Vector3(.34f, 1.7f, .34f), structure);
+                        Box("Watchtower frame", new Vector3(side * (palette.Width + 1.2f), 3.6f, depth - 1.5f), new Vector3(1.5f, 7.2f, 1.5f), wood);
+                        Box("Watchtower roof", new Vector3(side * (palette.Width + 1.2f), 7.45f, depth - 1.5f), new Vector3(2.4f, .45f, 2.4f), roof);
+                    }
+                    break;
+
+                case AdventureRegionId.MistwoodBridge:
+                    for (int i = 0; i < 6; i++)
+                    {
+                        float z = 1.5f + i * (end - 3f) / 5f;
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Box("Bridge timber post", new Vector3(side * (edgeX - .15f), 1.55f, z), new Vector3(.22f, 3.1f, .22f), wood);
+                            Box("Bridge lantern", new Vector3(side * (edgeX - .45f), 2.75f, z), new Vector3(.34f, .46f, .34f), brazierFlame);
+                        }
+                    }
+                    Box("Bridge arch beam", new Vector3(0f, 5.1f, depth * .5f), new Vector3(palette.Width * 2f + .6f, .42f, .55f), wood);
+                    break;
+
+                case AdventureRegionId.SaltCauseway:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float z = 2.0f + i * (end - 4f) / 4f;
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Shape("Mooring bollard", PrimitiveType.Cylinder, new Vector3(side * (edgeX - .2f), .45f, z),
+                                new Vector3(.46f, .45f, .46f), iron, geometry);
+                            Box("Signal pennant pole", new Vector3(side * (palette.Width + .4f), 3.2f, z), new Vector3(.12f, 4.2f, .12f), iron);
+                            Box("Signal pennant", new Vector3(side * (palette.Width + .95f), 4.65f, z), new Vector3(1.1f, .52f, .06f), brazierFlame);
+                        }
+                    }
+                    break;
+
+                case AdventureRegionId.TidalBastion:
+                    foreach (int side in new[] { -1, 1 })
+                    {
+                        Box("Bastion bell tower", new Vector3(side * (palette.Width + 1.15f), 4.4f, depth), new Vector3(2.2f, 8.8f, 2.2f), structure);
+                        Shape("Warning bell", PrimitiveType.Cylinder, new Vector3(side * (palette.Width + 1.15f), 7.6f, depth),
+                            new Vector3(.95f, .55f, .95f), brazierFlame, geometry);
+                        Box("Fortress brazier", new Vector3(side * (edgeX - .25f), 1.05f, depth + 5.5f), new Vector3(.65f, 1.2f, .65f), iron);
+                        Shape("Brazier fire", PrimitiveType.Sphere, new Vector3(side * (edgeX - .25f), 1.85f, depth + 5.5f),
+                            new Vector3(.52f, .52f, .52f), brazierFlame, geometry);
+                    }
+                    break;
+
+                case AdventureRegionId.EmberFoundry:
+                    for (int i = 0; i < 4; i++)
+                    {
+                        float z = 3.5f + i * (end - 6f) / 3f;
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Shape("Slag crucible", PrimitiveType.Cylinder, new Vector3(side * (edgeX - .45f), .68f, z),
+                                new Vector3(1.05f, .68f, 1.05f), iron, geometry);
+                            Shape("Molten core", PrimitiveType.Cylinder, new Vector3(side * (edgeX - .45f), 1.38f, z),
+                                new Vector3(.82f, .06f, .82f), brazierFlame, geometry);
+                        }
+                    }
+                    break;
+
+                case AdventureRegionId.AshSovereignSanctum:
+                    for (int i = 0; i < 5; i++)
+                    {
+                        float z = 2.5f + i * (end - 4f) / 4f;
+                        foreach (int side in new[] { -1, 1 })
+                        {
+                            Box("Obsidian obelisk", new Vector3(side * (edgeX - .3f), 3.4f, z), new Vector3(.78f, 6.8f, .78f), iron);
+                            Box("Sovereign rune", new Vector3(side * (edgeX - .72f), 3.6f, z), new Vector3(.10f, 3.8f, .24f), brazierFlame);
+                        }
+                    }
+                    Box("Sanctum crown arch", new Vector3(0f, 6.4f, depth + 11.5f), new Vector3(palette.Width * 1.9f, .65f, .9f), iron);
+                    Box("Sanctum ember crest", new Vector3(0f, 6.95f, depth + 11.5f), new Vector3(3.4f, .42f, .42f), brazierFlame);
+                    break;
+            }
+        }
+
         internal readonly struct RoutePalette
         {
-            private RoutePalette(float width, float wallHeight, Color ground, Color structure, Color trim, Color glow, Color sky, Color key)
+            private RoutePalette(float width, float wallHeight, Color ground, Color structure, Color trim, Color glow,
+                Color sky, Color key, float fogDensity, Color landmarkGlow)
             {
                 Width = width;
                 WallHeight = wallHeight;
@@ -109,22 +200,55 @@ namespace Test.Client.Combat
                 Glow = glow;
                 Sky = sky;
                 Key = key;
+                FogDensity = fogDensity;
+                LandmarkGlow = landmarkGlow;
             }
 
-            internal readonly float Width, WallHeight;
-            internal readonly Color Ground, Structure, Trim, Glow, Sky, Key;
+            internal readonly float Width, WallHeight, FogDensity;
+            internal readonly Color Ground, Structure, Trim, Glow, Sky, Key, LandmarkGlow;
 
-            internal static RoutePalette For(CombatMapId map)
+            internal static RoutePalette For(CombatMapId map, AdventureRegionId? region = null)
             {
+                if (region.HasValue)
+                {
+                    switch (region.Value)
+                    {
+                        case AdventureRegionId.CedarOutskirts:
+                            return new RoutePalette(8.2f, 1.12f,
+                                new Color(.16f, .23f, .16f), new Color(.29f, .23f, .16f), new Color(.31f, .48f, .19f), Color.black,
+                                new Color(.24f, .37f, .31f), new Color(.84f, .98f, .76f), .026f, new Color(1.8f, 1.15f, .42f));
+                        case AdventureRegionId.MistwoodBridge:
+                            return new RoutePalette(8.2f, 1.12f,
+                                new Color(.13f, .19f, .20f), new Color(.22f, .18f, .16f), new Color(.22f, .40f, .36f), new Color(.06f, .14f, .12f),
+                                new Color(.14f, .24f, .30f), new Color(.68f, .84f, .96f), .034f, new Color(2.6f, 1.25f, .34f));
+                        case AdventureRegionId.SaltCauseway:
+                            return new RoutePalette(4.45f, .95f,
+                                new Color(.52f, .51f, .45f), new Color(.61f, .65f, .64f), new Color(.17f, .38f, .44f), Color.black,
+                                new Color(.52f, .68f, .76f), new Color(.90f, .97f, 1f), .016f, new Color(.55f, 1.55f, 2.0f));
+                        case AdventureRegionId.TidalBastion:
+                            return new RoutePalette(4.45f, .95f,
+                                new Color(.31f, .35f, .39f), new Color(.36f, .41f, .47f), new Color(.18f, .32f, .48f), new Color(.04f, .09f, .16f),
+                                new Color(.21f, .29f, .39f), new Color(.68f, .80f, .96f), .023f, new Color(2.4f, 1.35f, .42f));
+                        case AdventureRegionId.EmberFoundry:
+                            return new RoutePalette(10.4f, 5.15f,
+                                new Color(.23f, .18f, .16f), new Color(.26f, .19f, .18f), new Color(.79f, .28f, .105f), new Color(.9f, .13f, .02f),
+                                new Color(.27f, .15f, .12f), new Color(1f, .68f, .38f), .020f, new Color(2.8f, .95f, .22f));
+                        case AdventureRegionId.AshSovereignSanctum:
+                            return new RoutePalette(10.4f, 5.15f,
+                                new Color(.17f, .13f, .14f), new Color(.19f, .14f, .16f), new Color(.86f, .22f, .16f), new Color(1.25f, .18f, .06f),
+                                new Color(.20f, .09f, .10f), new Color(1f, .52f, .32f), .024f, new Color(3.4f, .55f, .16f));
+                    }
+                }
+
                 if (map == CombatMapId.CedarGrove) return new RoutePalette(8.2f, 1.12f,
                     new Color(.16f, .23f, .16f), new Color(.29f, .23f, .16f), new Color(.31f, .48f, .19f), Color.black,
-                    new Color(.27f, .40f, .34f), new Color(.82f, .97f, .72f));
+                    new Color(.27f, .40f, .34f), new Color(.82f, .97f, .72f), .031f, new Color(2.2f, 1.0f, .3f));
                 if (map == CombatMapId.SaltCauseway) return new RoutePalette(4.45f, .95f,
                     new Color(.52f, .51f, .45f), new Color(.61f, .65f, .64f), new Color(.17f, .38f, .44f), Color.black,
-                    new Color(.52f, .68f, .76f), new Color(.89f, .96f, 1f));
+                    new Color(.52f, .68f, .76f), new Color(.89f, .96f, 1f), .018f, new Color(.5f, 1.4f, 1.9f));
                 return new RoutePalette(10.4f, 5.15f,
                     new Color(.23f, .18f, .16f), new Color(.26f, .19f, .18f), new Color(.79f, .28f, .105f), new Color(.9f, .13f, .02f),
-                    new Color(.27f, .15f, .12f), new Color(1f, .68f, .38f));
+                    new Color(.27f, .15f, .12f), new Color(1f, .68f, .38f), .018f, new Color(2.8f, .95f, .22f));
             }
         }
     }

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Test.Application.Combat;
 using Test.Domain.Combat;
 using UnityEngine;
@@ -7,20 +8,43 @@ namespace Test.Client.Combat
     internal sealed class PassFighter
     {
         internal const int FighterLayer = 2;
-        private readonly Transform form, torso, weapon, arm, leftLeg, rightLeg, scarf;
-        private readonly Transform bow, upperString, lowerString;
+        private static readonly int GlowId = Shader.PropertyToID("_Glow");
+        private static readonly int ColorId = Shader.PropertyToID("_Color");
         private static readonly Vector3 UpperTip = new Vector3(0, .64f, -.10f);
         private static readonly Vector3 LowerTip = new Vector3(0, -.64f, -.10f);
+
+        private readonly int role;
+        private readonly Transform form, torso, weapon, arm, leftLeg, rightLeg, scarf;
+        private readonly Transform bow, upperString, lowerString;
         private readonly MeshRenderer signal;
+        private readonly Transform tipGlintRoot;
+        private readonly MeshRenderer[] tipGlintRenderers;
+        private readonly List<MeshRenderer> bodyRenderers = new List<MeshRenderer>(24);
+        private readonly List<Color> bodyBaseGlows = new List<Color>(24);
+        private readonly MaterialPropertyBlock bodyBlock = new MaterialPropertyBlock();
+        private readonly MaterialPropertyBlock signalBlock = new MaterialPropertyBlock();
         private readonly EnemyWeapon? enemyWeapon;
         private readonly Transform shield;
         private readonly float bladeLength;
         private bool hasPose;
+        private bool bodyPropertyBlockActive;
+
+        private float flashRemaining;
+        private float flashDuration;
+        private Color flashColor;
+        private float flinchRemaining;
+        private float flinchDuration;
+        private float flinchStrength;
+        private float techniqueRemaining;
+        private float techniqueDuration;
+        private bool techniqueIsBow;
+
         public readonly CharacterController Controller;
 
         internal PassFighter(PassWorld world, Transform parent, int role, float scale, Material cloth, Material plate,
             Material edge, Material accent, Material warning, MapEnemy enemy = null)
         {
+            this.role = role;
             enemyWeapon = enemy?.Weapon;
             Root = PassWorld.Group(enemy?.Name ?? (role == 0 ? "Wayfarer" : role == 2 ? "Gate Warden" : "Watchman"), parent);
             Root.gameObject.layer = FighterLayer;
@@ -111,8 +135,23 @@ namespace Test.Client.Combat
                     Sword(second, 1.1f, .10f);
                 }
             }
-            signal = Piece("Attack highlight", PrimitiveType.Cube, signalPosition, signalSize, warning, weapon).GetComponent<MeshRenderer>();
+
+            signal = world.Shape("Attack highlight", PrimitiveType.Cube, signalPosition, signalSize, warning, weapon).GetComponent<MeshRenderer>();
             signal.enabled = false;
+
+            tipGlintRoot = PassWorld.Group("Blade tip glint", weapon);
+            tipGlintRoot.localPosition = Vector3.forward * bladeLength;
+            var glintA = world.Shape("Glint bar A", PrimitiveType.Cube, Vector3.zero, new Vector3(.52f, .048f, .048f), warning, tipGlintRoot);
+            var glintB = world.Shape("Glint bar B", PrimitiveType.Cube, Vector3.zero, new Vector3(.048f, .52f, .048f), warning, tipGlintRoot);
+            var glintCore = world.Shape("Glint core", PrimitiveType.Sphere, Vector3.zero, Vector3.one * .17f, warning, tipGlintRoot);
+            tipGlintRenderers = new[]
+            {
+                glintA.GetComponent<MeshRenderer>(),
+                glintB.GetComponent<MeshRenderer>(),
+                glintCore.GetComponent<MeshRenderer>()
+            };
+            tipGlintRoot.gameObject.SetActive(false);
+
             if (role == 0)
             {
                 bow = PassWorld.Group("Longbow", torso);
@@ -129,8 +168,17 @@ namespace Test.Client.Combat
                 bow.gameObject.SetActive(false);
             }
 
-            Transform Piece(string name, PrimitiveType primitive, Vector3 position, Vector3 size, Material material, Transform parentTransform) =>
-                world.Shape(name, primitive, position, size, material, parentTransform);
+            Transform Piece(string name, PrimitiveType primitive, Vector3 position, Vector3 size, Material material, Transform parentTransform)
+            {
+                Transform part = world.Shape(name, primitive, position, size, material, parentTransform);
+                var renderer = part.GetComponent<MeshRenderer>();
+                if (renderer != null)
+                {
+                    bodyRenderers.Add(renderer);
+                    bodyBaseGlows.Add(material != null && material.HasProperty(GlowId) ? material.GetColor(GlowId) : Color.black);
+                }
+                return part;
+            }
 
             void Sword(Transform grip, float length, float width)
             {
@@ -164,8 +212,67 @@ namespace Test.Client.Combat
         internal Vector3 SwordTip => weapon.TransformPoint(Vector3.forward * bladeLength);
         internal Vector3 SwordHeel => weapon.TransformPoint(new Vector3(0, 0, .32f));
         internal Vector3 Focus => Root.position + Vector3.up * 1.28f;
+        internal bool IsTechniqueAnimating => techniqueRemaining > 0f;
 
-        internal void Pose(FighterView view, float time, float smoothing, bool usingBow = false)
+        internal void TriggerHitFlash(Color glow, float duration, float flinch = 0f)
+        {
+            flashColor = glow;
+            flashDuration = Mathf.Max(.04f, duration);
+            flashRemaining = flashDuration;
+            if (flinch > 0f)
+            {
+                flinchStrength = Mathf.Max(flinchStrength, flinch);
+                flinchDuration = Mathf.Max(.08f, duration * 1.15f);
+                flinchRemaining = flinchDuration;
+            }
+        }
+
+        internal void TriggerTechniqueAnim(bool isBow, float duration = 0.28f)
+        {
+            techniqueIsBow = isBow;
+            techniqueDuration = Mathf.Max(.12f, duration);
+            techniqueRemaining = techniqueDuration;
+        }
+
+        internal void AdvanceVisuals(float delta, float bossAura = 0f, Color? bossAuraColor = null)
+        {
+            if (flashRemaining > 0f) flashRemaining = Mathf.Max(0f, flashRemaining - delta);
+            if (flinchRemaining > 0f)
+            {
+                flinchRemaining = Mathf.Max(0f, flinchRemaining - delta);
+                if (flinchRemaining <= 0f) flinchStrength = 0f;
+            }
+            if (techniqueRemaining > 0f) techniqueRemaining = Mathf.Max(0f, techniqueRemaining - delta);
+
+            float flashWeight = flashRemaining > 0f ? Mathf.Clamp01(flashRemaining / flashDuration) : 0f;
+            bool needBlock = flashWeight > .001f || bossAura > .001f;
+            if (!needBlock)
+            {
+                if (bodyPropertyBlockActive)
+                {
+                    for (int i = 0; i < bodyRenderers.Count; i++)
+                        if (bodyRenderers[i] != null) bodyRenderers[i].SetPropertyBlock(null);
+                    bodyPropertyBlockActive = false;
+                }
+                return;
+            }
+
+            Color auraGlow = bossAura > .001f
+                ? (bossAuraColor ?? new Color(1.45f, 0.34f, 0.12f)) * bossAura
+                : Color.black;
+            Color hitGlow = flashColor * (flashWeight * flashWeight);
+            for (int i = 0; i < bodyRenderers.Count; i++)
+            {
+                MeshRenderer renderer = bodyRenderers[i];
+                if (renderer == null) continue;
+                bodyBlock.Clear();
+                bodyBlock.SetColor(GlowId, bodyBaseGlows[i] + hitGlow + auraGlow);
+                renderer.SetPropertyBlock(bodyBlock);
+            }
+            bodyPropertyBlockActive = true;
+        }
+
+        internal void Pose(FighterView view, float time, float smoothing, bool usingBow = false, bool deflectReady = false)
         {
             var facing = new Vector3(view.Facing.X, 0, view.Facing.Z);
             Root.rotation = Quaternion.Slerp(Root.rotation, Quaternion.LookRotation(facing), hasPose ? smoothing : 1);
@@ -176,6 +283,8 @@ namespace Test.Client.Combat
             float swing = 17;
             float lift = -11;
             float twist = 0;
+            float lungeZ = 0;
+
             if (phase == AttackPhase.Windup)
             {
                 swing = Mathf.Lerp(21, -72, Mathf.SmoothStep(0, 1, progress));
@@ -221,12 +330,53 @@ namespace Test.Client.Combat
             if (usingBow)
             {
                 float draw = phase == AttackPhase.Windup ? progress : 0;
+                if (techniqueRemaining > 0f && techniqueIsBow)
+                {
+                    float techT = 1f - Mathf.Clamp01(techniqueRemaining / techniqueDuration);
+                    draw = techT < .45f ? Mathf.Lerp(0f, 1f, techT / .45f) : Mathf.Lerp(1f, 0f, (techT - .45f) / .55f);
+                }
                 var nock = new Vector3(draw * .28f, 0, -.10f - draw * .44f);
                 SetBowSegment(upperString, UpperTip, nock, .016f);
                 SetBowSegment(lowerString, LowerTip, nock, .016f);
                 swing = Mathf.Lerp(-16, -57, draw);
                 lift = Mathf.Lerp(-28, -94, draw);
                 twist = -12 * draw;
+            }
+            else if (role == 0 && techniqueRemaining > 0f && !techniqueIsBow)
+            {
+                float techT = 1f - Mathf.Clamp01(techniqueRemaining / techniqueDuration);
+                if (techT < .22f)
+                {
+                    float w = techT / .22f;
+                    swing = Mathf.Lerp(17f, -92f, w);
+                    lift = Mathf.Lerp(-11f, -54f, w);
+                    twist = Mathf.Lerp(0f, -34f, w);
+                    lungeZ = Mathf.Lerp(0f, .26f, w);
+                }
+                else if (techT < .62f)
+                {
+                    float s = (techT - .22f) / .40f;
+                    swing = Mathf.Lerp(-92f, 108f, s);
+                    lift = Mathf.Lerp(-54f, 14f, s);
+                    twist = Mathf.Lerp(-34f, 44f, s);
+                    lungeZ = Mathf.Lerp(.26f, .42f, s);
+                    lean = 18f;
+                }
+                else
+                {
+                    float r = (techT - .62f) / .38f;
+                    swing = Mathf.Lerp(108f, 17f, r);
+                    lift = Mathf.Lerp(14f, -11f, r);
+                    twist = Mathf.Lerp(44f, 0f, r);
+                    lungeZ = Mathf.Lerp(.42f, 0f, r);
+                }
+            }
+
+            if (flinchRemaining > 0f && view.Vitality.Alive)
+            {
+                float f = Mathf.Clamp01(flinchRemaining / flinchDuration);
+                lean -= 20f * flinchStrength * f;
+                twist += 18f * flinchStrength * f;
             }
             if (view.Broken) { lean = 44; lift = 12; }
             if (view.Dodging) lean = 44;
@@ -236,9 +386,93 @@ namespace Test.Client.Combat
             leftLeg.localRotation = Quaternion.Euler(-walk - (view.Broken ? 24 : 0), 0, 0);
             rightLeg.localRotation = Quaternion.Euler(walk + (view.Broken ? 18 : 0), 0, 0);
             scarf.localRotation = Quaternion.Euler(Mathf.Sin(time * 4.8f) * 10 + (view.Moving ? 28 : 0), 0, Mathf.Sin(time * 5.9f) * 15);
-            form.localPosition = Vector3.up * (!view.Vitality.Alive ? -.35f : view.Dodging ? -.45f : view.Broken ? -.2f : Mathf.Abs(walk) * .0013f);
-            signal.enabled = view.Vitality.Alive && (phase == AttackPhase.Active || phase == AttackPhase.Windup && progress > .70f);
+            form.localPosition = new Vector3(0f,
+                !view.Vitality.Alive ? -.35f : view.Dodging ? -.45f : view.Broken ? -.2f : Mathf.Abs(walk) * .0013f,
+                lungeZ);
+
+            UpdateTelegraphVisuals(view, phase, progress, usingBow, deflectReady, time);
             hasPose = true;
+        }
+
+        private void UpdateTelegraphVisuals(FighterView view, AttackPhase phase, float progress, bool usingBow, bool deflectReady, float time)
+        {
+            if (!view.Vitality.Alive)
+            {
+                signal.enabled = false;
+                tipGlintRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            if (role == 0)
+            {
+                bool techGlow = !usingBow && techniqueRemaining > 0f && !techniqueIsBow;
+                bool guardShimmer = !usingBow && (view.Guarding || deflectReady);
+                bool active = !usingBow && (phase == AttackPhase.Active || techGlow || guardShimmer);
+                signal.enabled = active;
+                if (active)
+                {
+                    Color glow = techGlow
+                        ? new Color(.75f, 2.8f, 3.8f)
+                        : deflectReady
+                            ? new Color(1.35f, 3.1f, 4.2f)
+                            : guardShimmer
+                                ? new Color(.30f, .90f, 1.35f) * (.82f + .18f * Mathf.Sin(time * 14f))
+                                : new Color(.49f, 1.67f, 2.3f);
+                    signalBlock.Clear();
+                    signalBlock.SetColor(GlowId, glow);
+                    signalBlock.SetColor(ColorId, Color.white);
+                    signal.SetPropertyBlock(signalBlock);
+                }
+                tipGlintRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            bool sweetSpot = phase == AttackPhase.Windup && progress >= .75f && progress <= .94f;
+            bool showSignal = phase == AttackPhase.Active || (phase == AttackPhase.Windup && progress > .45f);
+            signal.enabled = showSignal;
+            if (showSignal)
+            {
+                Color baseGlow = view.StrikeKind == StrikeKind.Heavy
+                    ? new Color(4.0f, .32f, .10f)
+                    : view.StrikeKind == StrikeKind.Combo
+                        ? new Color(3.6f, 1.50f, .14f)
+                        : new Color(2.8f, 1.95f, .44f);
+                if (sweetSpot)
+                {
+                    baseGlow = view.StrikeKind == StrikeKind.Heavy
+                        ? new Color(5.4f, 1.35f, .75f)
+                        : new Color(5.0f, 3.6f, 1.75f);
+                }
+                else if (phase == AttackPhase.Windup)
+                {
+                    float ramp = Mathf.InverseLerp(.45f, .75f, progress);
+                    baseGlow *= Mathf.Lerp(.45f, 1.0f, ramp);
+                }
+                signalBlock.Clear();
+                signalBlock.SetColor(GlowId, baseGlow);
+                signalBlock.SetColor(ColorId, Color.white);
+                signal.SetPropertyBlock(signalBlock);
+            }
+
+            tipGlintRoot.gameObject.SetActive(sweetSpot);
+            if (sweetSpot)
+            {
+                float norm = Mathf.InverseLerp(.75f, .94f, progress);
+                float burst = Mathf.Sin(norm * Mathf.PI);
+                float scale = (view.StrikeKind == StrikeKind.Heavy ? 1.95f : 1.50f) * (0.45f + burst * 1.15f);
+                tipGlintRoot.localScale = Vector3.one * scale;
+                tipGlintRoot.localRotation = Quaternion.Euler(0f, 0f, norm * 75f);
+                Color glintGlow = view.StrikeKind == StrikeKind.Heavy
+                    ? new Color(5.8f, 1.15f, .65f)
+                    : view.StrikeKind == StrikeKind.Combo
+                        ? new Color(5.4f, 3.1f, .95f)
+                        : new Color(5.2f, 4.4f, 2.2f);
+                signalBlock.Clear();
+                signalBlock.SetColor(GlowId, glintGlow);
+                signalBlock.SetColor(ColorId, Color.white);
+                for (int i = 0; i < tipGlintRenderers.Length; i++)
+                    tipGlintRenderers[i].SetPropertyBlock(signalBlock);
+            }
         }
 
         private static void SetBowSegment(Transform part, Vector3 start, Vector3 end, float thickness)

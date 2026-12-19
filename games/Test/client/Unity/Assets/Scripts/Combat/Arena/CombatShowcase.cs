@@ -40,7 +40,11 @@ namespace Test.Client.Combat
         private PassHud hud;
         private RainPassAdventureSession adventure;
         private RainPassCombatUguiHud uguiHud;
-        private bool adventureVictoryRecorded;
+        private bool adventureActive;
+        private AdventureClearSummary adventureClear;
+        private Task adventureSave = Task.CompletedTask;
+        private bool adventureSaveFailed;
+        private Action returnToHub;
         private bool drawerWasOpen;
         private IReadOnlyList<TrialOpponent> opponents;
         private IReadOnlyList<MapBossOption> mapBossOptions;
@@ -60,11 +64,209 @@ namespace Test.Client.Combat
         private bool guard, paused, debug, fixedCamera, previousFocus;
         private RainPassGamepad gamepad;
         private float yaw, pitch = 17, noticeUntil;
+        private Vector3 cameraBasePos, cameraRecoilOffset;
+        private float cameraClearance = 5f;
+        private bool hasCameraBase, stickCycleLatched;
+        private float userMusicGain = 1f, userEffectsGain = 1f;
+        private BossPhase lastAnnouncedBossPhase = BossPhase.Phase1Opening;
+        private Encounter lastPresentedEncounter = Encounter.Practice;
         private readonly UnityFeedbackRig feedback = new UnityFeedbackRig();
         private string notice = "";
         private Color noticeColor;
         private double accumulator;
         private RenderState previousRender;
+
+        internal bool AdventureReady => IsReady && uguiHud != null;
+        internal bool AdventureLoadFailed { get; private set; }
+        internal AdventureRegionId? ActiveAdventureRegion => adventureActive ? adventure.CurrentRegion : (AdventureRegionId?)null;
+        internal bool CanLeaveAdventure => adventureActive && !Playing && adventureSave.IsCompleted;
+
+        internal bool StartAdventure()
+        {
+            if (!AdventureReady || !IsTrialSelection) return false;
+            adventureActive = true;
+            uguiHud.SetVisible(true);
+            OpenAdventureRegion(adventure.CurrentRegion);
+            return true;
+        }
+
+        internal void AttachAdventureToHub(Action callback) => returnToHub = callback;
+
+        private void ResetAdventureEncounter()
+        {
+            adventure.ResetEncounterRuntime();
+            adventureClear = null;
+            lastAnnouncedBossPhase = BossPhase.Phase1Opening;
+        }
+
+        private async Task LoadAdventureAsync()
+        {
+            string adventureDirectory = TestVerificationHooks.AdventureSaveDirectory ?? RainPassCamp.Argument("-adventure-data") ??
+                Path.Combine(UnityEngine.Application.persistentDataPath, "RainPassAdventure");
+            adventure = new RainPassAdventureSession(adventureDirectory);
+            try { await adventure.OpenAsync(); }
+            catch (Exception error)
+            {
+                AdventureLoadFailed = true;
+                Debug.LogWarning($"Rain Pass could not read adventure save from '{adventureDirectory}'. {error}", this);
+                return;
+            }
+            if (this == null) return;
+
+            uguiHud = new RainPassCombatUguiHud(transform, adventure, SelectAdventureRegion, OnAdventureLoadoutChanged,
+                HandleAdventurePrimaryAction, LeaveAdventure, EndDefensePractice);
+        }
+
+        private void UpdateAdventure(float delta)
+        {
+            if (run.PracticeStage == AdventurePracticeStage.Complete) RecordDefensePractice();
+            if (Playing && run.PracticeStage == AdventurePracticeStage.None)
+            {
+                adventure.Tick(delta);
+                if (run.Encounter == Encounter.Gate && run.Count > 1)
+                {
+                    FighterView boss = run.View(1);
+                    if (boss.Vitality.Alive)
+                    {
+                        BossPhase phase = adventure.UpdateBossHealth(boss.Vitality.Health, boss.HealthLimit);
+                        if (phase > lastAnnouncedBossPhase)
+                        {
+                            lastAnnouncedBossPhase = phase;
+                            OnBossPhaseTransition(phase);
+                        }
+                    }
+                }
+            }
+            if (run.Status == RunStatus.Victory && adventureClear == null)
+            {
+                adventureClear = adventure.RecordRegionVictory(adventure.CurrentRegion, run.Tick);
+                uguiHud.PlaySound(RainPassCombatUguiHud.SoundVictoryFanfare, 0.80f);
+                SaveAdventureProgress();
+            }
+        }
+
+        private void OnBossPhaseTransition(BossPhase phase)
+        {
+            AdventureRegionSpec region = RainPassAdventureRules.GetRegion(adventure.CurrentRegion);
+            bool phase3 = phase == BossPhase.Phase3Desperation;
+            Color accent = phase3 ? new Color(0.95f, 0.28f, 0.24f, 1f) : new Color(0.96f, 0.70f, 0.28f, 1f);
+            string heading = phase3 ? "PHASE III  ·  DESPERATION" : "PHASE II  ·  ENRAGE";
+            uguiHud?.ShowTitleBanner(heading, region.BossName.ToUpperInvariant(), accent, 2.4f);
+
+            Vector3? bossFocus = run.Count > 1 ? space.Fighter(1).Focus : (Vector3?)null;
+            audio?.PlayPhaseShift(bossFocus);
+            if (bossFocus.HasValue)
+            {
+                effects?.TriggerShockwave(bossFocus.Value, accent, 0.45f, phase3 ? 5.2f : 4.1f, 0.46f);
+                space.Fighter(1).TriggerHitFlash(phase3 ? new Color(3.4f, 0.45f, 0.16f) : new Color(2.6f, 1.3f, 0.25f), 0.32f, 0.4f);
+            }
+            bool interactive = !TestVerificationHooks.PassEvidenceRequested && evidenceInput == null && playingReplay == null;
+            if (interactive)
+                feedback.TriggerImpact(shake: phase3 ? 0.70f : 0.56f, hitStopSeconds: phase3 ? 0.072f : 0.056f, fovPunchDegrees: phase3 ? 5.2f : 4.0f);
+        }
+
+        private void RefreshAdventureHud(float delta)
+        {
+            uguiHud.Refresh(run, space, lens, Time.unscaledTime < noticeUntil ? notice : "", noticeColor, delta);
+            uguiHud.RefreshEncounterMenu(run.Status, run.PracticeStage, adventureClear, !adventureSave.IsCompleted,
+                adventureSaveFailed, returnToHub != null);
+        }
+
+        private void OpenAdventureRegion(AdventureRegionId regionId)
+        {
+            CombatMap map = CombatMap.ForAdventureRegion(regionId);
+            commission = false;
+            uguiHud.SetDrawerOpen(false);
+            StartRoute(map, adventure.ShouldPracticeDefense);
+            ResetAdventureEncounter();
+            adventure.ApplyToCombatRun(run);
+            if (!adventure.ShouldPracticeDefense)
+            {
+                AdventureRegionSpec region = RainPassAdventureRules.GetRegion(regionId);
+                uguiHud?.ShowTitleBanner(
+                    $"CHAPTER {region.ChapterNumber}  ·  {region.Name.ToUpperInvariant()}",
+                    region.Subtitle,
+                    new Color(0.95f, 0.72f, 0.34f, 1f),
+                    2.8f);
+            }
+        }
+
+        private void SelectAdventureRegion(AdventureRegionId regionId)
+        {
+            if (!adventureActive || !adventure.TrySelectRegion(regionId)) return;
+            OpenAdventureRegion(regionId);
+            SaveAdventureProgress();
+        }
+
+        private void OnAdventureLoadoutChanged()
+        {
+            if (!adventureActive) return;
+            adventure.ApplyToCombatRun(run);
+            SaveAdventureProgress();
+        }
+
+        private void HandleAdventurePrimaryAction()
+        {
+            if (!adventureActive) return;
+            switch (run.Status)
+            {
+                case RunStatus.Paused:
+                    run.TogglePause();
+                    break;
+                case RunStatus.Defeated:
+                    RetryEncounter();
+                    break;
+                case RunStatus.Fighting when run.PracticeStage == AdventurePracticeStage.Complete:
+                    if (adventureSaveFailed) SaveAdventureProgress();
+                    else EndDefensePractice();
+                    break;
+                case RunStatus.Victory:
+                    if (!adventureSave.IsCompleted || adventureClear == null) break;
+                    if (adventureSaveFailed) SaveAdventureProgress();
+                    else if (RainPassAdventureRules.TryGetNextRegion(adventureClear.RegionId, out AdventureRegionId next))
+                        SelectAdventureRegion(next);
+                    else if (adventure.TryAscendNgPlus())
+                        SelectAdventureRegion(adventure.CurrentRegion);
+                    break;
+            }
+        }
+
+        private void LeaveAdventure()
+        {
+            if (!CanLeaveAdventure) return;
+            if (returnToHub != null) returnToHub();
+            else ShowTrialSelection();
+        }
+
+        private void EndDefensePractice()
+        {
+            if (!adventureActive || !run.EnterCourtyardAfterPractice()) return;
+            RecordDefensePractice();
+        }
+
+        private void RecordDefensePractice()
+        {
+            if (adventure.DefensePracticeComplete) return;
+            adventure.CompleteDefensePractice();
+            SaveAdventureProgress();
+        }
+
+        private void SaveAdventureProgress() => adventureSave = SaveAdventureAsync(adventureSave);
+
+        private async Task SaveAdventureAsync(Task pending)
+        {
+            await pending;
+            try
+            {
+                await adventure.SaveAsync();
+                adventureSaveFailed = false;
+            }
+            catch (Exception error)
+            {
+                adventureSaveFailed = true;
+                Debug.LogWarning($"Rain Pass could not save adventure progress. {error}", this);
+            }
+        }
 
         public RainPassEnvironmentProfile EnvironmentProfile => environmentProfile;
         public RainPassEnvironmentMode EnvironmentMode => environmentMode;
@@ -113,14 +315,19 @@ namespace Test.Client.Combat
         {
             if (run == null || ActivePvp != null || trials?.IsSaving == true) return;
             expedition = true;
-            adventureVictoryRecorded = false;
-            adventure?.ResetEncounterRuntime();
+            if (adventureActive) ResetAdventureEncounter();
             run.Restart();
+            if (adventureActive) adventure.ApplyToCombatRun(run);
         }
 
         public void RetryEncounter()
         {
             if (ActivePvp != null || trials?.IsSaving == true) return;
+            if (adventureActive)
+            {
+                ResetAdventureEncounter();
+                adventure.ApplyToCombatRun(run);
+            }
             if (run?.TrialOpponent != null) trials.Start(run.TrialOpponent);
             else run?.Retry();
         }
@@ -136,15 +343,21 @@ namespace Test.Client.Combat
             Debug.Log($"Rain Pass stage=return-selection map={run.Map?.Name ?? "Original"} objects={GetComponentsInChildren<Transform>(true).Length}.", this);
             uguiHud?.SetVisible(false);
             uguiHud?.ReleaseAudio();
+            adventureActive = false;
             expedition = false;
+            lastPresentedEncounter = Encounter.Practice;
+            lastAnnouncedBossPhase = BossPhase.Phase1Opening;
             if (original.World != null)
             {
+                run.Cue -= ReceiveCue;
+                run.Rebuilt -= ResetPresentation;
                 audio.Sleep();
                 world.Root.SetActive(false);
                 world.Dispose();
                 (world, space, run, effects, audio) = original;
                 original = default;
                 world.Root.SetActive(true);
+                audio.SetMix(userMusicGain, userEffectsGain);
                 ApplyEnvironment(null);
             }
             run.Restart();
@@ -200,7 +413,7 @@ namespace Test.Client.Combat
 
         internal void StepCommissionTimer() { if (commission) CommissionTicks++; }
 
-        private bool StartRoute(CombatMap map)
+        private bool StartRoute(CombatMap map, bool teachDefense = false)
         {
             Debug.Log($"Rain Pass stage=route-building map={map.Name} boss={map.Boss.Name} config={BossConfigurationHash}.", this);
             PassWorld previousWorld = null;
@@ -208,9 +421,11 @@ namespace Test.Client.Combat
             try
             {
                 var nextSpace = new PassSpace(nextWorld, characterScale);
-                var nextRun = new CombatRun(nextSpace, map);
+                var nextRun = new CombatRun(nextSpace, map, teachDefense);
+                if (teachDefense) nextRun.Queue(CombatButtons.Lock);
                 var nextEffects = new PassEffects(nextWorld, effectsShader, map.Id == CombatMapId.CedarGrove ? rainDensity / 3 : 0);
                 var nextAudio = new PassAudio(nextWorld, soundVolume, musicVolume);
+                nextAudio.SetMix(userMusicGain, userEffectsGain);
                 if (original.World == null)
                 {
                     original = (world, space, run, effects, audio);
@@ -235,8 +450,6 @@ namespace Test.Client.Combat
             run.Cue += ReceiveCue;
             run.Rebuilt += ResetPresentation;
             expedition = true;
-            adventureVictoryRecorded = false;
-            adventure?.ResetEncounterRuntime();
             ApplyEnvironment(map);
             ResetPresentation();
             Debug.Log($"Rain Pass stage=route-ready map={map.Name} boss={map.Boss.Name} objects={GetComponentsInChildren<Transform>(true).Length}.", this);
@@ -304,8 +517,10 @@ namespace Test.Client.Combat
                 break;
             }
             float master = settings.MasterMuted ? 0 : settings.MasterVolume;
-            audio.SetMix(master * (settings.BusMuted["music"] ? 0 : settings.BusVolumes["music"]),
-                master * (settings.BusMuted["sfx"] ? 0 : settings.BusVolumes["sfx"]));
+            userMusicGain = master * (settings.BusMuted["music"] ? 0 : settings.BusVolumes["music"]);
+            userEffectsGain = master * (settings.BusMuted["sfx"] ? 0 : settings.BusVolumes["sfx"]);
+            audio?.SetMix(userMusicGain, userEffectsGain);
+            original.Audio?.SetMix(userMusicGain, userEffectsGain);
         }
 
         private sealed class SettingsEvidenceInput : IInputBackend
@@ -383,6 +598,8 @@ namespace Test.Client.Combat
                 return;
             }
 
+            if (!TestVerificationHooks.PassEvidenceRequested) await LoadAdventureAsync();
+            if (this == null) return;
             IReadOnlyList<TrialOpponent> catalog;
             try { catalog = await TrialCatalog.LoadAsync(ReadConfiguration("Opponents")); }
             catch (Exception error)
@@ -399,18 +616,6 @@ namespace Test.Client.Combat
             {
                 opponents = catalog;
                 Debug.Log($"Rain Pass stage=selection-ready opponents={catalog.Count}.", this);
-            }
-            if (this != null && !TestVerificationHooks.PassEvidenceRequested)
-            {
-                string adventureDirectory = Path.Combine(UnityEngine.Application.persistentDataPath, "RainPassAdventure");
-                adventure = new RainPassAdventureSession(adventureDirectory);
-                try { await adventure.OpenAsync(); }
-                catch (Exception error) { Debug.LogError($"Rain Pass could not read adventure save from '{adventureDirectory}'. {error}", this); }
-                if (this != null && ActivePvp == null)
-                {
-                    uguiHud = new RainPassCombatUguiHud(transform, adventure, OnAdventureRegionSelected, OnAdventureLoadoutChanged);
-                    uguiHud.SetVisible(false);
-                }
             }
         }
 
@@ -438,8 +643,17 @@ namespace Test.Client.Combat
 
         private void ApplyEnvironment(CombatMap map)
         {
-            RenderSettings.fogDensity = map?.Id == CombatMapId.CedarGrove ? .031f : .018f;
-            RenderSettings.fogColor = map != null ? PassWorld.RoutePalette.For(map.Id).Sky : EffectiveEnvironmentParameters.fogColor;
+            if (map != null)
+            {
+                var palette = PassWorld.RoutePalette.For(map.Id, map.RegionId);
+                RenderSettings.fogDensity = palette.FogDensity;
+                RenderSettings.fogColor = palette.Sky;
+            }
+            else
+            {
+                RenderSettings.fogDensity = .018f;
+                RenderSettings.fogColor = EffectiveEnvironmentParameters.fogColor;
+            }
             lens.backgroundColor = RenderSettings.fogColor;
         }
 
@@ -460,7 +674,7 @@ namespace Test.Client.Combat
             var key = moon.gameObject.AddComponent<Light>();
             key.type = LightType.Directional;
             key.intensity = 1.15f;
-            key.color = map != null ? PassWorld.RoutePalette.For(map.Id).Key : parameters.moonlight;
+            key.color = map != null ? PassWorld.RoutePalette.For(map.Id, map.RegionId).Key : parameters.moonlight;
             key.shadows = LightShadows.Soft;
             var bounce = PassWorld.Group("Sky rim", built.Root.transform);
             bounce.localRotation = Quaternion.Euler(25, 92, 0);
@@ -483,17 +697,18 @@ namespace Test.Client.Combat
             }
             bool automation = TestVerificationHooks.PassEvidenceRequested || evidenceInput != null;
             bool focused = RainPassGamepad.HasFocus;
-            if (!automation && focused && uguiHud != null && !IsTrialSelection && (Playing || uguiHud.IsDrawerOpen))
+            if (!automation && focused && adventureActive && run.PracticeStage == AdventurePracticeStage.None &&
+                (Playing || uguiHud.IsDrawerOpen))
             {
-                if (Input.GetKeyDown(KeyCode.Tab))
+                if (Input.GetKeyDown(KeyCode.Tab) || RainPassGamepad.AdventureDrawerPressed)
                 {
                     uguiHud.SetVisible(true);
                     uguiHud.ToggleDrawer();
                 }
-                else if (adventure != null && !uguiHud.IsDrawerOpen && Playing)
+                else if (!uguiHud.IsDrawerOpen && Playing)
                 {
-                    if (Input.GetKeyDown(KeyCode.E)) TryActivateTechnique();
-                    else if (Input.GetKeyDown(KeyCode.Q)) TryActivateCampfireTonic();
+                    if (Input.GetKeyDown(KeyCode.E) || RainPassGamepad.AdventureTechniquePressed) TryActivateTechnique();
+                    else if (Input.GetKeyDown(KeyCode.Q) || RainPassGamepad.AdventureTonicPressed) TryActivateCampfireTonic();
                 }
             }
             bool drawerBlocking = uguiHud != null && uguiHud.IsDrawerOpen;
@@ -514,6 +729,7 @@ namespace Test.Client.Combat
             }
             if ((!Playing || drawerBlocking) && !automation) LockCursor(false);
             float delta = Mathf.Min(Time.unscaledDeltaTime, .1f);
+            bool steppedFeedback = false;
             if (!automation && Playing && focused && !drawerBlocking)
             {
                 if (Cursor.lockState == CursorLockMode.Locked && run.Locked == 0)
@@ -521,12 +737,30 @@ namespace Test.Client.Combat
                     yaw += Input.GetAxisRaw("Mouse X") * 2.1f;
                     pitch = Mathf.Clamp(pitch - Input.GetAxisRaw("Mouse Y") * 1.55f, 6, 43);
                 }
+                var look = RainPassGamepad.Look;
                 if (run.Locked == 0)
                 {
-                    var look = RainPassGamepad.Look;
                     yaw += look.x * 155 * delta;
                     pitch = Mathf.Clamp(pitch - look.y * 95 * delta, 6, 43);
+                    stickCycleLatched = false;
                 }
+                else
+                {
+                    if (!stickCycleLatched && Mathf.Abs(look.x) >= 0.65f)
+                    {
+                        stickCycleLatched = true;
+                        run.CycleLockedTarget(look.x > 0f ? 1 : -1);
+                    }
+                    else if (stickCycleLatched && Mathf.Abs(look.x) <= 0.25f)
+                    {
+                        stickCycleLatched = false;
+                    }
+                }
+                if (Input.GetKeyDown(KeyCode.T)) run.CycleLockedTarget(1);
+                else if (run.Locked > 0 && Mathf.Abs(Input.mouseScrollDelta.y) > 0.05f)
+                    run.CycleLockedTarget(Input.mouseScrollDelta.y > 0f ? 1 : -1);
+
+                steppedFeedback = true;
                 if (!feedback.Step(delta, shakeDecay: 1.9f, fovDecay: 18f))
                 {
                     accumulator += delta;
@@ -553,59 +787,58 @@ namespace Test.Client.Combat
                         if (save != null) _ = ObserveTrialSave(save);
                     }
                     audio.Step(run, space);
-                    if (!Playing) break;
+                    if (!Playing || feedback.IsHitStopped)
+                    {
+                        if (feedback.IsHitStopped) accumulator = 0;
+                        break;
+                    }
                 }
             }
             audio.Advance(run, IsTrialSelection, delta);
             if (!paused)
             {
-                if (!automation && !drawerBlocking && adventure != null && !IsTrialSelection)
-                {
-                    adventure.Tick(delta);
-                    if (run.Status == RunStatus.Victory && !adventureVictoryRecorded && !commission && run.TrialOpponent == null)
-                    {
-                        adventureVictoryRecorded = true;
-                        adventure.RecordRegionVictory(adventure.CurrentRegion, run.Tick);
-                        uguiHud?.PlaySound(RainPassCombatUguiHud.SoundVictoryFanfare, 0.80f);
-                        _ = ObserveAdventureSave(adventure.SaveAsync());
-                    }
-                }
+                if (adventureActive && !drawerBlocking && !automation) UpdateAdventure(delta);
+                if (!steppedFeedback) feedback.Step(delta, shakeDecay: 1.9f, fovDecay: 18f);
+                bool hitStopped = feedback.IsHitStopped;
+                BossPhase? bossPhase = run.ActiveBossPhase;
+                float bossAura = bossPhase == BossPhase.Phase3Desperation
+                    ? .82f + .18f * Mathf.Sin(Time.unscaledTime * 8f)
+                    : bossPhase == BossPhase.Phase2Enrage ? .52f : 0f;
+                Color bossAuraColor = bossPhase == BossPhase.Phase3Desperation
+                    ? new Color(2.35f, .34f, .12f)
+                    : new Color(1.55f, .62f, .16f);
+
                 for (int actor = 0; actor < run.Count; actor++)
                 {
                     var view = run.View(actor);
                     var fighter = space.Fighter(actor);
                     fighter.Controller.enabled = view.Vitality.Alive;
-                    fighter.Pose(view, (float)run.Tick / CombatRun.StepsPerSecond, 1 - Mathf.Exp(-22 * delta), actor == 0 && run.Weapon == PlayerWeapon.Bow);
+                    fighter.AdvanceVisuals(delta, actor == 1 && view.IsBoss && view.Vitality.Alive ? bossAura : 0f, bossAuraColor);
+                    if (!hitStopped)
+                    {
+                        fighter.Pose(view, (float)run.Tick / CombatRun.StepsPerSecond, 1 - Mathf.Exp(-22 * delta),
+                            actor == 0 && run.Weapon == PlayerWeapon.Bow, actor == 0 && run.DeflectRemaining > 0);
+                    }
                 }
                 space.DrawArrows(run.AirborneArrows);
                 space.Gates(run.Status == RunStatus.Proceed, 1 - Mathf.Exp(-7 * delta));
-                effects.Advance(run, space, delta);
-                if (automation || !Playing || !focused || drawerBlocking) feedback.Step(delta, shakeDecay: 1.9f, fovDecay: 18f);
+                if (!hitStopped) effects.Advance(run, space, delta);
                 CameraPosition(delta);
             }
             if (uguiHud != null)
             {
-                bool showUgui = !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null && playingReplay == null &&
-                    !IsTrialSelection && (Playing || uguiHud.IsDrawerOpen);
-                uguiHud.SetVisible(showUgui);
-                if (showUgui)
-                    uguiHud.Refresh(run, space, lens, Time.unscaledTime < noticeUntil ? notice : "", noticeColor);
+                uguiHud.SetVisible(adventureActive);
+                if (adventureActive) RefreshAdventureHud(delta);
             }
         }
 
-        private bool Playing => ActivePvp == null && !IsTrialSelection &&
+        private bool Playing => ActivePvp == null && !IsTrialSelection && run.PracticeStage != AdventurePracticeStage.Complete &&
             (run.Status == RunStatus.Fighting || run.Status == RunStatus.Proceed);
 
         private async Task ObserveTrialSave(Task save)
         {
             try { await save; }
             catch (Exception error) { Debug.LogError($"Rain Pass could not save the trial record. {error}", this); }
-        }
-
-        private async Task ObserveAdventureSave(Task save)
-        {
-            try { await save; }
-            catch (Exception error) { Debug.LogError($"Rain Pass could not save adventure progress. {error}", this); }
         }
 
         private void TryActivateTechnique()
@@ -618,11 +851,18 @@ namespace Test.Client.Combat
                 return;
             }
 
+            bool isBow = run.Weapon == PlayerWeapon.Bow;
             AdventureCombatBalance balance = adventure.ComputeCombatBalance();
-            int baseDamage = run.Weapon == PlayerWeapon.Bow ? balance.PlayerBowDamage : balance.PlayerSwordDamage;
+            int baseDamage = isBow ? balance.PlayerBowDamage : balance.PlayerSwordDamage;
             int burstDamage = Math.Max(1, (int)Math.Round(baseDamage * (tech != null ? tech.DamageMultiplier : 1.25f)));
             int burstPosture = Math.Max(1, (int)Math.Round(balance.PlayerPosturePressure * (tech != null ? tech.PostureMultiplier : 1.3f)));
-            float reach = run.Weapon == PlayerWeapon.Bow ? 14f : 3.8f;
+            float reach = isBow ? 14f : 3.8f;
+
+            PassFighter playerFighter = space.Fighter(0);
+            playerFighter.TriggerTechniqueAnim(isBow, 0.30f);
+            effects?.TriggerTechniqueVfx(playerFighter.Root.position, playerFighter.Root.forward, isBow);
+            audio?.PlayTechnique(isBow, playerFighter.Focus);
+
             run.ApplyPlayerTechniqueBurst(burstDamage, burstPosture, reach);
             feedback.TriggerImpact(0.45f, 0.045f, 3.5f);
             uguiHud?.PlaySound(RainPassCombatUguiHud.SoundDeflectClang, 0.78f);
@@ -644,51 +884,22 @@ namespace Test.Client.Combat
             uguiHud?.PlaySound(RainPassCombatUguiHud.SoundSynergyUnlock, 0.76f);
         }
 
-        private static CombatMap FindRouteMap(CombatMapId id)
-        {
-            for (int i = 0; i < CombatMap.Routes.Count; i++)
-            {
-                if (CombatMap.Routes[i].Id == id) return CombatMap.Routes[i];
-            }
-            return null;
-        }
-
-        private void OnAdventureRegionSelected(AdventureRegionId regionId)
-        {
-            if (adventure == null) return;
-            if (!commission && run?.TrialOpponent == null && !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null)
-            {
-                AdventureRegionSpec region = RainPassAdventureRules.GetRegion(regionId);
-                CombatMapId targetMapId = RainPassAdventureSession.MapBiomeToCombatMapId(region.Biome);
-                CombatMap targetMap = FindRouteMap(targetMapId);
-                if (targetMap != null)
-                {
-                    uguiHud?.SetDrawerOpen(false);
-                    StartRoute(targetMap);
-                    adventure.ApplyToCombatRun(run);
-                }
-            }
-            _ = ObserveAdventureSave(adventure.SaveAsync());
-        }
-
-        private void OnAdventureLoadoutChanged()
-        {
-            if (adventure == null) return;
-            if (run != null && !commission && run.TrialOpponent == null && !TestVerificationHooks.PassEvidenceRequested && ActivePvp == null)
-                adventure.ApplyToCombatRun(run);
-            _ = ObserveAdventureSave(adventure.SaveAsync());
-        }
-
         private void CameraPosition(float delta)
         {
             var origin = space.Fighter(0).Root.position;
             var anchor = origin + Vector3.up * 1.58f;
             var focus = anchor + Quaternion.Euler(0, yaw, 0) * new Vector3(.79f, -.18f, 2f);
-            if (run.Locked > 0)
+            if (run.Locked > 0 && run.Locked < run.Count && run.View(run.Locked).Vitality.Alive)
             {
-                var target = space.Fighter(run.Locked).Root.position;
+                var targetFighter = space.Fighter(run.Locked);
+                var target = targetFighter.Root.position;
                 var toward = target - origin;
-                yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg, 1 - Mathf.Exp(-9 * delta));
+                float smoothYaw = delta <= 0 ? 1f : 1f - Mathf.Exp(-9f * delta);
+                yaw = Mathf.LerpAngle(yaw, Mathf.Atan2(toward.x, toward.z) * Mathf.Rad2Deg, smoothYaw);
+                float dist = toward.magnitude;
+                float heightDelta = anchor.y - targetFighter.Focus.y;
+                float targetPitch = Mathf.Clamp(20f - Mathf.Clamp(dist - 3.0f, 0f, 9f) * 0.8f + heightDelta * 3.2f, 10f, 27f);
+                pitch = delta <= 0 ? targetPitch : Mathf.Lerp(pitch, targetPitch, 1f - Mathf.Exp(-6f * delta));
                 focus = Vector3.Lerp(anchor, target + Vector3.up * 1.24f, .56f) + Quaternion.Euler(0, yaw, 0) * Vector3.right * .37f;
             }
             var offset = Quaternion.Euler(pitch, yaw, 0) * new Vector3(1.69f, .69f, -4.65f);
@@ -697,12 +908,50 @@ namespace Test.Client.Combat
                 offset = new Vector3(-4.5f, 3.6f, -7.0f);
                 focus = origin + new Vector3(0, 1.35f, 4.5f);
             }
-            if (Physics.SphereCast(anchor, .19f, offset.normalized, out var hit, offset.magnitude,
-                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore)) offset = offset.normalized * Mathf.Max(.28f, hit.distance - .16f);
+            float desiredDist = offset.magnitude;
+            float targetDist = desiredDist;
+            if (!fixedCamera && Physics.SphereCast(anchor, .22f, offset.normalized, out var hit, desiredDist,
+                Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+            {
+                targetDist = Mathf.Max(.75f, hit.distance - .18f);
+            }
+            if (delta <= 0 || fixedCamera || !hasCameraBase)
+            {
+                cameraClearance = targetDist;
+            }
+            else
+            {
+                float clearanceRate = targetDist < cameraClearance ? 28f : 7.5f;
+                cameraClearance = Mathf.Lerp(cameraClearance, targetDist, 1f - Mathf.Exp(-clearanceRate * delta));
+            }
+            if (!fixedCamera) offset = offset.normalized * Mathf.Max(.75f, cameraClearance);
+
             var desired = anchor + offset;
-            desired += feedback.EvaluateCameraOffset(Quaternion.Euler(0, yaw, 0), amplitude: .14f);
-            lens.transform.position = delta <= 0 || fixedCamera ? desired : Vector3.Lerp(lens.transform.position, desired, 1 - Mathf.Exp(-18 * delta));
-            lens.transform.rotation = Quaternion.LookRotation(focus - lens.transform.position);
+            if (delta <= 0 || fixedCamera || !hasCameraBase)
+            {
+                cameraBasePos = desired;
+                hasCameraBase = true;
+            }
+            else
+            {
+                cameraBasePos = Vector3.Lerp(cameraBasePos, desired, 1f - Mathf.Exp(-18f * delta));
+            }
+
+            Vector3 postLerpShake = fixedCamera
+                ? Vector3.zero
+                : feedback.EvaluateCameraOffset(Quaternion.Euler(0, yaw, 0), amplitude: .16f) + cameraRecoilOffset;
+            if (delta > 0f)
+                cameraRecoilOffset = Vector3.Lerp(cameraRecoilOffset, Vector3.zero, 1f - Mathf.Exp(-18f * delta));
+
+            lens.transform.position = cameraBasePos + postLerpShake;
+            Vector3 lookDir = focus - cameraBasePos;
+            if (lookDir.sqrMagnitude > .0001f)
+            {
+                Quaternion targetRot = Quaternion.LookRotation(lookDir);
+                lens.transform.rotation = delta <= 0 || fixedCamera
+                    ? targetRot
+                    : Quaternion.Slerp(lens.transform.rotation, targetRot, 1f - Mathf.Exp(-16f * delta));
+            }
             lens.fieldOfView = fixedCamera ? 58f : feedback.EvaluateFov(58f);
         }
 
@@ -713,43 +962,113 @@ namespace Test.Client.Combat
             guard = false;
             forwardHeld = backHeld = leftHeld = rightHeld = 0;
             accumulator = 0;
+            hasCameraBase = false;
+            cameraRecoilOffset = Vector3.zero;
+            cameraClearance = 5f;
+            stickCycleLatched = false;
             feedback.Reset();
             noticeUntil = 0;
             effects.Reset();
             audio.Reset(run);
+            for (int actor = 0; actor < run.Count; actor++)
+            {
+                var view = run.View(actor);
+                var fighter = space.Fighter(actor);
+                fighter.Controller.enabled = view.Vitality.Alive;
+                fighter.Pose(view, 0, 1, actor == 0 && run.Weapon == PlayerWeapon.Bow);
+            }
+            if (adventureActive && run.Encounter == Encounter.Gate && lastPresentedEncounter != Encounter.Gate)
+            {
+                lastAnnouncedBossPhase = BossPhase.Phase1Opening;
+                AdventureRegionSpec region = RainPassAdventureRules.GetRegion(adventure.CurrentRegion);
+                uguiHud?.ShowTitleBanner(
+                    region.BossName.ToUpperInvariant(),
+                    $"CHAPTER {region.ChapterNumber} BOSS  ·  {region.Name.ToUpperInvariant()}",
+                    new Color(0.95f, 0.34f, 0.26f, 1f),
+                    2.8f);
+            }
+            lastPresentedEncounter = run.Encounter;
             CameraPosition(0);
             LockCursor(Playing && !TestVerificationHooks.PassEvidenceRequested);
         }
 
         private void ReceiveCue(CombatCue cue)
         {
-            adventure?.NotifyCombatCue(cue);
+            if (adventureActive && run.PracticeStage == AdventurePracticeStage.None) adventure.NotifyCombatCue(cue);
             if (cue.Result == ContactResult.Fall || cue.Result == ContactResult.Finish)
                 space.Fighter(cue.Target).Controller.enabled = false;
+            space.TriggerHitFlash(cue);
             effects.Cue(cue, space);
             audio.Cue(cue, run, space);
+
             bool deflect = cue.Result == ContactResult.Deflect;
             bool playerTarget = cue.Target == 0;
+            if (playerTarget && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Fall))
+                uguiHud?.TriggerDamageVignette(cue.Result == ContactResult.Hit ? 0.68f : 0.90f);
+            if ((cue.Attacker == 0 && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish || cue.Result == ContactResult.Fall)) ||
+                (deflect && playerTarget))
+            {
+                Color hitColor = deflect || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish
+                    ? new Color(1f, 0.84f, 0.38f, 1f)
+                    : Color.white;
+                uguiHud?.TriggerHitConfirm(hitColor, deflect ? 0.22f : 0.16f);
+            }
+
             notice = deflect ? (run.View(cue.Attacker).Broken ? "POSTURE BROKEN" : "DEFLECT")
                 : cue.Result == ContactResult.Finish ? "FINISH"
                 : cue.Result == ContactResult.Break ? (playerTarget ? "GUARD BROKEN" : "POSTURE BROKEN")
-                : cue.Result == ContactResult.Guard && playerTarget ? "BLOCK" : "";
+                : cue.Result == ContactResult.Guard && playerTarget ? "BLOCK"
+                : cue.Result == ContactResult.Dodge && playerTarget ? "DODGED"
+                : cue.Result == ContactResult.Hit && playerTarget && run.PracticeStage != AdventurePracticeStage.None ? "TRY AGAIN" : "";
             if (notice.Length > 0)
             {
                 noticeColor = deflect || cue.Result == ContactResult.Finish ? new Color(1f, .77f, .39f) : new Color(.95f, .56f, .43f);
                 noticeUntil = Time.unscaledTime + .64f;
             }
             else noticeUntil = 0;
-            if (deflect || playerTarget) feedback.TriggerShake(deflect ? .54f : .32f);
+
             bool interactive = !TestVerificationHooks.PassEvidenceRequested && evidenceInput == null && playingReplay == null;
             if (interactive)
             {
-                if (cue.Result == ContactResult.Finish || cue.Result == ContactResult.Break)
-                    feedback.TriggerImpact(shake: .62f, hitStopSeconds: 0.068f, fovPunchDegrees: 4.6f);
+                Vector3 impactDir = space.Fighter(cue.Target).Root.position - space.Fighter(cue.Attacker).Root.position;
+                impactDir.y = 0f;
+                if (impactDir.sqrMagnitude > .001f) impactDir.Normalize();
+                else impactDir = Quaternion.Euler(0, yaw, 0) * Vector3.forward;
+
+                if (cue.Result == ContactResult.Break)
+                {
+                    feedback.TriggerImpact(shake: .72f, hitStopSeconds: 0.076f, fovPunchDegrees: 5.4f);
+                    cameraRecoilOffset += impactDir * .19f;
+                }
+                else if (cue.Result == ContactResult.Finish)
+                {
+                    feedback.TriggerImpact(shake: .66f, hitStopSeconds: 0.070f, fovPunchDegrees: 4.8f);
+                    cameraRecoilOffset += impactDir * .17f;
+                }
                 else if (deflect)
-                    feedback.TriggerImpact(shake: .54f, hitStopSeconds: 0.042f, fovPunchDegrees: 3.2f);
+                {
+                    feedback.TriggerImpact(shake: .54f, hitStopSeconds: 0.044f, fovPunchDegrees: 3.4f);
+                    cameraRecoilOffset += impactDir * .14f;
+                }
+                else if (cue.Result == ContactResult.Fall)
+                {
+                    feedback.TriggerImpact(shake: .44f, hitStopSeconds: 0.036f, fovPunchDegrees: 2.4f);
+                    cameraRecoilOffset += impactDir * .12f;
+                }
+                else if (cue.Result == ContactResult.Guard)
+                {
+                    feedback.TriggerImpact(shake: .22f, hitStopSeconds: 0.018f, fovPunchDegrees: 1.0f);
+                    cameraRecoilOffset += impactDir * .08f;
+                }
                 else if (cue.Result == ContactResult.Hit)
-                    feedback.TriggerImpact(shake: .28f, hitStopSeconds: 0.024f, fovPunchDegrees: 1.8f);
+                {
+                    feedback.TriggerImpact(shake: playerTarget ? .36f : .28f, hitStopSeconds: 0.026f, fovPunchDegrees: 1.9f);
+                    cameraRecoilOffset += impactDir * .11f;
+                }
+            }
+            else if (deflect || playerTarget)
+            {
+                feedback.TriggerShake(deflect ? .54f : .32f);
             }
         }
 
@@ -778,10 +1097,12 @@ namespace Test.Client.Combat
                 case "bow": if (pressed) run.Queue(CombatButtons.EquipBow); break;
                 case "lock": if (pressed) run.Queue(CombatButtons.Lock); break;
                 case "dodge": if (pressed) run.Queue(CombatButtons.Dodge); break;
-                case "pause": if (pressed) run.TogglePause(); break;
+                case "pause":
+                    if (pressed && run.PracticeStage != AdventurePracticeStage.Complete) run.TogglePause();
+                    break;
                 case "retry": if (pressed && !Playing && (run.TrialOpponent != null || run.Status != RunStatus.Victory)) RetryEncounter(); break;
                 case "restart":
-                    if (pressed && !Playing && !commission)
+                    if (pressed && !Playing && !commission && !adventureActive)
                     {
                         if (run.TrialOpponent != null) ShowTrialSelection();
                         else RestartRun();
@@ -801,6 +1122,7 @@ namespace Test.Client.Combat
                 if (IsTrialSelection && !commission && !TestVerificationHooks.PassEvidenceRequested) DrawPvpEntry();
                 return;
             }
+            if (adventureActive) return;
             if (uguiHud == null || !uguiHud.IsVisible)
             {
                 hud.Draw(run, space, lens, debug, EffectiveEnvironmentParameters.seed, world.LayoutDigest,
@@ -819,15 +1141,13 @@ namespace Test.Client.Combat
 
         protected override void OnClosing()
         {
-            uguiHud?.Dispose();
-            uguiHud = null;
+            CleanupRuntimeResources();
             base.OnClosing();
         }
 
         protected override void OnDestroy()
         {
-            uguiHud?.Dispose();
-            uguiHud = null;
+            CleanupRuntimeResources();
             recording?.Dispose();
             inputEvents?.Dispose();
             world?.Dispose();
@@ -836,6 +1156,25 @@ namespace Test.Client.Combat
                 previousRender.Restore();
             if (run != null) LockCursor(false);
             base.OnDestroy();
+        }
+
+        private void CleanupRuntimeResources()
+        {
+            if (run != null)
+            {
+                run.Cue -= ReceiveCue;
+                run.Rebuilt -= ResetPresentation;
+            }
+            if (original.Run != null && original.Run != run)
+            {
+                original.Run.Cue -= ReceiveCue;
+                original.Run.Rebuilt -= ResetPresentation;
+            }
+            audio?.Sleep();
+            original.Audio?.Sleep();
+            uguiHud?.ReleaseAudio();
+            uguiHud?.Dispose();
+            uguiHud = null;
         }
 
         private sealed class RenderState

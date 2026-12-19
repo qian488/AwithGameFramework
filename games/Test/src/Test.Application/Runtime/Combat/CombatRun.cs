@@ -6,6 +6,7 @@ using Test.Domain.Combat;
 namespace Test.Application.Combat
 {
     public enum Encounter { Practice, Courtyard, Gate, Cleared }
+    public enum AdventurePracticeStage { None, Guard, Dodge, Complete }
     public enum RunStatus { Fighting, Proceed, Paused, Defeated, Victory }
     public enum PlayerWeapon { Sword, Bow }
 
@@ -28,7 +29,8 @@ namespace Test.Application.Combat
     public readonly struct FighterView
     {
         internal FighterView(Vitality vitality, int healthLimit, int postureLimit, Vector3 facing, AttackPhase phase,
-            float phaseProgress, bool guarding, bool dodging, bool moving, int segment, bool broken, float attackArc)
+            float phaseProgress, bool guarding, bool dodging, bool moving, int segment, bool broken, float attackArc,
+            StrikeKind strikeKind = StrikeKind.Normal, int comboStep = 0, int comboLength = 0, bool isBoss = false)
         {
             Vitality = vitality;
             HealthLimit = healthLimit;
@@ -42,6 +44,10 @@ namespace Test.Application.Combat
             Segment = segment;
             Broken = broken;
             AttackArc = attackArc;
+            StrikeKind = strikeKind;
+            ComboStep = comboStep;
+            ComboLength = comboLength;
+            IsBoss = isBoss;
         }
 
         public Vitality Vitality { get; }
@@ -56,6 +62,10 @@ namespace Test.Application.Combat
         public int Segment { get; }
         public bool Broken { get; }
         public float AttackArc { get; }
+        public StrikeKind StrikeKind { get; }
+        public int ComboStep { get; }
+        public int ComboLength { get; }
+        public bool IsBoss { get; }
     }
 
     public readonly struct CombatCue
@@ -88,10 +98,15 @@ namespace Test.Application.Combat
         private static readonly Strike[] PlayerMoves = { new Strike(11, 5, 18, 14, 15, 2.25f, 105) };
         private static readonly Strike[] BowMoves = { BowRules.Shot };
         private static readonly Strike[] Quick = { new Strike(32, 4, 27, 18, 18, 2.15f, 90) };
+        private static readonly Strike[] PracticeCut = { new Strike(54, 6, 36, 10, 15, 2.7f, 120) };
         private Strike[] trialMoves;
         public TrialOpponent TrialOpponent { get; private set; }
-        private static readonly Strike[] Heavy = { new Strike(56, 5, 38, 32, 27, 2.55f, 100) };
-        private static readonly Strike[] Double = { new Strike(31, 4, 5, 20, 19, 2.35f, 95), new Strike(14, 4, 32, 23, 20, 2.4f, 100) };
+        private static readonly Strike[] Heavy = { new Strike(56, 5, 38, 32, 27, 2.55f, 100, StrikeKind.Heavy) };
+        private static readonly Strike[] Double =
+        {
+            new Strike(31, 4, 5, 20, 19, 2.35f, 95, StrikeKind.Combo),
+            new Strike(14, 4, 32, 23, 20, 2.4f, 100, StrikeKind.Combo)
+        };
         private readonly ICombatSpace space;
         private readonly Fighter[] fighters = new Fighter[4];
         private readonly List<int> contacts = new List<int>(8);
@@ -106,12 +121,18 @@ namespace Test.Application.Combat
         private int finishHoldTarget;
         private int finishHoldStarted;
 
-        public CombatRun(ICombatSpace space, CombatMap map = null)
+        public CombatRun(ICombatSpace space, CombatMap map = null) : this(space, map, teachDefense: false)
+        {
+        }
+
+        public CombatRun(ICombatSpace space, CombatMap map, bool teachDefense)
         {
             this.space = space ?? throw new ArgumentNullException(nameof(space));
+            if (teachDefense && map == null) throw new ArgumentNullException(nameof(map));
             Map = map;
+            PracticeStage = teachDefense ? AdventurePracticeStage.Guard : AdventurePracticeStage.None;
             AirborneArrows = arrows.AsReadOnly();
-            Reset(map == null ? Encounter.Practice : Encounter.Courtyard);
+            Reset(map == null || teachDefense ? Encounter.Practice : Encounter.Courtyard);
         }
 
         public event Action<CombatCue> Cue;
@@ -119,6 +140,7 @@ namespace Test.Application.Combat
         public event Action Rebuilt;
         public CombatMap Map { get; }
         public Encounter Encounter { get; private set; }
+        public AdventurePracticeStage PracticeStage { get; private set; }
         public RunStatus Status { get; private set; }
         public int Tick { get; private set; }
         public int Count { get; private set; }
@@ -131,6 +153,25 @@ namespace Test.Application.Combat
         private int expeditionPosture;
         private int expeditionPostureLimit = 100;
         private int expeditionRecoveryBonus;
+        private AdventureCombatBalance? adventureBalance;
+        private AdventureRegionId adventureRegion;
+
+        internal void ConfigureAdventure(AdventureRegionId region, AdventureCombatBalance balance)
+        {
+            bool starting = !adventureBalance.HasValue && Tick == 0;
+            adventureRegion = region;
+            adventureBalance = balance;
+            QuiverCapacity = balance.PlayerQuiverCapacity;
+            ArrowsRemaining = starting ? QuiverCapacity : Math.Min(ArrowsRemaining, QuiverCapacity);
+            fighters[0].ApplyLimits(balance.PlayerMaxHealth, balance.PlayerMaxPosture, starting);
+            for (int actor = 1; actor < Count; actor++)
+            {
+                var fighter = fighters[actor];
+                if (fighter.Enemy == null) continue;
+                fighter.ApplyLimits(Scale(fighter.Enemy.Health, balance.EnemyHealthMultiplier),
+                    Scale(fighter.Enemy.Posture, balance.EnemyPostureMultiplier), starting);
+            }
+        }
 
         public void ConfigureExpeditionKit(int arrows, int capacity, int posture, int postureLimit, int recoveryBonus)
         {
@@ -161,7 +202,7 @@ namespace Test.Application.Combat
 
         public bool ApplyPlayerTechniqueBurst(int healthDamage, int postureDamage, float reach = 3.8f)
         {
-            if (Status != RunStatus.Fighting || reach <= 0f) return false;
+            if (Status != RunStatus.Fighting || PracticeStage != AdventurePracticeStage.None || reach <= 0f) return false;
             var player = fighters[0];
             if (!player.Life.Alive || player.Life.Broken(Tick)) return false;
             int target = Locked > 0 && Locked < Count && fighters[Locked].Life.Alive && Distance(Locked) <= reach
@@ -185,13 +226,61 @@ namespace Test.Application.Combat
         public bool CanFinish => CanStartFinish(fighters[0]) && FindFinish() > 0;
         public bool IsHoldingFinish => finishHoldTarget != 0;
         public float FinishHoldProgress => IsHoldingFinish ? (Tick - finishHoldStarted) / (float)FinishHoldTicks : 0;
-        public int DeflectRemaining => Math.Max(0, CombatRules.DeflectTicks - (int)Math.Min(int.MaxValue, Tick - (long)fighters[0].GuardPressed));
+        private int PlayerDeflectWindow => adventureBalance?.PlayerDeflectTicks ?? CombatRules.DeflectTicks;
+        public int DeflectRemaining => Math.Max(0, PlayerDeflectWindow - (int)Math.Min(int.MaxValue, Tick - (long)fighters[0].GuardPressed));
+        public BossPhase? ActiveBossPhase =>
+            adventureBalance.HasValue && Encounter == Encounter.Gate && Count > 1 && fighters[1].Life.Alive
+                ? RainPassAdventureRules.EvaluateBossPhase(adventureRegion, fighters[1].Life.Health, fighters[1].MaxHealth)
+                : (BossPhase?)null;
+
+        public bool CycleLockedTarget(int direction = 1)
+        {
+            if (Status != RunStatus.Fighting && Status != RunStatus.Proceed) return false;
+            var candidates = new List<(int Actor, float Angle)>(Count);
+            Vector3 playerPos = space.Position(0);
+            Vector3 forward = Horizontal(fighters[0].Facing, Vector3.UnitZ);
+            Vector3 right = Vector3.Cross(Vector3.UnitY, forward);
+            for (int actor = 1; actor < Count; actor++)
+            {
+                if (!fighters[actor].Life.Alive) continue;
+                Vector3 toEnemy = space.Position(actor) - playerPos;
+                if (toEnemy.Length() > 14f) continue;
+                Vector3 flat = Horizontal(toEnemy, forward);
+                float angle = (float)Math.Atan2(Vector3.Dot(flat, right), Vector3.Dot(flat, forward));
+                candidates.Add((actor, angle));
+            }
+            if (candidates.Count == 0) return false;
+            candidates.Sort((a, b) =>
+            {
+                int cmp = a.Angle.CompareTo(b.Angle);
+                return cmp != 0 ? cmp : a.Actor.CompareTo(b.Actor);
+            });
+            if (Locked == 0 || !fighters[Locked].Life.Alive)
+            {
+                Locked = Closest(14f);
+                return Locked != 0;
+            }
+            if (candidates.Count == 1) return false;
+            int currentIndex = candidates.FindIndex(item => item.Actor == Locked);
+            if (currentIndex < 0)
+            {
+                Locked = candidates[0].Actor;
+                return true;
+            }
+            int step = direction >= 0 ? 1 : -1;
+            int nextIndex = (currentIndex + step + candidates.Count) % candidates.Count;
+            Locked = candidates[nextIndex].Actor;
+            return true;
+        }
 
         public FighterView View(int actor)
         {
             var fighter = fighters[actor];
             var phase = Phase(fighter);
             float progress = 0;
+            StrikeKind strikeKind = StrikeKind.Normal;
+            int comboStep = 0;
+            int comboLength = fighter.Moves?.Length ?? 0;
             if (phase != AttackPhase.Ready)
             {
                 var strike = fighter.Moves[fighter.Segment];
@@ -199,11 +288,19 @@ namespace Test.Application.Combat
                 progress = phase == AttackPhase.Windup ? (float)elapsed / strike.Windup
                     : phase == AttackPhase.Active ? (float)(elapsed - strike.Windup) / strike.Active
                     : (float)(elapsed - strike.Windup - strike.Active) / strike.Recovery;
+                strikeKind = strike.Kind;
+                comboStep = fighter.Segment + 1;
+            }
+            else if (fighter.Moves != null)
+            {
+                strikeKind = fighter.Moves[fighter.Segment].Kind;
+                comboStep = fighter.Segment + 1;
             }
 
             return new FighterView(fighter.Life, fighter.MaxHealth, fighter.MaxPosture, fighter.Facing, phase,
                 progress, fighter.Guarding, fighter.DodgeUntil > Tick, fighter.Moving, fighter.Segment, fighter.Life.Broken(Tick),
-                fighter.Moves == null ? 0 : fighter.Moves[fighter.Segment].Arc);
+                fighter.Moves == null ? 0 : fighter.Moves[fighter.Segment].Arc,
+                strikeKind, comboStep, comboLength, actor > 0 && Encounter == Encounter.Gate);
         }
 
         public void Queue(CombatButtons buttons)
@@ -226,10 +323,22 @@ namespace Test.Application.Combat
         }
 
         public void Retry() => Reset(Encounter == Encounter.Cleared ? Encounter.Gate : Encounter);
+
+        public bool EnterCourtyardAfterPractice()
+        {
+            if (PracticeStage == AdventurePracticeStage.None) return false;
+            PracticeStage = AdventurePracticeStage.None;
+            Reset(Encounter.Courtyard);
+            return true;
+        }
+
         public void Restart()
         {
             expeditionArrows = null;
             expeditionPosture = expeditionRecoveryBonus = 0;
+            adventureBalance = null;
+            QuiverCapacity = BowRules.QuiverCapacity;
+            PracticeStage = AdventurePracticeStage.None;
             TrialOpponent = null;
             trialMoves = null;
             Reset(Map == null ? Encounter.Practice : Encounter.Courtyard);
@@ -245,7 +354,7 @@ namespace Test.Application.Combat
 
         public void Step(Vector3 move, Vector3 look, bool guard, Vector3? arrowAim = null)
         {
-            if (Status != RunStatus.Fighting && Status != RunStatus.Proceed) return;
+            if ((Status != RunStatus.Fighting && Status != RunStatus.Proceed) || PracticeStage == AdventurePracticeStage.Complete) return;
             StepCombat(move, look, guard, arrowAim);
             Stepped?.Invoke();
         }
@@ -255,6 +364,8 @@ namespace Test.Application.Combat
             Tick++;
             var pressed = requested;
             requested = CombatButtons.None;
+            if (PracticeStage != AdventurePracticeStage.None)
+                pressed &= CombatButtons.Guard | CombatButtons.Dodge | CombatButtons.Lock;
             var player = fighters[0];
             if ((pressed & CombatButtons.Lock) != 0) Locked = Locked == 0 ? Closest(14) : 0;
             if (Locked != 0 && !fighters[Locked].Life.Alive) Locked = Closest(14);
@@ -324,20 +435,27 @@ namespace Test.Application.Combat
             Weapon = PlayerWeapon.Sword;
             if (expeditionArrows.HasValue && !carryExpeditionKit)
                 ArrowsRemaining = expeditionArrows.Value;
-            else if (!expeditionArrows.HasValue)
-                ArrowsRemaining = BowRules.QuiverCapacity;
+            else if (!expeditionArrows.HasValue && !(adventureBalance.HasValue && carryExpeditionKit))
+                ArrowsRemaining = QuiverCapacity;
             arrows.Clear();
             Count = encounter == Encounter.Courtyard ? (Map?.Guards ?? 3) + 1 : 2;
             int startPosture = expeditionArrows.HasValue
                 ? carryExpeditionKit ? Math.Min(fighters[0].Life.Posture, expeditionPostureLimit - 1) : expeditionPosture
                 : 0;
-            fighters[0] = new Fighter(100, expeditionArrows.HasValue ? expeditionPostureLimit : 100, Vector3.UnitZ);
-            fighters[0].Life = new Vitality(100, startPosture);
+            int maxHealth = adventureBalance?.PlayerMaxHealth ?? 100;
+            int maxPosture = adventureBalance?.PlayerMaxPosture ?? (expeditionArrows.HasValue ? expeditionPostureLimit : 100);
+            fighters[0] = new Fighter(maxHealth, maxPosture, Vector3.UnitZ);
+            fighters[0].Life = new Vitality(maxHealth, startPosture);
             for (int actor = 1; actor < Count; actor++)
             {
                 var enemy = Map == null ? null : encounter == Encounter.Gate ? Map.Boss : Map.Patrol;
                 int health = TrialOpponent?.Health ?? enemy?.Health ?? (encounter == Encounter.Gate ? 140 : encounter == Encounter.Practice ? 65 : 54);
                 int posture = TrialOpponent?.Posture ?? enemy?.Posture ?? (encounter == Encounter.Gate ? 128 : encounter == Encounter.Practice ? 66 : 72);
+                if (adventureBalance.HasValue)
+                {
+                    health = Scale(health, adventureBalance.Value.EnemyHealthMultiplier);
+                    posture = Scale(posture, adventureBalance.Value.EnemyPostureMultiplier);
+                }
                 fighters[actor] = new Fighter(health, posture, -Vector3.UnitZ) { NextAttack = 28 + actor * 12, Enemy = enemy };
             }
             space.Reset(encounter, Count);
@@ -450,7 +568,10 @@ namespace Test.Application.Combat
             {
                 AttackOwner = actor;
                 nextEnemy = actor == Count - 1 ? 1 : actor + 1;
-                var moves = fighter.Enemy?.Moves(fighter.AttacksTaken++, fighter.Life.Health);
+                var moves = EnemyMoves(fighter);
+                fighter.AttacksTaken++;
+                if (adventureBalance.HasValue && moves != null && PracticeStage == AdventurePracticeStage.None)
+                    moves = ScaleAdventureAttack(fighter, moves);
                 Start(fighter, trialMoves ?? moves ?? (Encounter == Encounter.Gate ? (eliteMove++ % 2 == 0 ? Heavy : Double) : Quick));
                 return;
             }
@@ -480,8 +601,42 @@ namespace Test.Application.Combat
             return false;
         }
 
-        private static float EnemyReach(Fighter fighter) => fighter.Enemy == null ? 2.55f
-            : fighter.Enemy.Moves(fighter.AttacksTaken, fighter.Life.Health)[0].Reach + fighter.Enemy.Lunge * .5f;
+        private float EnemyReach(Fighter fighter) => fighter.Enemy == null ? 2.55f
+            : EnemyMoves(fighter)[0].Reach + fighter.Enemy.Lunge * .5f;
+
+        private Strike[] EnemyMoves(Fighter fighter)
+        {
+            if (PracticeStage != AdventurePracticeStage.None) return PracticeCut;
+            BossPhase? bossPhase = adventureBalance.HasValue && Encounter == Encounter.Gate
+                ? RainPassAdventureRules.EvaluateBossPhase(adventureRegion, fighter.Life.Health, fighter.MaxHealth)
+                : (BossPhase?)null;
+            return fighter.Enemy?.Moves(fighter.AttacksTaken, fighter.Life.Health, fighter.MaxHealth, bossPhase);
+        }
+
+        private Strike[] ScaleAdventureAttack(Fighter fighter, Strike[] moves)
+        {
+            float damage = adventureBalance.Value.EnemyDamageMultiplier;
+            float pressure = damage;
+            float speed = 1.0f;
+            if (Encounter == Encounter.Gate)
+            {
+                BossPhase phase = RainPassAdventureRules.EvaluateBossPhase(adventureRegion, fighter.Life.Health, fighter.MaxHealth);
+                BossPhaseModifiers modifiers = RainPassAdventureRules.GetBossPhaseModifiers(phase);
+                damage *= modifiers.DamageMultiplier;
+                pressure *= modifiers.PosturePressureMultiplier;
+                speed = modifiers.AttackSpeedMultiplier;
+            }
+            var strikes = new Strike[moves.Length];
+            for (int index = 0; index < strikes.Length; index++)
+            {
+                Strike strike = moves[index];
+                strikes[index] = new Strike(Scale(strike.Windup, 1f / speed), strike.Active, strike.Recovery,
+                    Scale(strike.Damage, damage), Scale(strike.Pressure, pressure), strike.Reach, strike.Arc, strike.Kind);
+            }
+            return strikes;
+        }
+
+        private static int Scale(int value, float multiplier) => Math.Max(1, (int)Math.Round(value * multiplier));
 
         private void Start(Fighter fighter, Strike[] moves)
         {
@@ -498,7 +653,7 @@ namespace Test.Application.Combat
         {
             var fighter = fighters[actor];
             bool resting = Tick - fighter.LastContact > 120;
-            int interval = actor == 0 ? 12 - expeditionRecoveryBonus : 12;
+            int interval = actor == 0 ? 12 - (adventureBalance?.PlayerPostureRecoveryBonus ?? expeditionRecoveryBonus) : 12;
             fighter.Life = CombatRules.Recover(fighter.Life, Tick, resting, fighter.MaxPosture, interval);
             if (fighter.Moves == null || Phase(fighter) != AttackPhase.Ready) return;
             if (fighter.Segment + 1 == fighter.Moves.Length) Cancel(actor);
@@ -559,16 +714,40 @@ namespace Test.Application.Combat
             var attacker = fighters[actor];
             var defender = fighters[target];
             if (!attacker.Life.Alive || !defender.Life.Alive) return;
+            if (actor == 0 && adventureBalance.HasValue)
+            {
+                AdventureCombatBalance balance = adventureBalance.Value;
+                int damage = isArrow ? balance.PlayerBowDamage : balance.PlayerSwordDamage;
+                int pressure = isArrow ? Scale(strike.Pressure, balance.PlayerPosturePressure / 15f) : balance.PlayerPosturePressure;
+                strike = new Strike(strike.Windup, strike.Active, strike.Recovery, damage, pressure, strike.Reach, strike.Arc, strike.Kind);
+            }
             var relative = Horizontal(incoming, defender.Facing);
             var outcome = CombatRules.Resolve(attacker.Life, defender.Life, strike, Tick, defender.GuardPressed,
                 defender.Guarding, Vector3.Dot(relative, defender.Facing) >= .25f, defender.DodgeUntil > Tick,
-                attacker.MaxPosture, defender.MaxPosture);
+                attacker.MaxPosture, defender.MaxPosture, target == 0 ? PlayerDeflectWindow : CombatRules.DeflectTicks);
+            if (PracticeStage != AdventurePracticeStage.None)
+            {
+                ObservePracticeContact(actor, target, outcome.Result);
+                return;
+            }
             attacker.Life = outcome.Attacker;
             defender.Life = outcome.Defender;
             attacker.LastContact = defender.LastContact = Tick;
             if (attacker.Life.Broken(Tick) || outcome.Result == ContactResult.Deflect && attacker.Moves?.Length == 1) Cancel(actor);
             if (!defender.Life.Alive || defender.Life.Broken(Tick)) Cancel(target);
             Cue?.Invoke(new CombatCue(actor, target, outcome.Result, isArrow));
+        }
+
+        private void ObservePracticeContact(int actor, int target, ContactResult result)
+        {
+            if (target != 0) return;
+            if (PracticeStage == AdventurePracticeStage.Guard && result is ContactResult.Guard or ContactResult.Deflect)
+                PracticeStage = AdventurePracticeStage.Dodge;
+            else if (PracticeStage == AdventurePracticeStage.Dodge && result == ContactResult.Dodge)
+                PracticeStage = AdventurePracticeStage.Complete;
+
+            if (result == ContactResult.Deflect) Cancel(actor);
+            Cue?.Invoke(new CombatCue(actor, target, result));
         }
 
         private void Cancel(int actor)
@@ -630,8 +809,16 @@ namespace Test.Application.Combat
                 Facing = facing;
             }
 
-            public readonly int MaxHealth;
-            public readonly int MaxPosture;
+            public int MaxHealth { get; private set; }
+            public int MaxPosture { get; private set; }
+
+            public void ApplyLimits(int health, int posture, bool refill)
+            {
+                Life = refill ? new Vitality(health)
+                    : new Vitality(Math.Min(Life.Health, health), Math.Min(Life.Posture, posture), Life.BrokenUntil);
+                MaxHealth = health;
+                MaxPosture = posture;
+            }
             public Vitality Life;
             public Vector3 Facing, DodgeDirection;
             public bool Guarding, Moving;
