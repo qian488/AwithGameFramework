@@ -563,7 +563,9 @@ namespace Test.Application.Tests
 
             if (persona == PlaytestPersonaKind.Novice)
             {
-                // Novice buys 1 affordable item into active bag, rarely merges or upgrades talents.
+                // Novice claims the highlighted free starter crate at Stage 1, then buys 1 affordable item.
+                if (!session.HasClaimedWelcomeCrate && session.TryClaimWelcomeCrate(out _, out _))
+                    decisions++;
                 for (int i = 0; i < session.Shop.Offers.Count; i++)
                 {
                     if (!session.Shop.Offers[i].IsPurchased && session.TryBuyOffer(i, toReserve: false, out _, out _))
@@ -574,6 +576,9 @@ namespace Test.Application.Tests
                 }
                 return;
             }
+
+            if (!session.HasClaimedWelcomeCrate && session.TryClaimWelcomeCrate(out _, out _))
+                decisions++;
 
             // Standard & Optimal upgrade talents when affordable.
             foreach (BBadsTalentKind talent in new[]
@@ -690,6 +695,23 @@ namespace Test.Application.Tests
                                 : choices[rng.Next(choices.Count)];
                             if (session.TryPickDraftRelic(pick.Id, out _)) decisions++;
                         }
+                    }
+
+                    // Optimal unlocks heroes & uses one-click best synergy deck builder.
+                    if (persona == PlaytestPersonaKind.Optimal)
+                    {
+                        bool unlockedAny = false;
+                        foreach (TrunkDuelHeroSpec hero in TrunkDuelExtendedCatalog.Heroes)
+                        {
+                            if (!session.IsHeroUnlocked(hero.Id) && session.TryUnlockHero(hero.Id, out _))
+                            {
+                                decisions++;
+                                unlockedAny = true;
+                                break;
+                            }
+                        }
+                        if (unlockedAny && session.TryApplyBestSynergyDeck(null, out _))
+                            decisions++;
                     }
 
                     // Spend earned shards promoting active deck heroes (1* -> 2* -> 3*).
