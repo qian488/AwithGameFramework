@@ -44,4 +44,4 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 
 高频 UI 视图可在构造 `UnityViewFactory` 时传入可选的 `UnityViewPoolOptions(poolResourceStore, maxIdlePerKey, poolRoot?, shouldPool?)` 启用受控池化：池化实例使用工厂持有的独立 `ResourceScope` 维持 Prefab 租约，关闭视图时调用 `UnityViewBehaviour.OnResetForPool()` 并失活回收，不破坏 `ViewService` 每次打开/关闭的 `ResourceScope` 所有权契约；宿主停机或切场景时调用 `await factory.DisposeAsync()`（或 `ClearIdlePoolAsync()`）释放全部空闲视图及对应资源租约。
 
-`UnityUiSoundPlayer` 提供懒创建、零泄漏的 2D UI/环境音频播放，支持按事件键冷却限频与音高微调（`PlayOneShotThrottled`）、统一音量/静音控制（`SetMix` / `EffectsGain` / `AmbientGain` / `Muted`）以及 PlayMode/EditMode 均安全的 `ReleaseSources()` 释放。`UnityFeedbackRig` 在抖动/顿帧/FOV 冲击之外支持方向性镜头后坐（`TriggerDirectionalPunch`）与阻尼滚转角（`RollKick`），叠加在镜头跟随插值之后而不影响确定性规则。
+`UnityUiSoundPlayer` 提供懒创建、零泄漏的 2D UI/环境音频播放，支持按事件键冷却限频与音高微调（`PlayOneShotThrottled`）、统一音量/静音控制（`SetMix` / `EffectsGain` / `AmbientGain` / `Muted`）以及 PlayMode/EditMode 均安全的 `ReleaseSources()` 释放。`UnityFeedbackRig` 在抖动/顿帧/FOV 冲击之外支持方向性镜头后坐（`TriggerDirectionalPunch`）与阻尼滚转角（`RollKick`），叠加在镜头跟随插值之后而不影响确定性规则。`UnityGameFeelProbe` 桥接 `GameFeelTelemetryMonitor`，在 PlayMode 与 Player 冒烟中采样 3D 镜头遮挡、单帧转角跳变、帧时与活跃 `AudioSource` 数量。

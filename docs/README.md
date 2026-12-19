@@ -17,6 +17,7 @@
 | 在浏览器中编译、生成和测试 | [开发控制台](../tools/DevPanel/README.md) |
 | 为人类与 AI 准备任务和上下文 | [AgentKit](../agent/README.md) |
 | 进行 AI 协作、诊断和代码评审 | [AI 协作与代码评审](guides/ai-collaboration.md) |
+| 用画像机器人与手感遥测替代高频手动试玩 | [自动化试玩与手感遥测](guides/automated-playtesting.md) |
 | 编写和维护文档 | [写作约定](guides/documentation.md) |
 | 执行检查，确认检查范围 | [验证参考](reference/verification.md) |
 | 维护 Unity 程序化资产 | [程序化资产工作流](reference/unity-procedural-assets.md) |
