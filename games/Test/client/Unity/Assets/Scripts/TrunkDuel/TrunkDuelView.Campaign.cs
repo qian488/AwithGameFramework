@@ -127,7 +127,12 @@ namespace Test.Client.TrunkDuel
             if (Match.Phase == DuelPhase.Finished && campaignBattle.Result == null)
                 campaignOverlay.CompleteBattle(campaignBattle);
 
-            board.RenderCampaignControls(campaignBattle, campaignOverlay.FormatActiveBuild(), feedback, scoutedEnemySlot);
+            board.RenderCampaignControls(
+                campaignBattle,
+                campaignOverlay.FormatActiveBuild(),
+                feedback,
+                scoutedEnemySlot,
+                campaignBattle.FormatStarChecklist());
         }
     }
 }

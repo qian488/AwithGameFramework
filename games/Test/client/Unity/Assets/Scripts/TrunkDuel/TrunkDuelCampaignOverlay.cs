@@ -1273,7 +1273,7 @@ namespace Test.Client.TrunkDuel
 
             // Live Synergy Breakpoint Recommendation strip
             RectTransform adviceBox = CreateRect(sidebar, "SynergyAdviceBox");
-            adviceBox.gameObject.AddComponent<LayoutElement>().preferredHeight = 38f;
+            adviceBox.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
             adviceBox.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
             RectTransform adviceStrip = CreateRect(adviceBox, "AdviceAccent");
             adviceStrip.anchorMin = new Vector2(0f, 0f);
@@ -1298,8 +1298,23 @@ namespace Test.Client.TrunkDuel
             adviceText.rectTransform.offsetMax = new Vector2(-8f, -2f);
             EnableBestFit(adviceText, 8, 11);
 
+            Button autoBuildBtn = CreateStyledButton(
+                sidebar,
+                "M001 Auto Build Squad",
+                "Auto-Build Best Squad",
+                0f,
+                28f,
+                OnAutoBuildBestSquadClicked);
+            autoBuildBtn.GetComponent<Image>().color = theme.AccentSelected.ToColor32();
+            Text autoBuildLabel = autoBuildBtn.GetComponentInChildren<Text>();
+            if (autoBuildLabel != null)
+            {
+                autoBuildLabel.fontSize = 13;
+                EnableBestFit(autoBuildLabel, 10, 13);
+            }
+
             // Scrollable 8-trait Synergy list (click or hover any trait for complete 2pc & 4pc bonuses)
-            RectTransform synScroll = CreateVerticalScrollView(sidebar, "SynergyScroll", 156f, out RectTransform synListContent);
+            RectTransform synScroll = CreateVerticalScrollView(sidebar, "SynergyScroll", 134f, out RectTransform synListContent);
             synScroll.gameObject.AddComponent<Image>().color = theme.CanvasBackground.ToColor32();
 
             TrunkDuelSynergyEvaluation eval = session.ActiveSynergies;
@@ -1394,7 +1409,7 @@ namespace Test.Client.TrunkDuel
 
             // Full 2-Piece & 4-Piece Synergy Detail Box
             RectTransform synDetailBox = CreateRect(sidebar, "SynergyDetailBox");
-            synDetailBox.gameObject.AddComponent<LayoutElement>().preferredHeight = 88f;
+            synDetailBox.gameObject.AddComponent<LayoutElement>().preferredHeight = 82f;
             synDetailBox.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
             VerticalLayoutGroup detLayout = synDetailBox.gameObject.AddComponent<VerticalLayoutGroup>();
             detLayout.padding = new RectOffset(8, 8, 5, 5);
@@ -1436,7 +1451,7 @@ namespace Test.Client.TrunkDuel
                     theme.TextPrimary.ToColor32(),
                     FontStyle.Normal,
                     TextAnchor.UpperLeft);
-                heroDetail.gameObject.AddComponent<LayoutElement>().preferredHeight = 54f;
+                heroDetail.gameObject.AddComponent<LayoutElement>().preferredHeight = 52f;
                 EnableBestFit(heroDetail, 9, 12);
 
                 Button promoteBtn = CreateStyledButton(
@@ -1448,7 +1463,7 @@ namespace Test.Client.TrunkDuel
                             ? "Max 3-Star Reached"
                             : "Promote Star (20 Shards)",
                     0f,
-                    32f,
+                    30f,
                     () =>
                     {
                         if (loading)
@@ -1671,6 +1686,32 @@ namespace Test.Client.TrunkDuel
             Sprite loaded = Resources.Load<Sprite>(resourceKey);
             portraitCache[resourceKey] = loaded;
             return loaded;
+        }
+
+        private void OnAutoBuildBestSquadClicked()
+        {
+            if (loading)
+            {
+                return;
+            }
+
+            if (session.TryApplyBestSynergyDeck(null, out string summary))
+            {
+                soundPlayer.PlayOneShot(SfxSynergyUnlock, 0.78f);
+                statusFooterText.text = summary;
+                if (session.Notifications.Active != null)
+                {
+                    OnNotificationChanged(session.Notifications.Active);
+                }
+
+                RequestPersist();
+                RefreshAll();
+            }
+            else
+            {
+                soundPlayer.PlayOneShot(SfxUiCancel, 0.55f);
+                statusFooterText.text = summary;
+            }
         }
 
         private void OnHeroCardClicked(TrunkDuelHeroSpec hero)

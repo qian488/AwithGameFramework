@@ -467,6 +467,30 @@ namespace Test.Application.TrunkDuel
             return Result;
         }
 
+        public string FormatStarChecklist()
+        {
+            if (Result == null)
+            {
+                return string.Empty;
+            }
+
+            int requiredHealthPercent = Stage.ThreeStarMinRemainingLife >= 3
+                ? 60
+                : Stage.ThreeStarMinRemainingLife == 2 ? 30 : 1;
+            bool victoryOk = Result.Victory;
+            bool healthOk = victoryOk && AllyHealthPercent >= requiredHealthPercent;
+            bool timeOk = victoryOk && Result.BattleDurationSeconds <= Stage.ThreeStarMaxDurationSeconds;
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "{0} Victory  |  {1} Squad HP >= {2}%  |  {3} Time <= {4}s",
+                victoryOk ? "[OK]" : "[X]",
+                healthOk ? "[OK]" : "[X]",
+                requiredHealthPercent,
+                timeOk ? "[OK]" : "[X]",
+                Stage.ThreeStarMaxDurationSeconds);
+        }
+
         private TrunkDuelBattleReport BuildBattleReport(bool victory)
         {
             double durationSeconds = Math.Max(0.1d, (double)Match.Fight.Tick / DuelSession.TicksPerSecond);

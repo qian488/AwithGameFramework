@@ -20,6 +20,8 @@ namespace Test.Client.TrunkDuel
         private static readonly Color Green = new Color32(167, 226, 155, 255);
         private static readonly Color Clay = new Color32(234, 169, 129, 255);
         private static readonly Color Gold = new Color32(242, 210, 120, 255);
+        private static readonly Color BossAmber = new Color32(255, 190, 64, 255);
+        private static readonly Color BossPillFill = new Color32(82, 52, 16, 232);
         private static readonly Color Cyan = new Color32(114, 214, 232, 255);
         private static readonly Color CritColor = new Color32(255, 226, 108, 255);
         private static readonly Color KoColor = new Color32(245, 118, 96, 255);
@@ -65,6 +67,7 @@ namespace Test.Client.TrunkDuel
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
         private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing;
+        private readonly Image campaignContextPill;
         private readonly Text campaignContext;
         private readonly Text[] blessingLabels = new Text[2];
         private readonly Button[] blessingButtons = new Button[2];
@@ -107,6 +110,7 @@ namespace Test.Client.TrunkDuel
         // Post-battle Combat Report (right flank, Campaign mode)
         private readonly RectTransform combatReportRoot;
         private readonly Text combatReportHeader;
+        private readonly Text combatReportChecklist;
         private readonly Text combatReportDiagnosis;
         private readonly ReportBarUi[] reportBars;
 
@@ -220,6 +224,9 @@ namespace Test.Client.TrunkDuel
             EnableBestFit(autoArrangeLabel, 11, 14);
             AutoArrangeButton.gameObject.SetActive(false);
 
+            campaignContextPill = Paint(Place(root, "M001 Boss Rule Pill", -564, -222, 1128, 28), BossPillFill);
+            campaignContextPill.gameObject.SetActive(false);
+
             campaignContext = Label(root, "M001 Campaign Context", "", 15, Gold,
                 new Rect(-564, -222, 1128, 28), alignment: TextAnchor.MiddleCenter);
             EnableBestFit(campaignContext, 11, 15);
@@ -272,7 +279,7 @@ namespace Test.Client.TrunkDuel
             float fieldRight = fieldLeft + fieldTotalWidth;
             float rightPanelWidth = Mathf.Clamp(632f - (fieldRight + 10f), 118f, 204f);
             combatReportRoot = CreateCombatReportPanel(fieldRight + 10f, fieldBottom, rightPanelWidth, fieldTotalHeight,
-                out combatReportHeader, out combatReportDiagnosis, out reportBars);
+                out combatReportHeader, out combatReportChecklist, out combatReportDiagnosis, out reportBars);
             combatReportRoot.gameObject.SetActive(false);
 
             // Cursor-following drag ghost (rendered above battlefield & cells, non-blocking).
@@ -368,12 +375,21 @@ namespace Test.Client.TrunkDuel
             synergyRailRoot.gameObject.SetActive(false);
             synergyTooltipRoot.gameObject.SetActive(false);
             combatReportRoot.gameObject.SetActive(false);
+            campaignContextPill.gameObject.SetActive(false);
+            campaignContext.color = Gold;
+            campaignContext.fontStyle = FontStyle.Normal;
+            competitiveResult.color = Pale;
             SetAutoArrangeVisible(false);
             restartCaption.text = "Retry";
             leaveCaption.text = "Back to chapters";
         }
 
-        internal void RenderCampaignControls(TrunkDuelCampaignBattle battle, string build, string feedback, int scoutedSlot)
+        internal void RenderCampaignControls(
+            TrunkDuelCampaignBattle battle,
+            string build,
+            string feedback,
+            int scoutedSlot,
+            string starChecklist = null)
         {
             leaveCaption.text = "Back to Campaign";
             bool preparing = battle.Match.Phase == DuelPhase.Preparing;
@@ -383,12 +399,20 @@ namespace Test.Client.TrunkDuel
             phase.text = preparing ? "Prepare formation" : battle.Result == null ? "Battle" : "Stage complete";
             playerLife.text = "Your formation";
             rivalLife.text = battle.Stage.FormationTheme;
-            competitiveResult.text = battle.Stage.IsChapterBoss ? battle.Stage.BossMechanicName : build;
-            competitiveProgress.text = battle.Stage.IsChapterBoss ? build : "";
+            bool isBossStage = battle.Stage.IsChapterBoss;
+            competitiveResult.text = isBossStage ? battle.Stage.BossMechanicName : build;
+            competitiveResult.color = isBossStage && battle.Result == null && (!preparing || scoutedSlot < 0) ? BossAmber : Pale;
+            competitiveProgress.text = isBossStage ? build : "";
             string bossMechanic = TrunkDuelCampaignBattle.DescribeBossMechanic(battle.Stage);
-            campaignContext.text = !string.IsNullOrEmpty(bossMechanic)
-                ? bossMechanic
-                : TrunkDuelExtendedCatalog.GetStageCounterHint(battle.Stage);
+            bool showBossPill = isBossStage && battle.Result == null && !string.IsNullOrEmpty(bossMechanic);
+            campaignContext.text = showBossPill
+                ? "BOSS RULE · " + bossMechanic
+                : !string.IsNullOrEmpty(bossMechanic)
+                    ? bossMechanic
+                    : TrunkDuelExtendedCatalog.GetStageCounterHint(battle.Stage);
+            campaignContext.color = showBossPill ? BossAmber : Gold;
+            campaignContext.fontStyle = showBossPill ? FontStyle.Bold : FontStyle.Normal;
+            campaignContextPill.gameObject.SetActive(showBossPill);
 
             UpdateLiveSynergies(battle.EvaluatePlayerBoardSynergies(), visible: true);
 
@@ -415,10 +439,13 @@ namespace Test.Client.TrunkDuel
                 competitiveProgress.text = battle.Result.Victory
                     ? $"{battle.Result.StarsEarned}★  ·  +{battle.Result.ShardsGranted} shards  ·  {battle.Result.BattleDurationSeconds}s"
                     : $"{battle.Result.BattleDurationSeconds}s  ·  Retry keeps your formation and food";
+                string resolvedChecklist = !string.IsNullOrEmpty(starChecklist)
+                    ? starChecklist
+                    : battle.FormatStarChecklist();
                 if (battle.Report != null)
                 {
                     campaignContext.text = battle.Report.Diagnosis;
-                    RenderCombatReport(battle.Report, battle.Result.Victory);
+                    RenderCombatReport(battle.Report, battle.Result.Victory, battle.Result.StarsEarned, resolvedChecklist);
                 }
                 else if (battle.ToughestSurvivor is { } survivor)
                 {
@@ -439,6 +466,10 @@ namespace Test.Client.TrunkDuel
             synergyRailRoot.gameObject.SetActive(false);
             synergyTooltipRoot.gameObject.SetActive(false);
             combatReportRoot.gameObject.SetActive(false);
+            campaignContextPill.gameObject.SetActive(false);
+            campaignContext.color = Gold;
+            campaignContext.fontStyle = FontStyle.Normal;
+            competitiveResult.color = Pale;
             SetAutoArrangeVisible(false);
             pinnedSynergyId = null;
             hoveredSynergyId = null;
@@ -458,11 +489,15 @@ namespace Test.Client.TrunkDuel
             {
                 campaignContext.rectTransform.anchoredPosition = new Vector2(-406f, -222f);
                 campaignContext.rectTransform.sizeDelta = new Vector2(970f, 28f);
+                campaignContextPill.rectTransform.anchoredPosition = new Vector2(-406f, -222f);
+                campaignContextPill.rectTransform.sizeDelta = new Vector2(970f, 28f);
             }
             else
             {
                 campaignContext.rectTransform.anchoredPosition = new Vector2(-564f, -222f);
                 campaignContext.rectTransform.sizeDelta = new Vector2(1128f, 28f);
+                campaignContextPill.rectTransform.anchoredPosition = new Vector2(-564f, -222f);
+                campaignContextPill.rectTransform.sizeDelta = new Vector2(1128f, 28f);
             }
         }
 
@@ -788,7 +823,11 @@ namespace Test.Client.TrunkDuel
             readyButton.interactable = canPrepare;
             RestartButton.interactable = canRestart;
             SetAutoArrangeVisible(false);
+            campaignContextPill.gameObject.SetActive(false);
             campaignContext.text = "";
+            campaignContext.color = Gold;
+            campaignContext.fontStyle = FontStyle.Normal;
+            competitiveResult.color = Pale;
             RenderPreparation(yourSeat, selection, canPrepare, showPreparation, sellConfirmArmed);
 
             bool showFight = match.Fighters.Count > 0 && !preparing;
@@ -1231,7 +1270,7 @@ namespace Test.Client.TrunkDuel
             synergyTooltipBody.text = string.Join("\n\n", lines);
         }
 
-        private void RenderCombatReport(TrunkDuelBattleReport report, bool victory)
+        private void RenderCombatReport(TrunkDuelBattleReport report, bool victory, int starsEarned, string starChecklist)
         {
             combatReportRoot.gameObject.SetActive(true);
             string mvpText = report.Mvp != null
@@ -1239,6 +1278,8 @@ namespace Test.Client.TrunkDuel
                 : "COMBAT REPORT";
             combatReportHeader.text = mvpText;
             combatReportHeader.color = victory ? Gold : Clay;
+            combatReportChecklist.text = starChecklist ?? string.Empty;
+            combatReportChecklist.color = starsEarned >= 3 ? Green : victory ? Gold : Clay;
             combatReportDiagnosis.text = report.Diagnosis;
 
             int peakDamage = 1;
@@ -1564,33 +1605,41 @@ namespace Test.Client.TrunkDuel
         }
 
         private RectTransform CreateCombatReportPanel(float x, float bottomY, float width, float height,
-            out Text heading, out Text diagnosis, out ReportBarUi[] barsOut)
+            out Text heading, out Text checklist, out Text diagnosis, out ReportBarUi[] barsOut)
         {
             var panel = Place(root, "Post Battle Report", x, bottomY, width, height);
             Paint(panel, PanelDark);
             Paint(Place(panel, "Accent", 0, height - 3, width, 3), Gold);
 
             heading = Label(panel, "ReportHeader", "COMBAT REPORT", 12, Gold,
-                new Rect(8, height - 26, width - 16, 20), FontStyle.Bold, TextAnchor.MiddleLeft);
+                new Rect(8, height - 24, width - 16, 18), FontStyle.Bold, TextAnchor.MiddleLeft);
             EnableBestFit(heading, 9, 12);
 
-            diagnosis = Label(panel, "ReportDiagnosis", "", 11, Quiet,
-                new Rect(8, height - 66, width - 16, 38), FontStyle.Normal, TextAnchor.UpperLeft);
+            Paint(Place(panel, "ReportStarChecklistBg", 8, height - 56, width - 16, 30), new Color32(22, 38, 33, 235));
+            checklist = Label(panel, "ReportStarChecklist", "", 10, Gold,
+                new Rect(12, height - 55, width - 24, 28), FontStyle.Bold, TextAnchor.MiddleLeft);
+            checklist.horizontalOverflow = HorizontalWrapMode.Wrap;
+            checklist.verticalOverflow = VerticalWrapMode.Truncate;
+            EnableBestFit(checklist, 7, 10);
+
+            diagnosis = Label(panel, "ReportDiagnosis", "", 10, Quiet,
+                new Rect(8, height - 88, width - 16, 30), FontStyle.Normal, TextAnchor.UpperLeft);
             diagnosis.horizontalOverflow = HorizontalWrapMode.Wrap;
             diagnosis.verticalOverflow = VerticalWrapMode.Truncate;
+            EnableBestFit(diagnosis, 8, 10);
 
             const int maxRows = 6;
             barsOut = new ReportBarUi[maxRows];
-            float available = height - 74f;
-            float rowH = Mathf.Floor((available - (maxRows - 1) * 3f) / maxRows);
+            float available = height - 94f;
+            float rowH = Mathf.Floor((available - (maxRows - 1) * 2f) / maxRows);
             for (int i = 0; i < maxRows; i++)
             {
-                float y = height - 72f - (i + 1) * rowH - i * 3f;
+                float y = height - 92f - (i + 1) * rowH - i * 2f;
                 var rowRect = Place(panel, "ReportRow_" + i, 8, y, width - 16, rowH);
-                var nameText = Label(rowRect, "UnitName", "", 11, Pale, new Rect(0, rowH - 14, width - 16, 14),
+                var nameText = Label(rowRect, "UnitName", "", 11, Pale, new Rect(0, rowH - 14, width - 16, 13),
                     FontStyle.Bold, TextAnchor.MiddleLeft);
                 EnableBestFit(nameText, 8, 11);
-                var statsText = Label(rowRect, "UnitStats", "", 10, Quiet, new Rect(0, 7, width - 16, 13),
+                var statsText = Label(rowRect, "UnitStats", "", 10, Quiet, new Rect(0, 7, width - 16, 12),
                     FontStyle.Normal, TextAnchor.MiddleLeft);
                 EnableBestFit(statsText, 8, 10);
                 Paint(Place(rowRect, "Track", 0, 1, width - 16, 5), Background);

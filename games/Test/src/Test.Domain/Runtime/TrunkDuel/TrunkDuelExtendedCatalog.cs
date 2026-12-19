@@ -1751,20 +1751,20 @@ namespace Test.Domain.TrunkDuel
                 new TrunkDuelStageSpec(10, 3, 2, "3-2", "Railshot Gallery", "High-Voltage Marksmen", false, false,
                     new[] { 109, 110, 111, 112, 106 }, 2, 1.48f, 1060, 22, 8, "", "", 2, 3, 48),
                 new TrunkDuelStageSpec(11, 3, 3, "3-3", "Tempest Choir", "Overclocked Arcanists", false, false,
-                    new[] { 109, 110, 111, 112, 104 }, 2, 1.54f, 1140, 24, 8, "", "", 2, 3, 46),
+                    new[] { 109, 110, 111, 112, 104 }, 2, 1.68f, 1140, 24, 8, "", "", 2, 3, 46),
                 new TrunkDuelStageSpec(12, 3, 4, "3-4", "Archon of the Spire", "Stormspire 4-Piece Boss", true, false,
-                    new[] { 109, 110, 111, 112, 101, 104 }, 3, 1.64f, 1250, 38, 12,
+                    new[] { 109, 110, 111, 112, 101, 104 }, 3, 1.80f, 1250, 38, 12,
                     "Overcharge Surge", "Boss squad stacks storm cadence, rapidly accelerating attack speed and chain lightning bursts.", 2, 3, 45),
 
                 // Chapter 4: Eclipse Sanctum (13..16)
                 new TrunkDuelStageSpec(13, 4, 1, "4-1", "Dusk Cloister", "Voidlantern Stalkers", false, false,
-                    new[] { 113, 114, 116, 109, 111 }, 2, 1.66f, 1310, 24, 9, "", "", 2, 3, 48),
+                    new[] { 113, 114, 116, 109, 111 }, 2, 1.84f, 1310, 24, 9, "", "", 2, 3, 48),
                 new TrunkDuelStageSpec(14, 4, 2, "4-2", "Umbral Nave", "Rift & Thunder", false, false,
-                    new[] { 113, 114, 115, 116, 110 }, 3, 1.74f, 1390, 26, 9, "", "", 2, 3, 46),
+                    new[] { 113, 114, 115, 116, 110 }, 3, 1.94f, 1390, 26, 9, "", "", 2, 3, 46),
                 new TrunkDuelStageSpec(15, 4, 3, "4-3", "Lantern Conclave", "Quad Arcanist Surge", false, false,
-                    new[] { 113, 114, 115, 116, 104, 111 }, 3, 1.82f, 1480, 28, 10, "", "", 2, 3, 45),
+                    new[] { 113, 114, 115, 116, 104, 111 }, 3, 2.04f, 1480, 28, 10, "", "", 2, 3, 45),
                 new TrunkDuelStageSpec(16, 4, 4, "4-4", "Sovereign of Eclipse", "Voidlantern 4-Piece Final Boss", true, false,
-                    new[] { 113, 114, 115, 116, 101, 111 }, 3, 1.95f, 1600, 50, 15,
+                    new[] { 113, 114, 115, 116, 101, 111 }, 3, 2.19f, 1600, 50, 15,
                     "Rift Cataclysm", "Boss squad amplifies skill power and critical execution under the eclipse veil.", 2, 3, 44)
             };
 

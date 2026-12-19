@@ -499,6 +499,226 @@ namespace Test.Application.TrunkDuel
             return TrySetActiveDeck(updated, out reason);
         }
 
+        public bool TryApplyBestSynergyDeck(TrunkDuelFaction? preferredFaction, out string summary)
+        {
+            if (preferredFaction.HasValue && !Enum.IsDefined(typeof(TrunkDuelFaction), preferredFaction.Value))
+            {
+                throw new ArgumentOutOfRangeException(nameof(preferredFaction));
+            }
+
+            int unlockedCount = data.UnlockedHeroIds.Count;
+            if (unlockedCount == 0)
+            {
+                summary = "No unlocked heroes available.";
+                return false;
+            }
+
+            int targetSize = Math.Min(TrunkDuelExtendedCatalog.MaxActiveDeckSize, unlockedCount);
+            var candidates = new TrunkDuelHeroSpec[unlockedCount];
+            var candidateStars = new int[unlockedCount];
+            for (int i = 0; i < unlockedCount; i++)
+            {
+                int id = data.UnlockedHeroIds[i];
+                candidates[i] = TrunkDuelExtendedCatalog.GetHero(id);
+                candidateStars[i] = GetHeroStarLevel(id);
+            }
+
+            var currentIndices = new int[targetSize];
+            var factionCounts = new int[4];
+            var classCounts = new int[4];
+            int bestScore = int.MinValue;
+            int bestStars = int.MinValue;
+            var tiedDecks = new List<int[]>();
+
+            SearchBestSynergySubsets(
+                candidates,
+                candidateStars,
+                targetSize,
+                preferredFaction,
+                startIndex: 0,
+                depth: 0,
+                currentStars: 0,
+                currentIndices,
+                factionCounts,
+                classCounts,
+                ref bestScore,
+                ref bestStars,
+                tiedDecks);
+
+            if (tiedDecks.Count == 0)
+            {
+                summary = "Unable to build a valid squad.";
+                return false;
+            }
+
+            int[] bestDeck = tiedDecks[0];
+            if (tiedDecks.Count > 1)
+            {
+                int bestPower = int.MinValue;
+                for (int i = 0; i < tiedDecks.Count; i++)
+                {
+                    int[] deck = tiedDecks[i];
+                    TrunkDuelSynergyEvaluation eval = TrunkDuelExtendedCatalog.EvaluateSynergies(deck);
+                    int power = ComputeDeckPowerForSynergies(deck, eval);
+                    if (power > bestPower)
+                    {
+                        bestPower = power;
+                        bestDeck = deck;
+                    }
+                }
+            }
+
+            if (!TrySetActiveDeck(bestDeck, out string reason))
+            {
+                summary = reason;
+                return false;
+            }
+
+            int activeSynergyCount = cachedSynergies.TriggeredSynergies.Count;
+            int finalPower = ComputeActiveDeckPower();
+            string synergyWord = activeSynergyCount == 1 ? "synergy" : "synergies";
+            summary = string.Format(
+                CultureInfo.InvariantCulture,
+                "Applied {0}-hero squad ({1} {2} · Power {3})",
+                bestDeck.Length,
+                activeSynergyCount,
+                synergyWord,
+                finalPower);
+
+            Notifications.Enqueue(new NotificationMessage(
+                "Best Synergy Squad Applied",
+                summary,
+                NotificationSeverity.Success,
+                durationSeconds: 2.6d,
+                dedupKey: "auto_build_squad"));
+
+            return true;
+        }
+
+        private static void SearchBestSynergySubsets(
+            TrunkDuelHeroSpec[] candidates,
+            int[] candidateStars,
+            int targetSize,
+            TrunkDuelFaction? preferredFaction,
+            int startIndex,
+            int depth,
+            int currentStars,
+            int[] currentIndices,
+            int[] factionCounts,
+            int[] classCounts,
+            ref int bestScore,
+            ref int bestStars,
+            List<int[]> tiedDecks)
+        {
+            if (depth == targetSize)
+            {
+                int score = ScoreSynergyCounts(factionCounts, classCounts, preferredFaction);
+                if (score < bestScore)
+                {
+                    return;
+                }
+
+                if (score > bestScore || currentStars > bestStars)
+                {
+                    bestScore = score;
+                    bestStars = currentStars;
+                    tiedDecks.Clear();
+                }
+                else if (currentStars < bestStars)
+                {
+                    return;
+                }
+
+                var deck = new int[targetSize];
+                for (int i = 0; i < targetSize; i++)
+                {
+                    deck[i] = candidates[currentIndices[i]].Id;
+                }
+
+                tiedDecks.Add(deck);
+                return;
+            }
+
+            int remainingNeeded = targetSize - depth;
+            int limit = candidates.Length - remainingNeeded;
+            for (int i = startIndex; i <= limit; i++)
+            {
+                TrunkDuelHeroSpec hero = candidates[i];
+                int f = (int)hero.Faction;
+                int c = (int)hero.HeroClass;
+                currentIndices[depth] = i;
+                factionCounts[f]++;
+                classCounts[c]++;
+
+                SearchBestSynergySubsets(
+                    candidates,
+                    candidateStars,
+                    targetSize,
+                    preferredFaction,
+                    i + 1,
+                    depth + 1,
+                    currentStars + candidateStars[i],
+                    currentIndices,
+                    factionCounts,
+                    classCounts,
+                    ref bestScore,
+                    ref bestStars,
+                    tiedDecks);
+
+                factionCounts[f]--;
+                classCounts[c]--;
+            }
+        }
+
+        private static int ScoreSynergyCounts(int[] factionCounts, int[] classCounts, TrunkDuelFaction? preferredFaction)
+        {
+            int score = 0;
+            for (int i = 0; i < factionCounts.Length; i++)
+            {
+                int count = factionCounts[i];
+                if (count >= 4)
+                {
+                    score += 130;
+                }
+                else if (count >= 2)
+                {
+                    score += 30;
+                }
+            }
+
+            for (int i = 0; i < classCounts.Length; i++)
+            {
+                int count = classCounts[i];
+                if (count >= 4)
+                {
+                    score += 130;
+                }
+                else if (count >= 2)
+                {
+                    score += 30;
+                }
+            }
+
+            if (preferredFaction.HasValue)
+            {
+                int prefCount = factionCounts[(int)preferredFaction.Value];
+                if (prefCount >= 4)
+                {
+                    score += 140;
+                }
+                else if (prefCount >= 2)
+                {
+                    score += 60;
+                }
+                else if (prefCount == 1)
+                {
+                    score += 20;
+                }
+            }
+
+            return score;
+        }
+
         public IReadOnlyList<TrunkDuelRelicSpec> RollRelicDraftChoices(int count = 3)
         {
             IReadOnlyList<TrunkDuelRelicSpec> rolled = TrunkDuelExtendedCatalog.DraftRelics(
@@ -586,6 +806,15 @@ namespace Test.Application.TrunkDuel
             IReadOnlyList<TrunkDuelBattleStatusSpec> extraBattleStatuses = null,
             double simulateElapsedSeconds = 0d)
         {
+            return ComputeHeroCombatSnapshotCore(heroId, cachedSynergies, extraBattleStatuses, simulateElapsedSeconds);
+        }
+
+        private TrunkDuelHeroCombatSnapshot ComputeHeroCombatSnapshotCore(
+            int heroId,
+            TrunkDuelSynergyEvaluation synergies,
+            IReadOnlyList<TrunkDuelBattleStatusSpec> extraBattleStatuses,
+            double simulateElapsedSeconds)
+        {
             TrunkDuelHeroSpec hero = TrunkDuelExtendedCatalog.GetHero(heroId);
             int starLevel = GetHeroStarLevel(heroId);
 
@@ -606,7 +835,6 @@ namespace Test.Application.TrunkDuel
                 stats.AddOrReplaceModifier(new StatModifier("star_armor", TrunkDuelStatKeys.Armor, StatModifierMode.PercentMultiply, starScaleDelta * 0.5f, "star_tier"));
             }
 
-            TrunkDuelSynergyEvaluation synergies = cachedSynergies;
             for (int i = 0; i < synergies.CombinedStatBonuses.Count; i++)
             {
                 stats.AddOrReplaceModifier(ToStatModifier(synergies.CombinedStatBonuses[i]));
@@ -653,6 +881,17 @@ namespace Test.Application.TrunkDuel
             }
 
             return new TrunkDuelHeroCombatSnapshot(hero, starLevel, stats, statuses);
+        }
+
+        private int ComputeDeckPowerForSynergies(IReadOnlyList<int> heroIds, TrunkDuelSynergyEvaluation synergies)
+        {
+            int total = 0;
+            for (int i = 0; i < heroIds.Count; i++)
+            {
+                total += ComputeHeroCombatSnapshotCore(heroIds[i], synergies, null, 0d).CombatPower;
+            }
+
+            return total;
         }
 
         public int ComputeActiveDeckPower()

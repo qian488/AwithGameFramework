@@ -669,6 +669,149 @@ namespace Test.Application.Tests
             Assert.That(loadedLegacy.GetNextEndlessMilestone().TargetEndlessFloors, Is.EqualTo(5));
         }
 
+        [Test]
+        public void TryApplyBestSynergyDeckBuildsValidSixHeroSquadAndHonorsPreferredFaction()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+
+            // Shrink active deck to 2 heroes first, then auto-build from starter 6 unlocked heroes.
+            Assert.That(session.TrySetActiveDeck(new[] { 101, 102 }, out _), Is.True);
+            Assert.That(session.ActiveDeckHeroIds.Count, Is.EqualTo(2));
+
+            Assert.That(session.TryApplyBestSynergyDeck(null, out string starterSummary), Is.True);
+            Assert.That(starterSummary, Does.Contain("Applied 6-hero squad"));
+            Assert.That(starterSummary, Does.Contain("Power"));
+            Assert.That(session.ActiveDeckHeroIds.Count, Is.EqualTo(6));
+            Assert.That(session.ActiveDeckHeroIds.Distinct().Count(), Is.EqualTo(6));
+            Assert.That(session.ActiveDeckHeroIds.All(session.IsHeroUnlocked), Is.True);
+            Assert.That(session.ActiveSynergies.TriggeredSynergies.Count, Is.GreaterThanOrEqualTo(4));
+
+            // Clear all 16 stages and unlock the full 16-hero roster.
+            for (int stage = 1; stage <= TrunkDuelExtendedCatalog.CampaignStageCount; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 28);
+            }
+
+            session.GrantShards(400);
+            foreach (TrunkDuelHeroSpec hero in TrunkDuelExtendedCatalog.Heroes)
+            {
+                if (!session.IsHeroUnlocked(hero.Id))
+                {
+                    Assert.That(session.TryUnlockHero(hero.Id, out string unlockReason), Is.True, unlockReason);
+                }
+            }
+
+            // Unconstrained auto-build picks a valid 6-hero unlocked squad with >= 4 active synergies including a 4-piece tier.
+            Assert.That(session.TryApplyBestSynergyDeck(null, out string fullSummary), Is.True);
+            Assert.That(fullSummary, Does.Contain("Applied 6-hero squad"));
+            Assert.That(session.ActiveDeckHeroIds.Count, Is.EqualTo(6));
+            Assert.That(session.ActiveDeckHeroIds.Distinct().Count(), Is.EqualTo(6));
+            Assert.That(session.ActiveDeckHeroIds.All(session.IsHeroUnlocked), Is.True);
+            Assert.That(session.ActiveSynergies.TriggeredSynergies.Count, Is.GreaterThanOrEqualTo(4));
+            Assert.That(session.ActiveSynergies.TriggeredSynergies.Any(s => s.ActiveTier.RequiredCount == 4), Is.True,
+                "Auto-build must prioritize 4-piece synergy breakpoints over 2-piece-only builds.");
+
+            // Honoring preferredFaction = Stormspire builds a Stormspire (4) 6-hero squad with >= 4 active synergies.
+            Assert.That(session.TryApplyBestSynergyDeck(TrunkDuelFaction.Stormspire, out string stormSummary), Is.True);
+            Assert.That(stormSummary, Does.Contain("Applied 6-hero squad"));
+            Assert.That(session.ActiveDeckHeroIds.Count, Is.EqualTo(6));
+            Assert.That(session.ActiveDeckHeroIds.All(session.IsHeroUnlocked), Is.True);
+            Assert.That(session.ActiveSynergies.TriggeredSynergies.Count, Is.GreaterThanOrEqualTo(4));
+            Assert.That(session.ActiveSynergies.FactionCounts[TrunkDuelFaction.Stormspire], Is.EqualTo(4));
+            Assert.That(
+                session.ActiveSynergies.TriggeredSynergies.Any(
+                    s => s.Definition.Faction == TrunkDuelFaction.Stormspire && s.ActiveTier.RequiredCount == 4),
+                Is.True);
+
+            // Honoring preferredFaction = Voidlantern builds a Voidlantern (4) 6-hero squad with >= 4 active synergies.
+            Assert.That(session.TryApplyBestSynergyDeck(TrunkDuelFaction.Voidlantern, out string voidSummary), Is.True);
+            Assert.That(voidSummary, Does.Contain("Applied 6-hero squad"));
+            Assert.That(session.ActiveDeckHeroIds.Count, Is.EqualTo(6));
+            Assert.That(session.ActiveSynergies.TriggeredSynergies.Count, Is.GreaterThanOrEqualTo(4));
+            Assert.That(session.ActiveSynergies.FactionCounts[TrunkDuelFaction.Voidlantern], Is.EqualTo(4));
+            Assert.That(
+                session.ActiveSynergies.TriggeredSynergies.Any(
+                    s => s.Definition.Faction == TrunkDuelFaction.Voidlantern && s.ActiveTier.RequiredCount == 4),
+                Is.True);
+        }
+
+        [Test]
+        public async Task FormatStarChecklistReportsPassedAndMissedThreeStarConditions()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+            DuelRules layout = await DuelCatalog.LoadAsync();
+
+            TrunkDuelCampaignBattle victoryBattle = session.StartBattle(1, layout);
+            Assert.That(victoryBattle.FormatStarChecklist(), Is.Empty, "Checklist is empty before battle completion.");
+            Assert.That(victoryBattle.Match.Ready(), Is.True);
+            while (victoryBattle.Match.Phase == DuelPhase.Fighting)
+            {
+                victoryBattle.Match.Step();
+            }
+
+            TrunkDuelStageClearResult victoryResult = victoryBattle.Complete();
+            Assert.That(victoryResult.Victory, Is.True);
+            string victoryChecklist = victoryBattle.FormatStarChecklist();
+            string expectedHpToken = victoryBattle.AllyHealthPercent >= 60 ? "[OK] Squad HP >= 60%" : "[X] Squad HP >= 60%";
+            string expectedTimeToken = victoryResult.BattleDurationSeconds <= victoryBattle.Stage.ThreeStarMaxDurationSeconds
+                ? $"[OK] Time <= {victoryBattle.Stage.ThreeStarMaxDurationSeconds}s"
+                : $"[X] Time <= {victoryBattle.Stage.ThreeStarMaxDurationSeconds}s";
+            Assert.That(victoryChecklist, Is.EqualTo($"[OK] Victory  |  {expectedHpToken}  |  {expectedTimeToken}"));
+
+            // Selling the entire formation causes defeat and marks all 3-star conditions missed.
+            TrunkDuelCampaignBattle defeatBattle = session.StartBattle(1, layout);
+            for (int slot = 0; slot < defeatBattle.Match.Player.Cells.Count; slot++)
+            {
+                defeatBattle.Match.TrySell(slot);
+            }
+
+            Assert.That(defeatBattle.Match.Ready(), Is.True);
+            TrunkDuelStageClearResult defeatResult = defeatBattle.Complete();
+            Assert.That(defeatResult.Victory, Is.False);
+            Assert.That(
+                defeatBattle.FormatStarChecklist(),
+                Is.EqualTo($"[X] Victory  |  [X] Squad HP >= 60%  |  [X] Time <= {defeatBattle.Stage.ThreeStarMaxDurationSeconds}s"));
+        }
+
+        [Test]
+        public void LateCampaignStagesEscalateMonotonicallyWhileStagesOneThroughTenRemainUnchanged()
+        {
+            float[] expectedEarlyMultipliers =
+            {
+                0.80f, 0.90f, 1.00f, 1.12f,
+                1.15f, 1.22f, 1.30f, 1.40f,
+                1.42f, 1.48f
+            };
+            for (int i = 0; i < expectedEarlyMultipliers.Length; i++)
+            {
+                TrunkDuelStageSpec stage = TrunkDuelExtendedCatalog.GetStage(i + 1);
+                Assert.That(stage.EnemyPowerMultiplier, Is.EqualTo(expectedEarlyMultipliers[i]).Within(0.0001f),
+                    "Stages 1-10 EnemyPowerMultiplier must remain unchanged.");
+            }
+
+            float[] expectedLateMultipliers =
+            {
+                1.68f, 1.80f,
+                1.84f, 1.94f, 2.04f, 2.19f
+            };
+            for (int i = 0; i < expectedLateMultipliers.Length; i++)
+            {
+                int stageNumber = 11 + i;
+                TrunkDuelStageSpec stage = TrunkDuelExtendedCatalog.GetStage(stageNumber);
+                Assert.That(stage.EnemyPowerMultiplier, Is.EqualTo(expectedLateMultipliers[i]).Within(0.0001f),
+                    "Stage " + stage.StageCode + " should use escalated Chapter 3-4 tactical scaling.");
+            }
+
+            float previous = 0f;
+            for (int stageNumber = 1; stageNumber <= TrunkDuelExtendedCatalog.CampaignStageCount; stageNumber++)
+            {
+                TrunkDuelStageSpec stage = TrunkDuelExtendedCatalog.GetStage(stageNumber);
+                Assert.That(stage.EnemyPowerMultiplier, Is.GreaterThan(previous),
+                    "Campaign EnemyPowerMultiplier must scale strictly monotonically at stage " + stage.StageCode + ".");
+                previous = stage.EnemyPowerMultiplier;
+            }
+        }
+
         private sealed class LegacyCampaignSavePayload
         {
             public int SchemaVersion { get; set; }

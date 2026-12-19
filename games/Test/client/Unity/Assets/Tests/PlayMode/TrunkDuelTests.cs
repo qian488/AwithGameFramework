@@ -447,6 +447,82 @@ namespace Test.Client.Tests
                 "Exiting TrunkDuel after Campaign Auto Arrange must leave zero AudioSource instances.");
         }
 
+        [UnityTest]
+        public IEnumerator RosterAutoBuildBestSquadUpdatesDeckWithoutOverlapAndZeroAudioLeaks()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-autobuild-" + Guid.NewGuid().ToString("N"));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Tab Roster"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            var autoBuild = Find<Button>(duel, "M001 Auto Build Squad");
+            Assert.That(autoBuild.isActiveAndEnabled && autoBuild.IsInteractable(), Is.True);
+
+            // Verify zero UI overlap and full containment inside SynergySidebar.
+            Rect autoBuildRect = ScreenRectOf(autoBuild.GetComponent<RectTransform>());
+            Rect sidebarRect = ScreenRectOf(Find<RectTransform>(duel, "SynergySidebar"));
+            Assert.That(autoBuildRect.xMin, Is.GreaterThanOrEqualTo(sidebarRect.xMin - 1f));
+            Assert.That(autoBuildRect.xMax, Is.LessThanOrEqualTo(sidebarRect.xMax + 1f));
+            Assert.That(autoBuildRect.yMin, Is.GreaterThanOrEqualTo(sidebarRect.yMin - 1f));
+            Assert.That(autoBuildRect.yMax, Is.LessThanOrEqualTo(sidebarRect.yMax + 1f));
+
+            string[] rosterNeighbors =
+            {
+                "DeckHeader", "SynergyAdviceBox", "SynergyScroll",
+                "SynergyDetailBox", "InspectedHero", "PromoteHero", "HeroGridHost"
+            };
+            foreach (string controlName in rosterNeighbors)
+            {
+                Rect otherRect = ScreenRectOf(Find<RectTransform>(duel, controlName));
+                Assert.That(autoBuildRect.Overlaps(otherRect), Is.False,
+                    $"M001 Auto Build Squad must not overlap {controlName}.");
+            }
+
+            Rect promoteRect = ScreenRectOf(Find<RectTransform>(duel, "PromoteHero"));
+            Assert.That(promoteRect.yMin, Is.GreaterThanOrEqualTo(sidebarRect.yMin - 1f),
+                "PromoteHero must not be clipped below SynergySidebar.");
+
+            // Remove one starter hero to drop active deck to 5/6, then click M001 Auto Build Squad.
+            Click(Find<Button>(duel, "Hero_dawnwatch_paladin"));
+            yield return null;
+            Assert.That(Find<Text>(duel, "DeckHeader").text, Does.Contain("Active Deck (5/6)"));
+
+            Click(Find<Button>(duel, "M001 Auto Build Squad"));
+            yield return null;
+            Assert.That(Find<Text>(duel, "DeckHeader").text, Does.Contain("Active Deck (6/6)"));
+            Assert.That(Find<Text>(duel, "Footer Text").text, Does.Contain("Applied 6-hero squad"));
+            Assert.That(Find<RectTransform>(duel, "M001 Campaign Toast").gameObject.activeInHierarchy, Is.True);
+
+            // Finish Stage 1-1 and verify post-battle 3-star checklist renders in the combat report card.
+            Click(Find<Button>(duel, "Tab Campaign"));
+            yield return null;
+            Click(Find<Button>(duel, "Challenge 1-1"));
+            yield return PlayMatch(duel, prepareBoard: false);
+            Text checklistText = Find<Text>(duel, "ReportStarChecklist");
+            Assert.That(checklistText.text, Does.Contain("[OK] Victory"));
+            Assert.That(checklistText.text, Does.Contain("Squad HP >="));
+
+            // Exit cleanly to Showcase and verify zero AudioSource leaks.
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Exiting TrunkDuel after M001 Auto Build Squad must leave zero AudioSource instances.");
+        }
+
         private static Rect ScreenRectOf(RectTransform rectTransform)
         {
             var corners = new Vector3[4];
