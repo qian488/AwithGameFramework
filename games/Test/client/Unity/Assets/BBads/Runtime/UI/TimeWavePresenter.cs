@@ -1,3 +1,5 @@
+using System.Text;
+using BBads.Data;
 using BBads.Timeline;
 using TMPro;
 using UnityEngine;
@@ -13,14 +15,29 @@ namespace BBads.UI
         [SerializeField] Image waveFill;
 
         ScenarioRunner scenarioRunner;
+        ScenarioDefinition lastScenario;
         int displayedWave = -1;
+        int displayedWaveCount = -1;
         float displayedProgress = -1f;
+        Vector3 waveTextBaseScale = Vector3.one;
+        float wavePunchRemaining;
+        const float WavePunchDuration = 0.45f;
+
+        GameObject calloutBanner;
+        CanvasGroup calloutGroup;
+        Image calloutBackground;
+        TextMeshProUGUI calloutLabel;
+        float calloutElapsed;
+        float calloutDuration;
+        bool calloutBossMode;
 
         internal void SetScenarioRunner(ScenarioRunner value) => scenarioRunner = value;
 
         void Awake()
         {
             waveText ??= GetComponent<TMP_Text>();
+            if (waveText != null)
+                waveTextBaseScale = waveText.transform.localScale;
             if (waveFill == null)
             {
                 Transform root = transform.parent;
@@ -31,39 +48,199 @@ namespace BBads.UI
                         waveFill = fill.GetComponent<Image>();
                 }
             }
-            ApplyWave(1, 0f);
+            ApplyWave(1, waveCount, 0f, allowCallout: false);
+        }
+
+        void OnDisable()
+        {
+            wavePunchRemaining = 0f;
+            if (waveText != null)
+                waveText.transform.localScale = waveTextBaseScale;
+            if (calloutBanner != null)
+                calloutBanner.SetActive(false);
+            calloutDuration = 0f;
         }
 
         void Update()
         {
+            TickCallout(Time.unscaledDeltaTime);
+
             if (scenarioRunner == null || scenarioRunner.Scenario == null)
                 return;
 
-            float duration = Mathf.Max(0.001f, scenarioRunner.Scenario.Duration);
+            ScenarioDefinition scenario = scenarioRunner.Scenario;
+            bool scenarioChanged = scenario != lastScenario;
+            if (scenarioChanged)
+                lastScenario = scenario;
+
+            float duration = Mathf.Max(0.001f, scenario.Duration);
             float overallProgress = Mathf.Clamp01(scenarioRunner.Elapsed / duration);
-            float scaledProgress = overallProgress * waveCount;
+            int campaignWaves = scenario.CampaignWaveCount;
+            int totalWaves = campaignWaves > 0 ? campaignWaves : waveCount;
+            float scaledProgress = overallProgress * totalWaves;
             int wave = overallProgress >= 1f
-                ? waveCount
+                ? totalWaves
                 : Mathf.FloorToInt(scaledProgress) + 1;
             float waveProgress = overallProgress >= 1f
                 ? 1f
                 : scaledProgress - Mathf.Floor(scaledProgress);
-            ApplyWave(wave, waveProgress);
+
+            bool shouldCallout = scenarioRunner.IsPlaying &&
+                ((displayedWave > 0 && wave != displayedWave) || (scenarioChanged && campaignWaves > 0));
+            ApplyWave(wave, totalWaves, waveProgress, shouldCallout, scenario);
         }
 
-        void ApplyWave(int wave, float progress)
+        void ApplyWave(int wave, int totalWaves, float progress, bool allowCallout, ScenarioDefinition scenario = null)
         {
             progress = Mathf.Clamp01(progress);
-            if (displayedWave != wave && waveText != null)
+            bool waveChanged = displayedWave != wave || displayedWaveCount != totalWaves;
+            if (waveChanged && waveText != null)
             {
-                waveText.text = $"WAVE {wave}/{waveCount}";
+                waveText.text = $"WAVE {wave}/{totalWaves}";
                 displayedWave = wave;
+                displayedWaveCount = totalWaves;
             }
             if (waveFill != null && !Mathf.Approximately(displayedProgress, progress))
             {
                 waveFill.fillAmount = progress;
                 displayedProgress = progress;
             }
+
+            if (allowCallout && (waveChanged || (scenario != null && scenario.CampaignWaveCount > 0 && wave == 1)))
+            {
+                bool isBossWave = scenario != null && scenario.IsBossStage && wave == totalWaves;
+                TriggerWaveCallout(wave, totalWaves, isBossWave, scenario?.BossUnitId);
+            }
+        }
+
+        void TriggerWaveCallout(int wave, int totalWaves, bool isBossWave, string bossUnitId)
+        {
+            wavePunchRemaining = WavePunchDuration;
+            EnsureCalloutBanner();
+            if (calloutBanner == null || calloutLabel == null || calloutBackground == null)
+                return;
+
+            calloutBossMode = isBossWave;
+            calloutElapsed = 0f;
+            calloutDuration = isBossWave ? 2.15f : 1.35f;
+            if (isBossWave)
+            {
+                string bossName = FormatBossName(bossUnitId);
+                calloutLabel.text = string.IsNullOrEmpty(bossName)
+                    ? $"BOSS WAVE {wave}/{totalWaves}"
+                    : $"BOSS WAVE · {bossName.ToUpperInvariant()}";
+                calloutLabel.color = new Color(1f, 0.86f, 0.36f, 1f);
+                calloutBackground.color = new Color(0.45f, 0.08f, 0.10f, 0.88f);
+            }
+            else
+            {
+                calloutLabel.text = $"WAVE {wave} / {totalWaves}";
+                calloutLabel.color = new Color(0.95f, 0.98f, 1f, 1f);
+                calloutBackground.color = new Color(0.08f, 0.14f, 0.22f, 0.82f);
+            }
+            calloutBanner.SetActive(true);
+            calloutGroup.alpha = 0f;
+        }
+
+        void TickCallout(float delta)
+        {
+            if (wavePunchRemaining > 0f && waveText != null)
+            {
+                wavePunchRemaining = Mathf.Max(0f, wavePunchRemaining - delta);
+                float t = wavePunchRemaining / WavePunchDuration;
+                float amp = calloutBossMode ? 0.28f : 0.18f;
+                waveText.transform.localScale = waveTextBaseScale * (1f + amp * Mathf.Sin(t * Mathf.PI));
+                if (wavePunchRemaining <= 0f)
+                    waveText.transform.localScale = waveTextBaseScale;
+            }
+
+            if (calloutBanner == null || !calloutBanner.activeSelf || calloutDuration <= 0f)
+                return;
+
+            calloutElapsed += delta;
+            float normalized = Mathf.Clamp01(calloutElapsed / calloutDuration);
+            float alpha;
+            if (normalized < 0.16f)
+                alpha = normalized / 0.16f;
+            else if (normalized > 0.72f)
+                alpha = 1f - (normalized - 0.72f) / 0.28f;
+            else
+                alpha = 1f;
+
+            calloutGroup.alpha = Mathf.Clamp01(alpha);
+            float scale = normalized < 0.2f
+                ? Mathf.Lerp(0.86f, calloutBossMode ? 1.08f : 1.02f, normalized / 0.2f)
+                : Mathf.Lerp(calloutBossMode ? 1.08f : 1.02f, 1f, (normalized - 0.2f) / 0.8f);
+            calloutBanner.transform.localScale = Vector3.one * scale;
+
+            if (normalized >= 1f)
+            {
+                calloutBanner.SetActive(false);
+                calloutDuration = 0f;
+            }
+        }
+
+        void EnsureCalloutBanner()
+        {
+            if (calloutBanner != null || waveText == null)
+                return;
+            RectTransform parent = waveText.transform.parent as RectTransform;
+            if (parent == null)
+                return;
+
+            calloutBanner = new GameObject("WaveCalloutBanner", typeof(RectTransform), typeof(CanvasGroup), typeof(Image));
+            calloutBanner.layer = parent.gameObject.layer;
+            RectTransform rect = (RectTransform)calloutBanner.transform;
+            rect.SetParent(parent, false);
+            rect.anchorMin = new Vector2(0.5f, 0.5f);
+            rect.anchorMax = new Vector2(0.5f, 0.5f);
+            rect.pivot = new Vector2(0.5f, 0.5f);
+            rect.sizeDelta = new Vector2(420f, 52f);
+            rect.anchoredPosition = new Vector2(0f, -96f);
+
+            calloutGroup = calloutBanner.GetComponent<CanvasGroup>();
+            calloutGroup.blocksRaycasts = false;
+            calloutGroup.interactable = false;
+
+            calloutBackground = calloutBanner.GetComponent<Image>();
+            calloutBackground.raycastTarget = false;
+
+            GameObject textObj = new GameObject("Label", typeof(RectTransform), typeof(TextMeshProUGUI));
+            textObj.layer = calloutBanner.layer;
+            calloutLabel = textObj.GetComponent<TextMeshProUGUI>();
+            RectTransform textRect = calloutLabel.rectTransform;
+            textRect.SetParent(rect, false);
+            textRect.anchorMin = Vector2.zero;
+            textRect.anchorMax = Vector2.one;
+            textRect.offsetMin = new Vector2(12f, 4f);
+            textRect.offsetMax = new Vector2(-12f, -4f);
+            calloutLabel.font = waveText.font;
+            calloutLabel.fontSharedMaterial = waveText.fontSharedMaterial;
+            calloutLabel.alignment = TextAlignmentOptions.Center;
+            calloutLabel.enableAutoSizing = true;
+            calloutLabel.fontSizeMin = 20f;
+            calloutLabel.fontSizeMax = 30f;
+            calloutLabel.fontStyle = FontStyles.Bold;
+            calloutLabel.raycastTarget = false;
+            calloutBanner.SetActive(false);
+        }
+
+        static string FormatBossName(string bossUnitId)
+        {
+            if (string.IsNullOrWhiteSpace(bossUnitId))
+                return string.Empty;
+            string cleaned = bossUnitId.StartsWith("Enemy", System.StringComparison.OrdinalIgnoreCase)
+                ? bossUnitId.Substring(5)
+                : bossUnitId;
+            StringBuilder sb = new StringBuilder(cleaned.Length + 6);
+            for (int i = 0; i < cleaned.Length; i++)
+            {
+                char c = cleaned[i];
+                if (i > 0 && char.IsUpper(c) && !char.IsWhiteSpace(cleaned[i - 1]))
+                    sb.Append(' ');
+                sb.Append(c);
+            }
+            return sb.ToString().Trim();
         }
     }
 }

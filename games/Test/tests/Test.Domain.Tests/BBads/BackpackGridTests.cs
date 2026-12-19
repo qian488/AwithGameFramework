@@ -75,6 +75,8 @@ namespace Test.Domain.Tests.BBads
             Assert.That(grid.TryPlaceNew(new BackpackItemDefinition("diagonal"), Cell(2, 1), out _), Is.True);
 
             Assert.That(grid.GetAdjacentItems(fish), Is.EqualTo(new[] { cat }));
+            Assert.That(grid.GetAdjacentItems(pair, Cell(0, 0), fish.InstanceId), Is.EqualTo(new[] { cat }));
+            Assert.That(grid.GetAdjacentItems(pair, Cell(0, 0), fish.InstanceId, cat.InstanceId), Is.Empty);
         }
 
         [Test]
@@ -91,6 +93,7 @@ namespace Test.Domain.Tests.BBads
             Assert.That(grid.TryPlaceNew(blocker, Cell(2, 0), out BackpackPlacement blocked), Is.True);
 
             Assert.That(grid.TryMerge(left.InstanceId, left.InstanceId, Resolve, out _), Is.False);
+            Assert.That(grid.CanMerge(left.InstanceId, right.InstanceId, Resolve, out _), Is.False);
             Assert.That(grid.TryMerge(left.InstanceId, right.InstanceId, Resolve, out _), Is.False);
             Assert.That(grid.TryGetItemAt(Cell(0, 0), out BackpackPlacement stillTarget), Is.True);
             Assert.That(grid.TryGetItemAt(Cell(1, 0), out BackpackPlacement stillSource), Is.True);
@@ -98,6 +101,10 @@ namespace Test.Domain.Tests.BBads
             Assert.That(stillSource, Is.SameAs(left));
 
             Assert.That(grid.Remove(blocked.InstanceId), Is.True);
+            Assert.That(grid.CanMerge(left.InstanceId, right.InstanceId, Resolve, out BackpackItemDefinition preview),
+                Is.True);
+            Assert.That(preview, Is.SameAs(next));
+            Assert.That(grid.TryGetItem(left.InstanceId, out _), Is.True, "preview does not consume the source");
             Assert.That(grid.TryMerge(left.InstanceId, right.InstanceId, Resolve, out BackpackPlacement upgraded), Is.True);
             Assert.That(upgraded.Definition, Is.SameAs(next));
             Assert.That(upgraded.Anchor, Is.EqualTo(right.Anchor));

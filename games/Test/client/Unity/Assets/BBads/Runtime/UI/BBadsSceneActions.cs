@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Runtime.CompilerServices;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
@@ -7,6 +8,8 @@ using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Scenes;
 using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Scenes;
+using BBads.Audio;
+using BBads.UI;
 using TMPro;
 using UnityEngine;
 using UnityEngine.Events;
@@ -27,8 +30,28 @@ namespace Test.Client.BBads
         internal const string EnterButton = "Open BBads";
 
         static readonly Dictionary<int, NavigationSession> ownedScenes = new Dictionary<int, NavigationSession>();
+        static bool battleActionPending;
 
         internal static Func<ISceneBackend> CreateSceneBackend { get; set; } = CreateUnitySceneBackend;
+        internal static Func<string> CampaignSaveDirectoryOverride { get; set; }
+        internal static string GetCampaignSaveDirectory()
+        {
+            if (CampaignSaveDirectoryOverride != null)
+                return CampaignSaveDirectoryOverride();
+
+            string[] args = Environment.GetCommandLineArgs();
+            for (int i = 1; i + 1 < args.Length; i++)
+                if (args[i] == "-bbads-campaign-data" && !string.IsNullOrWhiteSpace(args[i + 1]))
+                    return args[i + 1];
+
+#if UNITY_WEBGL && !UNITY_EDITOR
+            return null;
+#else
+            // Headless fixture and smoke runs opt in with an isolated directory.
+            return UnityEngine.Application.isBatchMode ? null :
+                Path.Combine(UnityEngine.Application.persistentDataPath, "BBadsCampaign");
+#endif
+        }
         internal static GameHost GetNavigationHost(Scene scene) =>
             ownedScenes.TryGetValue(scene.handle, out NavigationSession session) ? session.Host : null;
 
@@ -45,8 +68,44 @@ namespace Test.Client.BBads
         static bool TryBattleAction(bool restart)
         {
             Scene scene = SceneManager.GetActiveScene();
-            if (scene.path != BattleScene) return false;
-            return HostedBattleAction?.Invoke(scene, restart) == true || TryLoad(restart ? BattleScene : ExitScene);
+            string destination = restart ? BattleScene : ExitScene;
+            if (scene.path != BattleScene || IsTransitioning || battleActionPending ||
+                (HostedBattleAction == null && !UnityEngine.Application.CanStreamedLevelBeLoaded(destination)))
+                return false;
+
+            battleActionPending = true;
+            IsTransitioning = true;
+            _ = CompleteBattleActionAsync(scene, restart, destination);
+            return true;
+        }
+
+        static async Task CompleteBattleActionAsync(Scene scene, bool restart, string destination)
+        {
+            BBadsCampaignHud campaign = FindInScene<BBadsCampaignHud>(scene);
+            BBadsBattleAudio audio = FindInScene<BBadsBattleAudio>(scene);
+            try
+            {
+                audio?.ReleaseSources();
+                if (campaign != null)
+                    await campaign.PrepareToLeaveAsync();
+                if (!scene.isLoaded || SceneManager.GetActiveScene() != scene)
+                    return;
+                if (HostedBattleAction?.Invoke(scene, restart) == true)
+                    return;
+
+                await TransitionAsync(scene, destination);
+            }
+            catch (Exception error)
+            {
+                Debug.LogError($"BBads transition to '{destination}' failed: {error}");
+            }
+            finally
+            {
+                battleActionPending = false;
+                IsTransitioning = false;
+                if (campaign != null)
+                    campaign.ResumeAfterLeaveAttempt();
+            }
         }
 
         static bool TryLoad(string path)
@@ -194,9 +253,11 @@ namespace Test.Client.BBads
         static void Install()
         {
             IsTransitioning = false;
+            battleActionPending = false;
             ownedScenes.Clear();
             HostedBattleAction = null;
             CreateSceneBackend = CreateUnitySceneBackend;
+            CampaignSaveDirectoryOverride = null;
             SceneManager.sceneLoaded -= InstallSceneButtons;
             SceneManager.sceneLoaded += InstallSceneButtons;
             SceneManager.sceneUnloaded -= OnSceneUnloaded;
@@ -218,8 +279,8 @@ namespace Test.Client.BBads
             if (frame == null || hud.Find(RestartButton) != null)
                 return;
 
-            AddButton(hud, waveText, frame, RestartButton, "Restart", -306f, () => TryRestart());
-            Button exit = AddButton(hud, waveText, frame, ExitButton, "Exit", 306f, () => TryExit());
+            AddButton(hud, waveText, frame, RestartButton, "Restart", -302f, () => TryRestart());
+            Button exit = AddButton(hud, waveText, frame, ExitButton, "Exit", 302f, () => TryExit());
             exit.interactable = HostedBattleAction != null || UnityEngine.Application.CanStreamedLevelBeLoaded(ExitScene);
         }
 
@@ -258,7 +319,7 @@ namespace Test.Client.BBads
             var rect = (RectTransform)buttonObject.transform;
             rect.SetParent(hud, false);
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(216f, 56f);
+            rect.sizeDelta = new Vector2(200f, 54f);
             rect.anchoredPosition = new Vector2(x, frame != null ? frame.rectTransform.anchoredPosition.y : 0f);
 
             var background = buttonObject.GetComponent<Image>();

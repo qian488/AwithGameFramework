@@ -13,8 +13,8 @@ namespace BBads.Combat.Diagnostics
     {
         [SerializeField] CombatWorld world;
         [SerializeField] KeyCode toggleKey = KeyCode.F1;
-        [SerializeField] bool visible = true;
-        [SerializeField] Rect windowRect = new Rect(12f, 12f, 330f, 0f);
+        [SerializeField] bool visible = false;
+        [SerializeField] Rect windowRect = new Rect(12f, 58f, 330f, 0f);
 
         static readonly float[] TimeScales = { 0f, 0.25f, 0.5f, 1f, 2f };
         static readonly string[] TimeScaleLabels = { "Pause", "0.25x", "0.5x", "1x", "2x" };

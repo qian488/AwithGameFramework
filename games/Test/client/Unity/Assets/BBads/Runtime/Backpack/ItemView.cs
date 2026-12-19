@@ -1,6 +1,7 @@
-using BBads.Quality;
+using System;
 using System.Collections.Generic;
 using BBads.Data;
+using BBads.Quality;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.UI;
@@ -15,9 +16,16 @@ namespace BBads.Backpack
     }
 
     [DisallowMultipleComponent]
-    public sealed class ItemView : MonoBehaviour, IBeginDragHandler, IDragHandler, IEndDragHandler
+    public sealed class ItemView : MonoBehaviour,
+        IBeginDragHandler, IDragHandler, IEndDragHandler,
+        IPointerEnterHandler, IPointerExitHandler, IPointerClickHandler
     {
         const string DefaultSlotCellSpriteResourcePath = "BBads/Items/Bag_Slot";
+        const float DragLiftScale = 1.06f;
+        const int MaxChargePips = 8;
+
+        static readonly Dictionary<string, Sprite> SpriteCache =
+            new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
 
         [SerializeField] RectTransform rectTransform;
         [SerializeField] Image frameImage;
@@ -32,6 +40,7 @@ namespace BBads.Backpack
         int sourceId;
         Vector2 targetPosition;
         bool hasTarget;
+        float layoutScale = 1f;
         int? dragPointerId;
         bool presentationLocked;
         float displayedActivation;
@@ -48,6 +57,23 @@ namespace BBads.Backpack
         Color frameBaseColor = Color.white;
         Color iconBaseColor = Color.white;
         Color progressBaseColor = Color.white;
+        bool isDragging;
+        bool trayMergeHighlighted;
+        bool unlinkedWarning;
+        float unlinkedPulseClock;
+        float invalidShakeRemaining;
+        float invalidShakeDuration;
+        float currentChargeValue;
+        float requiredChargeValue;
+        RectTransform chargePipRoot;
+        readonly List<Image> chargePipFills = new List<Image>();
+        readonly List<Image> chargePipBacks = new List<Image>();
+        Image unlinkedBadge;
+        static readonly Color InvalidDropColor = new Color32(0xFF, 0x5C, 0x57, 255);
+        static readonly Color TrayMergeTintColor = new Color32(0xFF, 0xD4, 0x66, 255);
+        static readonly Color PipFilledColor = new Color32(0xFF, 0xEB, 0x6B, 255);
+        static readonly Color PipEmptyColor = new Color32(0x1E, 0x24, 0x30, 215);
+        static readonly Color UnlinkedBadgeColor = new Color32(0xFF, 0xB8, 0x45, 235);
 
         public ItemDefinition Definition => definition;
         public ItemViewOrigin Origin => origin;
@@ -99,16 +125,24 @@ namespace BBads.Backpack
             }
 
             ConfigureSlotCells(value, cellSize, cellGap, isSlot);
+            ConfigureChargePips(value);
+            SetUnlinkedWarning(false);
+            SetTrayMergeHighlight(false);
 
             SetCooldown(0f, 0f);
             displayedActivation = 0f;
             targetActivation = 0f;
+            currentChargeValue = 0f;
+            requiredChargeValue = value != null ? value.fishCost : 0f;
             activationWrapping = false;
             activationResetPending = false;
             SetActivation(0f, value != null ? value.fishCost : 0f);
             displayedActivation = targetActivation;
             feedbackRemaining = 0f;
+            invalidShakeRemaining = 0f;
+            isDragging = false;
             presentationLocked = false;
+            layoutScale = 1f;
             if (rectTransform != null)
                 rectTransform.localScale = Vector3.one;
         }
@@ -196,6 +230,46 @@ namespace BBads.Backpack
                 rectTransform.anchoredPosition = value;
         }
 
+        internal void SetLayoutScale(float value)
+        {
+            if (Mathf.Approximately(layoutScale, value))
+                return;
+
+            layoutScale = value;
+            if (feedbackRemaining <= 0f && rectTransform != null)
+                rectTransform.localScale = Vector3.one * (layoutScale * (isDragging ? DragLiftScale : 1f));
+        }
+
+        public void SetTrayMergeHighlight(bool active)
+        {
+            if (trayMergeHighlighted == active)
+                return;
+            trayMergeHighlighted = active;
+            if (feedbackRemaining <= 0f)
+                ApplyRestingTint();
+        }
+
+        public void SetUnlinkedWarning(bool unlinked)
+        {
+            bool effective = unlinked && definition != null && definition.type == ItemType.Cat;
+            if (unlinkedWarning == effective && (unlinkedBadge != null || !effective))
+                return;
+            unlinkedWarning = effective;
+            if (effective)
+                EnsureUnlinkedBadge();
+            if (unlinkedBadge != null)
+                unlinkedBadge.gameObject.SetActive(effective);
+            if (feedbackRemaining <= 0f)
+                ApplyRestingTint();
+        }
+
+        public void PlayInvalidDropFeedback()
+        {
+            invalidShakeDuration = 0.24f;
+            invalidShakeRemaining = invalidShakeDuration;
+            BeginFeedback(InvalidDropColor, 2, 0.24f, 0.06f, false);
+        }
+
         public void TickVisual(float deltaTime)
         {
             if (rectTransform == null)
@@ -204,7 +278,27 @@ namespace BBads.Backpack
             if (!dragPointerId.HasValue && !presentationLocked && hasTarget)
             {
                 float t = 1f - Mathf.Exp(-10f * safeDelta);
-                rectTransform.anchoredPosition = Vector2.Lerp(rectTransform.anchoredPosition, targetPosition, t);
+                Vector2 settled = Vector2.Lerp(rectTransform.anchoredPosition, targetPosition, t);
+                if (invalidShakeRemaining > 0f)
+                {
+                    invalidShakeRemaining = Mathf.Max(0f, invalidShakeRemaining - safeDelta);
+                    float norm = invalidShakeDuration > 0f ? invalidShakeRemaining / invalidShakeDuration : 0f;
+                    float shakeX = Mathf.Sin((1f - norm) * Mathf.PI * 5f) * 9f * norm;
+                    settled.x = targetPosition.x + shakeX;
+                    if (invalidShakeRemaining <= 0f)
+                        settled = targetPosition;
+                }
+                rectTransform.anchoredPosition = settled;
+            }
+
+            if (unlinkedWarning && unlinkedBadge != null)
+            {
+                unlinkedPulseClock += safeDelta;
+                float pulse = 0.55f + 0.45f * Mathf.Sin(unlinkedPulseClock * 4.2f);
+                Color badgeColor = UnlinkedBadgeColor;
+                badgeColor.a = Mathf.Lerp(0.45f, 0.95f, pulse);
+                unlinkedBadge.color = badgeColor;
+                unlinkedBadge.rectTransform.localScale = Vector3.one * (0.92f + 0.14f * pulse);
             }
 
             if (definition != null && definition.type == ItemType.Cat && progressFillImage != null)
@@ -291,7 +385,7 @@ namespace BBads.Backpack
             float scaleOffset = visiblePulse * feedbackScale;
             if (feedbackShrinkFirst && normalized < 0.22f)
                 scaleOffset = -Mathf.Sin(normalized / 0.22f * Mathf.PI) * 0.12f;
-            rectTransform.localScale = Vector3.one * (1f + scaleOffset);
+            rectTransform.localScale = Vector3.one * (layoutScale * (1f + scaleOffset));
 
             float tint = visiblePulse * 0.65f;
             if (frameImage != null)
@@ -304,14 +398,148 @@ namespace BBads.Backpack
 
             if (feedbackRemaining > 0f)
                 return;
-            rectTransform.localScale = Vector3.one;
+            rectTransform.localScale = Vector3.one * (layoutScale * (isDragging ? DragLiftScale : 1f));
+            ApplyRestingTint();
+            HideMergeSparkles();
+        }
+
+        void ApplyRestingTint()
+        {
+            Color targetFrame = frameBaseColor;
+            Color targetIcon = iconBaseColor;
+            if (trayMergeHighlighted)
+            {
+                targetFrame = Color.Lerp(frameBaseColor, TrayMergeTintColor, 0.58f);
+                targetIcon = Color.Lerp(iconBaseColor, TrayMergeTintColor, 0.35f);
+            }
+            else if (unlinkedWarning)
+            {
+                targetFrame = frameBaseColor * new Color(0.86f, 0.84f, 0.80f, 1f);
+                targetIcon = iconBaseColor * new Color(0.88f, 0.86f, 0.84f, 1f);
+            }
+
             if (frameImage != null)
-                frameImage.color = frameBaseColor;
+                frameImage.color = targetFrame;
             if (iconImage != null)
-                iconImage.color = iconBaseColor;
+                iconImage.color = targetIcon;
             if (progressFillImage != null)
                 progressFillImage.color = progressBaseColor;
-            HideMergeSparkles();
+        }
+
+        void ConfigureChargePips(ItemDefinition value)
+        {
+            bool showPips = value != null && value.type == ItemType.Cat && value.fishCost >= 1f;
+            if (!showPips)
+            {
+                if (chargePipRoot != null)
+                    chargePipRoot.gameObject.SetActive(false);
+                return;
+            }
+
+            EnsureChargePipRoot();
+            int pipCount = Mathf.Clamp(Mathf.CeilToInt(value.fishCost), 1, MaxChargePips);
+            while (chargePipFills.Count < pipCount)
+                AddChargePipSegment();
+
+            float totalWidth = Mathf.Max(28f, (rectTransform != null ? rectTransform.sizeDelta.x : 72f) - 16f);
+            float gap = 3f;
+            float pipWidth = Mathf.Clamp((totalWidth - gap * (pipCount - 1)) / pipCount, 6f, 20f);
+            float usedWidth = pipWidth * pipCount + gap * (pipCount - 1);
+            float startX = -usedWidth * 0.5f + pipWidth * 0.5f;
+
+            for (int i = 0; i < chargePipBacks.Count; i++)
+            {
+                bool active = i < pipCount;
+                chargePipBacks[i].gameObject.SetActive(active);
+                if (!active)
+                    continue;
+                RectTransform backRect = chargePipBacks[i].rectTransform;
+                backRect.sizeDelta = new Vector2(pipWidth, 7f);
+                backRect.anchoredPosition = new Vector2(startX + i * (pipWidth + gap), 0f);
+            }
+
+            chargePipRoot.gameObject.SetActive(true);
+            RefreshChargePipVisuals();
+        }
+
+        void EnsureChargePipRoot()
+        {
+            if (chargePipRoot != null)
+                return;
+            var rootObj = new GameObject("ChargePips", typeof(RectTransform));
+            rootObj.layer = gameObject.layer;
+            chargePipRoot = (RectTransform)rootObj.transform;
+            chargePipRoot.SetParent(transform, false);
+            chargePipRoot.anchorMin = new Vector2(0.5f, 0f);
+            chargePipRoot.anchorMax = new Vector2(0.5f, 0f);
+            chargePipRoot.pivot = new Vector2(0.5f, 0f);
+            chargePipRoot.anchoredPosition = new Vector2(0f, 6f);
+            chargePipRoot.sizeDelta = new Vector2(64f, 10f);
+        }
+
+        void AddChargePipSegment()
+        {
+            var backObj = new GameObject($"Pip_{chargePipBacks.Count}", typeof(RectTransform), typeof(Image));
+            backObj.layer = gameObject.layer;
+            Image back = backObj.GetComponent<Image>();
+            back.rectTransform.SetParent(chargePipRoot, false);
+            back.color = PipEmptyColor;
+            back.raycastTarget = false;
+
+            var fillObj = new GameObject("Fill", typeof(RectTransform), typeof(Image));
+            fillObj.layer = gameObject.layer;
+            Image fill = fillObj.GetComponent<Image>();
+            fill.rectTransform.SetParent(back.rectTransform, false);
+            fill.rectTransform.anchorMin = Vector2.zero;
+            fill.rectTransform.anchorMax = Vector2.one;
+            fill.rectTransform.offsetMin = new Vector2(1f, 1f);
+            fill.rectTransform.offsetMax = new Vector2(-1f, -1f);
+            fill.color = PipFilledColor;
+            fill.raycastTarget = false;
+
+            chargePipBacks.Add(back);
+            chargePipFills.Add(fill);
+        }
+
+        void RefreshChargePipVisuals()
+        {
+            if (chargePipRoot == null || !chargePipRoot.gameObject.activeSelf || requiredChargeValue <= 0f)
+                return;
+
+            int pipCount = Mathf.Clamp(Mathf.CeilToInt(requiredChargeValue), 1, chargePipFills.Count);
+            float chargeUnits = Mathf.Clamp(currentChargeValue, 0f, requiredChargeValue);
+            float unitsPerPip = requiredChargeValue / pipCount;
+            for (int i = 0; i < pipCount; i++)
+            {
+                float fillRatio = Mathf.Clamp01((chargeUnits - i * unitsPerPip) / Mathf.Max(0.001f, unitsPerPip));
+                Image fill = chargePipFills[i];
+                if (fill == null)
+                    continue;
+                fill.enabled = fillRatio > 0.02f;
+                Color c = PipFilledColor;
+                c.a = Mathf.Lerp(0.45f, 1f, fillRatio);
+                fill.color = c;
+            }
+        }
+
+        void EnsureUnlinkedBadge()
+        {
+            if (unlinkedBadge != null)
+                return;
+            var obj = new GameObject("UnlinkedWarning", typeof(RectTransform), typeof(Image));
+            obj.layer = gameObject.layer;
+            unlinkedBadge = obj.GetComponent<Image>();
+            RectTransform rect = unlinkedBadge.rectTransform;
+            rect.SetParent(transform, false);
+            rect.anchorMin = new Vector2(1f, 1f);
+            rect.anchorMax = new Vector2(1f, 1f);
+            rect.pivot = new Vector2(1f, 1f);
+            rect.sizeDelta = new Vector2(14f, 14f);
+            rect.anchoredPosition = new Vector2(-6f, -6f);
+            rect.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            unlinkedBadge.color = UnlinkedBadgeColor;
+            unlinkedBadge.raycastTarget = false;
+            obj.SetActive(false);
         }
 
         void ConfigureMergeSparkles(int count)
@@ -387,6 +615,8 @@ namespace BBads.Backpack
         {
             if (progressFillImage == null || definition == null || definition.type != ItemType.Cat)
                 return;
+            currentChargeValue = Mathf.Max(0f, current);
+            requiredChargeValue = Mathf.Max(0f, required);
             float nextActivation = required > 0f ? Mathf.Clamp01(current / required) : 0f;
             if (nextActivation < targetActivation - 0.001f && displayedActivation > 0.001f)
             {
@@ -394,24 +624,37 @@ namespace BBads.Backpack
                 activationResetPending = false;
             }
             targetActivation = nextActivation;
+            RefreshChargePipVisuals();
         }
 
         public void ResetForPool(RectTransform poolRoot)
         {
             interactionOwner?.CancelItemDrag(this);
+            interactionOwner?.HandleItemPointerExit(this);
             definition = null;
             interactionOwner = null;
             origin = ItemViewOrigin.None;
             sourceId = 0;
             dragPointerId = null;
+            isDragging = false;
+            trayMergeHighlighted = false;
+            unlinkedWarning = false;
+            unlinkedPulseClock = 0f;
+            invalidShakeRemaining = 0f;
             presentationLocked = false;
             hasTarget = false;
             displayedActivation = 0f;
             targetActivation = 0f;
+            currentChargeValue = 0f;
+            requiredChargeValue = 0f;
             activationWrapping = false;
             activationResetPending = false;
             feedbackRemaining = 0f;
             HideMergeSparkles();
+            if (chargePipRoot != null)
+                chargePipRoot.gameObject.SetActive(false);
+            if (unlinkedBadge != null)
+                unlinkedBadge.gameObject.SetActive(false);
             if (rectTransform == null)
                 rectTransform = transform as RectTransform;
             if (rectTransform != null)
@@ -427,7 +670,13 @@ namespace BBads.Backpack
                 origin == ItemViewOrigin.None || !interactionOwner.BeginItemDrag(this))
                 return;
             dragPointerId = eventData.pointerId;
-            rectTransform?.SetAsLastSibling();
+            isDragging = true;
+            invalidShakeRemaining = 0f;
+            if (rectTransform != null)
+            {
+                rectTransform.SetAsLastSibling();
+                rectTransform.localScale = Vector3.one * (layoutScale * DragLiftScale);
+            }
         }
 
         public void OnDrag(PointerEventData eventData)
@@ -441,6 +690,7 @@ namespace BBads.Backpack
                     eventData.pressEventCamera,
                     out Vector3 worldPoint))
                 rectTransform.position = worldPoint;
+            interactionOwner?.PreviewItemDrag(this, eventData);
         }
 
         public void OnEndDrag(PointerEventData eventData)
@@ -448,17 +698,49 @@ namespace BBads.Backpack
             if (dragPointerId != eventData.pointerId)
                 return;
             dragPointerId = null;
+            isDragging = false;
+            if (rectTransform != null && feedbackRemaining <= 0f)
+                rectTransform.localScale = Vector3.one * layoutScale;
             interactionOwner?.EndItemDrag(this, eventData);
+        }
+
+        public void OnPointerEnter(PointerEventData eventData)
+        {
+            if (!dragPointerId.HasValue && !presentationLocked && origin != ItemViewOrigin.None)
+                interactionOwner?.HandleItemPointerEnter(this, eventData);
+        }
+
+        public void OnPointerExit(PointerEventData eventData)
+        {
+            interactionOwner?.HandleItemPointerExit(this);
+        }
+
+        public void OnPointerClick(PointerEventData eventData)
+        {
+            if (eventData != null && eventData.dragging)
+                return;
+            if (!dragPointerId.HasValue && !presentationLocked && origin != ItemViewOrigin.None)
+                interactionOwner?.HandleItemPointerClick(this);
         }
 
         internal void CancelDrag()
         {
             dragPointerId = null;
-            if (hasTarget && rectTransform != null)
-                rectTransform.anchoredPosition = targetPosition;
+            isDragging = false;
+            invalidShakeRemaining = 0f;
+            if (rectTransform != null)
+            {
+                rectTransform.localScale = Vector3.one * layoutScale;
+                if (hasTarget)
+                    rectTransform.anchoredPosition = targetPosition;
+            }
         }
 
-        void OnDisable() => interactionOwner?.CancelItemDrag(this);
+        void OnDisable()
+        {
+            interactionOwner?.CancelItemDrag(this);
+            interactionOwner?.HandleItemPointerExit(this);
+        }
 
         static void GetBounds(IReadOnlyList<Vector2Int> cells, out int minX, out int minY, out int maxX, out int maxY)
         {
@@ -493,13 +775,19 @@ namespace BBads.Backpack
             if (string.IsNullOrWhiteSpace(resourcePath))
                 return null;
             string key = BBadsResource.Key(resourcePath);
+            if (SpriteCache.TryGetValue(key, out Sprite cached) && cached != null)
+                return cached;
             Sprite sprite = key == BBadsArtQuality.BagSlotKey || key == BBadsArtQuality.GangsterIconKey
                 ? BBadsArtQuality.LoadSprite(key)
                 : Resources.Load<Sprite>(key);
+            if (sprite == null)
+            {
+                Sprite[] sprites = Resources.LoadAll<Sprite>(key);
+                sprite = sprites != null && sprites.Length > 0 ? sprites[0] : null;
+            }
             if (sprite != null)
-                return sprite;
-            Sprite[] sprites = Resources.LoadAll<Sprite>(key);
-            return sprites != null && sprites.Length > 0 ? sprites[0] : null;
+                SpriteCache[key] = sprite;
+            return sprite;
         }
     }
 }

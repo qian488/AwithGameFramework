@@ -3,6 +3,7 @@ using System.Linq;
 using BBads.Combat;
 using BBads.Data;
 using Test.Application.BBads.Session;
+using Test.Domain.BBads;
 using UnityEngine;
 using Point = System.Numerics.Vector2;
 
@@ -16,6 +17,8 @@ namespace BBads.Timeline
 
         BBadsSpawnSchedule schedule;
         BBadsBattleClock clock;
+        ScenarioDefinition authoredScenario;
+        ScenarioDefinition campaignScenario;
 
         public event Action<EnemySpawnEvent> EnemySpawnRequested;
         public event Action<ItemSpawnEvent> ItemSpawnRequested;
@@ -46,7 +49,34 @@ namespace BBads.Timeline
         {
             schedule?.Dispose();
             schedule = null;
+            DestroyCampaignScenario();
             scenario = value;
+            authoredScenario = value;
+        }
+
+        internal bool PrepareCampaignStage(BBadsStageDefinition stage)
+        {
+            ScenarioDefinition source = authoredScenario != null ? authoredScenario : scenario;
+            if (source == null)
+                return false;
+
+            var enemies = BBadsCampaignWaves.Build(stage, source.EnemySpawns.Where(spawn => spawn != null)
+                .Select(spawn => new EnemySpawn(spawn.time, spawn.unitId, new Point(spawn.position.x, spawn.position.y))));
+            if (enemies.Count == 0)
+                return false;
+
+            var next = ScriptableObject.CreateInstance<ScenarioDefinition>();
+            next.LoadCampaignData(source, $"campaign_{stage.StageNumber}", enemies.Select(ToEnemySpawnEvent),
+                stage.WaveCount, stage.WaveCount * BBadsCampaignWaves.WaveSeconds,
+                stage.EnemyHealthMultiplier, stage.EnemyAttackMultiplier,
+                stage.IsBossStage, stage.BossUnitId);
+            schedule?.Dispose();
+            schedule = null;
+            authoredScenario = source;
+            DestroyCampaignScenario();
+            campaignScenario = next;
+            scenario = next;
+            return true;
         }
 
         public void Play()
@@ -69,10 +99,7 @@ namespace BBads.Timeline
                     new EnemySpawn(spawn.time, spawn.unitId, new Point(spawn.position.x, spawn.position.y))),
                 scenario.ItemSpawns.Where(spawn => spawn != null).Select(spawn =>
                     new ItemSpawn(spawn.appearTime, spawn.itemId, spawn.placeTime, spawn.x, spawn.y)));
-            schedule.EnemySpawnRequested += spawn => EnemySpawnRequested?.Invoke(new EnemySpawnEvent
-            {
-                time = spawn.Time, unitId = spawn.UnitId, position = new Vector2(spawn.Position.X, spawn.Position.Y)
-            });
+            schedule.EnemySpawnRequested += spawn => EnemySpawnRequested?.Invoke(ToEnemySpawnEvent(spawn));
             schedule.ItemSpawnRequested += spawn => ItemSpawnRequested?.Invoke(new ItemSpawnEvent
             {
                 appearTime = spawn.AppearTime, itemId = spawn.ItemId, placeTime = spawn.PlaceTime,
@@ -85,6 +112,22 @@ namespace BBads.Timeline
         public void ResetRun() => schedule?.ResetRun();
         public void Tick(float deltaTime) => schedule?.Tick(deltaTime);
 
-        void OnDestroy() => schedule?.Dispose();
+        static EnemySpawnEvent ToEnemySpawnEvent(EnemySpawn spawn) => new EnemySpawnEvent
+        {
+            time = spawn.Time, unitId = spawn.UnitId, position = new Vector2(spawn.Position.X, spawn.Position.Y)
+        };
+
+        void DestroyCampaignScenario()
+        {
+            if (campaignScenario != null)
+                Destroy(campaignScenario);
+            campaignScenario = null;
+        }
+
+        void OnDestroy()
+        {
+            schedule?.Dispose();
+            DestroyCampaignScenario();
+        }
     }
 }

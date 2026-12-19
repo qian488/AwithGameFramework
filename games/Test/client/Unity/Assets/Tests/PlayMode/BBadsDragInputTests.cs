@@ -4,9 +4,16 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using AwithGameFrame.Gameplay.Input;
+using BBads.Audio;
 using BBads.Backpack;
+using BBads.Combat;
+using BBads.Data;
 using BBads.Timeline;
+using BBads.UI;
 using NUnit.Framework;
+using Test.Application.BBads;
+using Test.Client.BBads;
+using Test.Domain.BBads;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.SceneManagement;
@@ -97,12 +104,20 @@ namespace Test.Client.Tests
 
             Assert.That(Raycast(fishTarget).gameObject.name, Is.EqualTo("BG"),
                 "empty grid resolves to the scene background graphic");
-            Drag(fish, fishTarget);
+            BeginDrag(fish, fishTarget);
+            Assert.That(card.DropHint, Is.EqualTo("Place here · no adjacent cats"));
+            Assert.That(ActiveDropMarkers(), Is.EqualTo(2));
+            Assert.That(backpack.Model.Items, Is.Empty, "preview leaves the bag untouched");
+            SendMouse(fishTarget, up: true);
             AssertOccupancy("Fish1", FishAnchor);
             Assert.That(backpack.Model.Items.Count, Is.EqualTo(1));
             Assert.That(placements, Is.EqualTo(new[] { BackpackPlacementKind.Place }));
+            Assert.That(ActiveDropMarkers(), Is.Zero);
 
-            Drag(cat, fishTarget);
+            BeginDrag(cat, fishTarget);
+            Assert.That(card.DropHint, Is.EqualTo("Item does not fit here"));
+            Assert.That(ActiveDropMarkers(), Is.EqualTo(2));
+            SendMouse(fishTarget, up: true);
             AssertOccupancy("Fish1", FishAnchor);
             Assert.That(backpack.Model.Items.Count, Is.EqualTo(1));
             Assert.That(backpack.TrayItems.Single().TrayId, Is.EqualTo(catTrayId));
@@ -118,7 +133,12 @@ namespace Test.Client.Tests
         public IEnumerator AdjacentDropsSummonOnceAndReturningFishClearsBothCells()
         {
             Drag(FindItem("Fish1", ItemViewOrigin.Tray), ItemCenter(FishAnchor));
-            Drag(FindItem("CatRocket1", ItemViewOrigin.Tray), ItemCenter(CatAnchor));
+            Vector2 catCenter = ItemCenter(CatAnchor);
+            BeginDrag(FindItem("CatRocket1", ItemViewOrigin.Tray), catCenter);
+            Assert.That(card.DropHint, Is.EqualTo("Place here · charged by 1 fish"));
+            Assert.That(ActiveDropMarkers(), Is.EqualTo(4), "two target cells and two linked fish cells");
+            Assert.That(summons, Is.Empty);
+            SendMouse(catCenter, up: true);
             AssertOccupancy("Fish1", FishAnchor);
             AssertOccupancy("CatRocket1", CatAnchor);
             Assert.That(backpack.TrayItems, Is.Empty);
@@ -143,6 +163,137 @@ namespace Test.Client.Tests
             }));
             yield return new WaitForSeconds(3f);
             Assert.That(summons, Is.EqualTo(new[] { "CatRocket1" }));
+        }
+
+        [UnityTest]
+        public IEnumerator MergePreviewUsesTheUpgradeAndConsumesOneItemOnlyOnDrop()
+        {
+            Assert.That(backpack.TryPlaceNew("Fish1", FishAnchor, out var existing), Is.True);
+            Vector2 target = ItemCenter(FishAnchor);
+            BeginDrag(FindItem("Fish1", ItemViewOrigin.Tray), target);
+            Assert.That(card.DropHint, Is.EqualTo("Merge into Fish Lv.2 · no adjacent cats"));
+            Assert.That(ActiveDropMarkers(), Is.EqualTo(2));
+            Assert.That(backpack.Model.Items[existing.InstanceId], Is.SameAs(existing));
+            Assert.That(backpack.TrayItems.Count, Is.EqualTo(2));
+
+            SendMouse(target, up: true);
+            AssertOccupancy("Fish2", FishAnchor);
+            Assert.That(placements, Is.EqualTo(new[] { BackpackPlacementKind.Merge }));
+            Assert.That(backpack.TrayItems.Single().Definition.id, Is.EqualTo("CatRocket1"));
+            Assert.That(ActiveDropMarkers(), Is.Zero);
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignDeploysPurchasesAndRunsTheFirstTwoDistinctStages()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            Assert.That(hud, Is.Not.Null);
+            ScenarioRunner runner = hud.BoundScenarioRunner;
+            ScenarioDefinition authored = runner.Scenario;
+            int authoredSpawnCount = authored.EnemySpawns.Count;
+            var spawns = new List<EnemySpawnEvent>();
+            runner.EnemySpawnRequested += spawns.Add;
+            backpack.SetAutoPlaceItems(true);
+            hud.SetOverlayOpen(true);
+            Button Button(string name) => hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == name);
+
+            Button("PlacementModeButton").onClick.Invoke();
+            Assert.That(backpack.AutoPlaceItems, Is.True, "scheduled scenario placement has its own setting");
+            Button("BuyBtn_0").onClick.Invoke();
+            Assert.That(hud.Session.Inventory.Count, Is.EqualTo(1));
+            Button("DeployStageBtn").onClick.Invoke();
+            Assert.That(hud.IsOverlayOpen, Is.False);
+            Assert.That(hud.LiveGrantedItemCount, Is.EqualTo(1));
+            Assert.That(backpack.Model.Items, Is.Empty);
+            Assert.That(backpack.TrayItems, Has.Count.EqualTo(1));
+            Assert.That(runner.Scenario.ScenarioId, Is.EqualTo("campaign_1"));
+            Assert.That(hud.BoundCombatWorld.Actors, Is.Empty, "practice actors return to the pool at deployment");
+            Assert.That(hud.DeploySelectedStage(), Is.False, "repeat deploy cannot restart a live stage");
+
+            runner.Tick(11.9f);
+            Assert.That(spawns, Is.Empty, "starter fish and cat have time to arrive");
+            runner.Tick(0.2f);
+            yield return Await(() => hud.BoundCombatWorld.Actors.Any(actor => actor.Camp == UnitCamp.Enemy),
+                "real spawner instantiated the first campaign enemy");
+            CombatActor firstEnemy = hud.BoundCombatWorld.Actors.First(actor => actor.Camp == UnitCamp.Enemy);
+            string firstEnemyId = firstEnemy.Definition.id;
+            float firstEnemyHealth = firstEnemy.Definition.maxHealth;
+            float firstEnemyAttack = firstEnemy.Definition.attack;
+
+            float playback = backpack.Clock.PlaybackSpeed;
+            backpack.Clock.SetPlaybackSpeed(4f);
+            yield return Await(() => !hud.IsCampaignStageActive, "first stage reaches its survival result on the battle clock", 22f);
+            backpack.Clock.SetPlaybackSpeed(playback);
+            Assert.That(spawns, Has.Count.EqualTo(4));
+            Assert.That(summons, Does.Contain("CatRocket1"), "starter fish powered a real summon");
+            Assert.That(hud.Session.GetStageStars(1), Is.GreaterThan(0));
+            Assert.That(hud.Session.CurrentStageNumber, Is.EqualTo(2));
+            yield return null;
+            Assert.That(hud.BoundCombatWorld.Actors, Is.Empty, "completed stage clears its actors before shopping");
+
+            spawns.Clear();
+            hud.SetOverlayOpen(true);
+            Button("DeployStageBtn").onClick.Invoke();
+            Assert.That(runner.Scenario.ScenarioId, Is.EqualTo("campaign_2"));
+            runner.Tick(12.1f);
+            yield return Await(() => hud.BoundCombatWorld.Actors.Any(actor => actor.Camp == UnitCamp.Enemy),
+                "real spawner instantiated the second stage formation");
+            CombatActor nextEnemy = hud.BoundCombatWorld.Actors.First(actor => actor.Camp == UnitCamp.Enemy);
+            Assert.That(nextEnemy.Definition.id, Is.EqualTo(firstEnemyId));
+            Assert.That(nextEnemy.Definition.maxHealth, Is.EqualTo(firstEnemyHealth * 1.08f).Within(0.01f));
+            Assert.That(nextEnemy.Definition.attack, Is.EqualTo(firstEnemyAttack * 1.05f).Within(0.01f));
+
+            runner.Tick(runner.Scenario.Duration);
+            Assert.That(spawns, Has.Count.EqualTo(5));
+            Assert.That(hud.Session.CurrentStageNumber, Is.EqualTo(3));
+            Assert.That(authored.ScenarioId, Is.EqualTo("demo_001"));
+            Assert.That(authored.EnemySpawns, Has.Count.EqualTo(authoredSpawnCount));
+        }
+
+        [UnityTest]
+        public IEnumerator FrostMistSlowsLiveFishUntilBattleTimeExpires()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            BBadsCampaignSession session = hud.Session;
+            for (int stage = 1; stage < 6; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(1f);
+            }
+            hud.SelectStage(6);
+            hud.SetOverlayOpen(true);
+            Text forecast = hud.GetComponentsInChildren<Text>().Single(label => label.name == "StageInfoText");
+            Assert.That(forecast.text, Does.Contain("Frost Mist"));
+            Assert.That(forecast.text, Does.Contain("45s"));
+            Assert.That(forecast.text, Does.Contain("Tide Charge"));
+
+            Assert.That(hud.DeploySelectedStage(), Is.True);
+            Assert.That(backpack.TryPlaceNew("Fish1", FishAnchor, out var fish), Is.True);
+            Text hazard = hud.GetComponentsInChildren<Text>().Single(label => label.name == "ChargeHazardText");
+            Assert.That(hazard.text, Does.Contain("Frost Mist"));
+            Assert.That(backpack.ChargeRate, Is.EqualTo(0.9375f).Within(0.0001f));
+            Assert.That(fish.CooldownRemaining, Is.EqualTo(2.6f).Within(0.0001f));
+
+            float initialProgress = fish.CooldownRemaining;
+            yield return Await(() => fish.CooldownRemaining < initialProgress, "fish accrues Frost Mist progress");
+            Assert.That(initialProgress - fish.CooldownRemaining,
+                Is.EqualTo(backpack.Clock.Delta * 0.9375f).Within(0.001f));
+
+            backpack.Clock.SetPlaybackSpeed(0f);
+            session.Tick(effectSeconds: 0.0, notificationSeconds: 90.0);
+            float pausedProgress = fish.CooldownRemaining;
+            yield return null;
+            Assert.That(session.IsChargeHazardActive(BBadsHazardKind.FrostMist), Is.True);
+            Assert.That(fish.CooldownRemaining, Is.EqualTo(pausedProgress));
+
+            session.Tick(effectSeconds: BBadsCampaignSession.StageHazardDurationSeconds, notificationSeconds: 0.0);
+            yield return Await(() => backpack.ChargeRate == 1f, "expired hazard updates the backpack");
+            Assert.That(hazard.text, Does.Contain("Frost Mist cleared"));
+            backpack.Clock.SetPlaybackSpeed(1f);
+            yield return Await(() => fish.CooldownRemaining < pausedProgress, "fish accrues normal-speed progress");
+            Assert.That(pausedProgress - fish.CooldownRemaining, Is.EqualTo(backpack.Clock.Delta).Within(0.001f));
         }
 
         [UnityTest]
@@ -282,6 +433,87 @@ namespace Test.Client.Tests
             AssertOccupancy("Fish1", FishAnchor);
         }
 
+        [UnityTest]
+        public IEnumerator FishChargedCatEmitsTransferEventsAndHoverInspectionShowsDpsAndChargeDetails()
+        {
+            var transfers = new List<(string FishId, string CatId, float Amount, bool Summoned)>();
+            backpack.FishChargedCat += (fishInst, catInst, amount, summoned) =>
+                transfers.Add((fishInst.Definition.id, catInst.Definition.id, amount, summoned));
+
+            Drag(FindItem("Fish1", ItemViewOrigin.Tray), ItemCenter(FishAnchor));
+            Drag(FindItem("CatRocket1", ItemViewOrigin.Tray), ItemCenter(CatAnchor));
+
+            // Hover and click inspection without dragging.
+            var placedCat = FindItem("CatRocket1", ItemViewOrigin.Grid);
+            var pointerData = new PointerEventData(eventSystem) { position = ScreenCenter(placedCat.RectTransform) };
+            placedCat.OnPointerEnter(pointerData);
+            Assert.That(card.gameObject.activeInHierarchy, Is.True);
+            Assert.That(card.DetailSummary, Does.Contain("DPS"));
+            placedCat.OnPointerExit(pointerData);
+            Assert.That(card.gameObject.activeInHierarchy, Is.False);
+
+            var placedFish = FindItem("Fish1", ItemViewOrigin.Grid);
+            var fishPointer = new PointerEventData(eventSystem) { position = ScreenCenter(placedFish.RectTransform) };
+            placedFish.OnPointerClick(fishPointer);
+            Assert.That(card.gameObject.activeInHierarchy, Is.True);
+            Assert.That(card.DetailSummary, Does.Contain("+1 charge/cycle"));
+            placedFish.OnPointerClick(fishPointer);
+            Assert.That(card.gameObject.activeInHierarchy, Is.False);
+
+            yield return Await(() => transfers.Any(t => t.Summoned),
+                "adjacent fish emits FishChargedCat and triggers summon", 8f);
+            Assert.That(transfers.First().FishId, Is.EqualTo("Fish1"));
+            Assert.That(transfers.First().CatId, Is.EqualTo("CatRocket1"));
+            Assert.That(transfers.First().Amount, Is.GreaterThan(0f));
+            Assert.That(transfers.Any(t => t.Summoned), Is.True);
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignCombatStatsScaleLiveSummonedUnitsAndTeardownLeaksZeroAudioSources()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            var csv = Object.FindFirstObjectByType<CsvRuntimeData>();
+            Assert.That(hud, Is.Not.Null);
+            Assert.That(csv, Is.Not.Null);
+            Assert.That(csv.Units.TryGet("CatRocket1", out UnitDefinition baseCat), Is.True);
+
+            Assert.That(hud.Session.TryGrantBonusItem("iron_crate", toReserve: false, out _, out _), Is.True);
+            Assert.That(hud.Session.TryGrantBonusItem("aegis_bell", toReserve: false, out _, out _), Is.True);
+            Assert.That(hud.Session.TryGrantBonusItem("cat_rocket", toReserve: false, out _, out _), Is.True);
+            BBadsUnitCombatModifiers expectedMods = hud.Session.GetPlayerUnitCombatModifiers();
+            Assert.That(expectedMods.AttackMultiplier, Is.GreaterThan(1.5f));
+            Assert.That(expectedMods.HealthMultiplier, Is.GreaterThan(1.5f));
+            Assert.That(expectedMods.Armor, Is.GreaterThan(10f));
+
+            // Route granted campaign items to the tray so the test can place a fresh Fish1 + CatRocket1 pair cleanly.
+            hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "PlacementModeButton")
+                .onClick.Invoke();
+
+            Assert.That(hud.DeploySelectedStage(), Is.True);
+            Assert.That(backpack.TryPlaceNew("Fish1", FishAnchor, out _), Is.True);
+            Assert.That(backpack.TryPlaceNew("CatRocket1", CatAnchor, out _), Is.True);
+
+            var audio = BBadsBattleAudio.FindForScene(presenter.gameObject.scene);
+            Assert.That(audio, Is.Not.Null);
+            audio.PlayPickup();
+
+            backpack.Clock.SetPlaybackSpeed(3f);
+            yield return Await(() => hud.BoundCombatWorld.Actors.Any(a => a.Camp == UnitCamp.Player && a.Definition.id == "CatRocket1"),
+                "campaign stage summons scaled player cat unit", 8f);
+            CombatActor summonedCat = hud.BoundCombatWorld.Actors.First(a => a.Camp == UnitCamp.Player && a.Definition.id == "CatRocket1");
+            Assert.That(summonedCat.Definition.attack,
+                Is.EqualTo(baseCat.attack * expectedMods.AttackMultiplier).Within(0.05f));
+            Assert.That(summonedCat.Definition.maxHealth,
+                Is.EqualTo(baseCat.maxHealth * expectedMods.HealthMultiplier).Within(0.05f));
+            Assert.That(summonedCat.Armor, Is.EqualTo(expectedMods.Armor).Within(0.01f));
+
+            yield return SceneManager.LoadSceneAsync(BBadsSceneActions.ExitScene, LoadSceneMode.Single);
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "BBads battle audio and HUD must not leak AudioSource instances on scene teardown.");
+        }
+
         void SetFocus(bool focused)
         {
             presenter.SendMessage("OnApplicationFocus", focused, SendMessageOptions.DontRequireReceiver);
@@ -316,8 +548,12 @@ namespace Test.Client.Tests
             Assert.That(summons, Is.Empty, stage);
             Assert.That(placements, Is.Empty, stage);
             Assert.That(card.gameObject.activeInHierarchy, Is.False, stage);
+            Assert.That(ActiveDropMarkers(), Is.Zero, stage);
             Assert.That(Vector2.Distance(ScreenCenter(fish.RectTransform), start), Is.LessThan(1f), stage);
         }
+
+        int ActiveDropMarkers() => presenter.GetComponentsInChildren<Image>().Count(image =>
+            image.name.StartsWith("DropPreview_", StringComparison.Ordinal) && !image.raycastTarget);
 
         void Drag(ItemView item, Vector2 target)
         {

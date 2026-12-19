@@ -82,6 +82,36 @@ namespace Test.Application.Tests
         }
 
         [Test]
+        public void FrostMistUsesBattleTimeAndLeavesTideChargeAfterExpiration()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun();
+            for (int stage = 1; stage < 6; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(1f);
+            }
+
+            Assert.That(session.CurrentStage.Hazard, Is.EqualTo(BBadsHazardKind.FrostMist));
+            Assert.That(BBadsCampaignSession.GetChargeRateHazardAdjustment(session.CurrentStage),
+                Is.EqualTo(-0.0625f));
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("fish_koi", toReserve: false, out _, out _), Is.True);
+            float normalRate = session.ChargeRate;
+            Assert.That(normalRate, Is.GreaterThan(1.32f), "two Tide items activate the charge synergy");
+            Assert.That(session.BeginStageCombat(), Is.True);
+            Assert.That(session.ChargeRate, Is.EqualTo(normalRate - 0.0625f).Within(0.0001f));
+
+            session.Tick(effectSeconds: 0.0, notificationSeconds: 90.0);
+            Assert.That(session.IsChargeHazardActive(BBadsHazardKind.FrostMist), Is.True);
+            session.Tick(effectSeconds: 44.9, notificationSeconds: 0.0);
+            Assert.That(session.IsChargeHazardActive(BBadsHazardKind.FrostMist), Is.True);
+            session.Tick(effectSeconds: 0.11, notificationSeconds: 0.0);
+            Assert.That(session.IsChargeHazardActive(BBadsHazardKind.FrostMist), Is.False);
+            Assert.That(session.ChargeRate, Is.EqualTo(normalRate).Within(0.0001f));
+        }
+
+        [Test]
         public void ShopOperationsSupportBuyLockRefreshSellExpandAndNotifications()
         {
             BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
@@ -245,6 +275,82 @@ namespace Test.Application.Tests
             Assert.That(reloaded.HasActiveRun, Is.False);
             Assert.That(reloaded.IsEndlessUnlocked, Is.True);
             Assert.That(reloaded.BestEndlessWave, Is.EqualTo(5));
+        }
+
+        [Test]
+        public void PlayerUnitCombatModifiersReflectBonusesAndAllFiveStageHazards()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(startStage: 1, seed: 4242u);
+
+            BBadsUnitCombatModifiers baseline = session.GetPlayerUnitCombatModifiers();
+            Assert.That(baseline.AttackMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(baseline.HealthMultiplier, Is.EqualTo(1f).Within(0.001f));
+            Assert.That(baseline.Armor, Is.EqualTo(0f).Within(0.001f));
+            Assert.That(session.TryGetActiveStageHazard(out _, out _), Is.False);
+
+            // Grant two Iron Bastion items to verify Attack/HP/Armor scaling.
+            Assert.That(session.TryGrantBonusItem("iron_crate", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("aegis_bell", toReserve: false, out _, out _), Is.True);
+            BBadsUnitCombatModifiers boosted = session.GetPlayerUnitCombatModifiers();
+            Assert.That(boosted.AttackMultiplier, Is.GreaterThan(1.25f));
+            Assert.That(boosted.HealthMultiplier, Is.GreaterThan(1.50f));
+            Assert.That(boosted.Armor, Is.GreaterThanOrEqualTo(13f));
+
+            // Advance through campaign stages to verify all 5 hazard kinds expose active countdown & stat effects.
+            var seenHazards = new HashSet<BBadsHazardKind>();
+            for (int stage = 1; stage <= 11; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                BBadsHazardKind expected = session.CurrentStage.Hazard;
+                if (expected != BBadsHazardKind.None)
+                {
+                    seenHazards.Add(expected);
+                    Assert.That(session.TryGetActiveStageHazard(out BBadsHazardKind active, out double remaining), Is.True);
+                    Assert.That(active, Is.EqualTo(expected));
+                    Assert.That(remaining, Is.EqualTo(BBadsCampaignSession.StageHazardDurationSeconds).Within(0.01));
+
+                    BBadsUnitCombatModifiers duringHazard = session.GetPlayerUnitCombatModifiers();
+                    switch (expected)
+                    {
+                        case BBadsHazardKind.IronFortification:
+                            Assert.That(duringHazard.AttackMultiplier, Is.LessThan(boosted.AttackMultiplier));
+                            break;
+                        case BBadsHazardKind.FrenzySwarm:
+                            Assert.That(duringHazard.Armor, Is.LessThan(boosted.Armor));
+                            break;
+                        case BBadsHazardKind.VenomSpore:
+                            Assert.That(duringHazard.AttackMultiplier, Is.LessThan(boosted.AttackMultiplier));
+                            Assert.That(duringHazard.HealthMultiplier, Is.LessThan(boosted.HealthMultiplier));
+                            break;
+                        case BBadsHazardKind.FrostMist:
+                            Assert.That(duringHazard.ChargeRate, Is.LessThan(boosted.ChargeRate));
+                            break;
+                        case BBadsHazardKind.ThunderStorm:
+                            Assert.That(duringHazard.ChargeRate, Is.GreaterThan(boosted.ChargeRate));
+                            Assert.That(duringHazard.HealthMultiplier, Is.LessThan(boosted.HealthMultiplier));
+                            break;
+                    }
+
+                    session.Tick(15.0);
+                    Assert.That(session.TryGetActiveStageHazard(out active, out remaining), Is.True);
+                    Assert.That(remaining, Is.EqualTo(30.0).Within(0.05));
+
+                    session.Tick(31.0);
+                    Assert.That(session.TryGetActiveStageHazard(out _, out _), Is.False);
+                }
+
+                session.CompleteStageVictory(remainingHullRatio: 0.95f);
+            }
+
+            Assert.That(seenHazards, Is.EquivalentTo(new[]
+            {
+                BBadsHazardKind.FrenzySwarm,
+                BBadsHazardKind.IronFortification,
+                BBadsHazardKind.FrostMist,
+                BBadsHazardKind.VenomSpore,
+                BBadsHazardKind.ThunderStorm
+            }));
         }
     }
 }

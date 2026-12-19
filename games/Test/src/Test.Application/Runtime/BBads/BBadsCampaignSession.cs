@@ -54,6 +54,26 @@ namespace Test.Application.BBads
         public int ActiveEffectCount { get; }
     }
 
+    public sealed class BBadsUnitCombatModifiers
+    {
+        public BBadsUnitCombatModifiers(
+            float attackMultiplier,
+            float healthMultiplier,
+            float armor,
+            float chargeRate)
+        {
+            AttackMultiplier = attackMultiplier;
+            HealthMultiplier = healthMultiplier;
+            Armor = armor;
+            ChargeRate = chargeRate;
+        }
+
+        public float AttackMultiplier { get; }
+        public float HealthMultiplier { get; }
+        public float Armor { get; }
+        public float ChargeRate { get; }
+    }
+
     public sealed class BBadsOwnedItemData
     {
         public int InstanceId { get; set; }
@@ -102,6 +122,7 @@ namespace Test.Application.BBads
     public sealed class BBadsCampaignSession
     {
         public const int SaveSchemaVersion = 1;
+        public const double StageHazardDurationSeconds = 45.0;
         private const int DefaultSaveSlot = 0;
 
         private const string TalentModifierSource = "talent";
@@ -109,6 +130,13 @@ namespace Test.Application.BBads
         private const string SynergyModifierSource = "synergy";
         private const string SynergyEffectTag = "synergy";
         private const string HazardEffectTag = "hazard";
+        private const string FrostMistEffectId = "hazard_frost_mist";
+        private const string IronFortificationEffectId = "hazard_iron_fortification";
+        private const string FrenzySwarmEffectId = "hazard_frenzy_swarm";
+        private const string VenomSporeEffectId = "hazard_venom_spore";
+        private const string ThunderStormEffectId = "hazard_thunder_storm";
+        public const float BaselineUnitAttackPower = 20f;
+        public const float BaselineUnitMaxHealth = 100f;
 
         private readonly VersionedSaveService<BBadsCampaignSaveData> saveService;
         private readonly Dictionary<int, int> stageStars = new Dictionary<int, int>();
@@ -152,6 +180,7 @@ namespace Test.Application.BBads
         public int Gold { get; private set; }
         public float HullCurrent { get; private set; }
         public float HullMax => Stats.GetValue(BBadsStatKeys.BaseHullMax, BBadsCampaignRules.BaseHullPoints);
+        public float ChargeRate => Stats.GetValue(BBadsStatKeys.ChargeRate, 1f);
         public int BagExpansionCount { get; private set; }
         public int BagCapacity => BBadsCampaignRules.ComputeEffectiveBagCapacity(BagExpansionCount, GetTalentRank(BBadsTalentKind.BagCapacity));
         public int UsedBagSlots => BBadsCampaignRules.ComputeUsedBagSlots(inventory);
@@ -211,6 +240,10 @@ namespace Test.Application.BBads
         }
 
         public Task<SaveMetadata> SaveAsync(string description = "", CancellationToken cancellationToken = default)
+            => SaveAfterAsync(Task.CompletedTask, description, cancellationToken);
+
+        public Task<SaveMetadata> SaveAfterAsync(Task previous, string description = "",
+            CancellationToken cancellationToken = default)
         {
             if (saveService == null)
             {
@@ -221,7 +254,14 @@ namespace Test.Application.BBads
             string label = string.IsNullOrWhiteSpace(description)
                 ? string.Format(CultureInfo.InvariantCulture, "Stage {0} | Stars {1} | Best Endless {2}", CurrentStageNumber, TotalEarnedStars, BestEndlessWave)
                 : description;
-            return saveService.SaveAsync(DefaultSaveSlot, snapshot, label, cancellationToken);
+            return SaveCapturedAsync(previous, snapshot, label, cancellationToken);
+        }
+
+        private async Task<SaveMetadata> SaveCapturedAsync(Task previous, BBadsCampaignSaveData snapshot, string label,
+            CancellationToken cancellationToken)
+        {
+            await previous.ConfigureAwait(false);
+            return await saveService.SaveAsync(DefaultSaveSlot, snapshot, label, cancellationToken).ConfigureAwait(false);
         }
 
         public int GetStageStars(int stageNumber)
@@ -822,16 +862,80 @@ namespace Test.Application.BBads
             StatusEffects.Apply(spec, stacks, sourceId);
         }
 
-        public void Tick(double deltaSeconds)
+        public void Tick(double deltaSeconds) => Tick(deltaSeconds, deltaSeconds);
+
+        public void Tick(double effectSeconds, double notificationSeconds)
         {
-            if (deltaSeconds <= 0.0)
+            if (effectSeconds > 0.0)
+                StatusEffects.Tick(effectSeconds);
+            if (notificationSeconds > 0.0)
+                Notifications.Tick(notificationSeconds);
+        }
+
+        public static float GetChargeRateHazardAdjustment(BBadsStageDefinition stage)
+        {
+            if (stage == null || stage.HazardIntensity <= 0f)
+                return 0f;
+
+            return stage.Hazard switch
             {
-                return;
+                BBadsHazardKind.FrostMist => -0.25f * stage.HazardIntensity,
+                BBadsHazardKind.ThunderStorm => 0.15f * stage.HazardIntensity,
+                _ => 0f
+            };
+        }
+
+        public bool IsChargeHazardActive(BBadsHazardKind hazard) => hazard switch
+        {
+            BBadsHazardKind.FrostMist => StatusEffects.Has(FrostMistEffectId),
+            BBadsHazardKind.ThunderStorm => StatusEffects.Has(ThunderStormEffectId),
+            _ => false
+        };
+
+        public bool TryGetActiveStageHazard(out BBadsHazardKind hazard, out double remainingSeconds)
+        {
+            IReadOnlyList<ActiveStatusEffect> effects = StatusEffects.GetAll();
+            for (int i = 0; i < effects.Count; i++)
+            {
+                ActiveStatusEffect effect = effects[i];
+                if (effect == null || effect.Spec == null)
+                {
+                    continue;
+                }
+
+                BBadsHazardKind matched = ResolveHazardKind(effect.Spec.Id);
+                if (matched != BBadsHazardKind.None)
+                {
+                    hazard = matched;
+                    remainingSeconds = Math.Max(0.0, effect.RemainingSeconds);
+                    return true;
+                }
             }
 
-            StatusEffects.Tick(deltaSeconds);
-            Notifications.Tick(deltaSeconds);
+            hazard = BBadsHazardKind.None;
+            remainingSeconds = 0.0;
+            return false;
         }
+
+        public BBadsUnitCombatModifiers GetPlayerUnitCombatModifiers()
+        {
+            BBadsCombatStatsSnapshot snapshot = GetEffectiveCombatSnapshot();
+            float attackMultiplier = Math.Clamp(snapshot.AttackPower / BaselineUnitAttackPower, 0.35f, 4.0f);
+            float healthMultiplier = Math.Clamp(snapshot.MaxHealth / BaselineUnitMaxHealth, 0.40f, 4.0f);
+            float armor = Math.Max(0f, snapshot.Armor);
+            float chargeRate = Math.Clamp(snapshot.ChargeRate, 0.25f, 4.0f);
+            return new BBadsUnitCombatModifiers(attackMultiplier, healthMultiplier, armor, chargeRate);
+        }
+
+        private static BBadsHazardKind ResolveHazardKind(string effectId) => effectId switch
+        {
+            FrostMistEffectId => BBadsHazardKind.FrostMist,
+            IronFortificationEffectId => BBadsHazardKind.IronFortification,
+            FrenzySwarmEffectId => BBadsHazardKind.FrenzySwarm,
+            VenomSporeEffectId => BBadsHazardKind.VenomSpore,
+            ThunderStormEffectId => BBadsHazardKind.ThunderStorm,
+            _ => BBadsHazardKind.None
+        };
 
         public BBadsCombatStatsSnapshot GetEffectiveCombatSnapshot()
         {
@@ -847,7 +951,7 @@ namespace Test.Application.BBads
             return new BBadsCombatStatsSnapshot(
                 Stats.GetValue(BBadsStatKeys.AttackPower, 20f),
                 Stats.GetValue(BBadsStatKeys.MaxHealth, 100f),
-                Stats.GetValue(BBadsStatKeys.ChargeRate, 1f),
+                ChargeRate,
                 Stats.GetValue(BBadsStatKeys.Armor, 0f),
                 Stats.GetValue(BBadsStatKeys.GoldGain, 1f),
                 Stats.GetValue(BBadsStatKeys.BaseHullMax, BBadsCampaignRules.BaseHullPoints),
@@ -903,7 +1007,8 @@ namespace Test.Application.BBads
             {
                 BBadsRunCheckpointData cp = data.ActiveCheckpoint;
                 HasActiveRun = true;
-                InIntermission = cp.InIntermission;
+                // A checkpoint stores the loadout and economy, while the scene owns the live battle.
+                InIntermission = true;
                 RunSeed = cp.Seed == 0 ? 1001u : cp.Seed;
                 CurrentStageNumber = Math.Clamp(cp.CurrentStage, 1, Math.Max(1, HighestUnlockedStage));
                 Gold = Math.Max(0, cp.Gold);
@@ -948,10 +1053,6 @@ namespace Test.Application.BBads
 
                 RecalculateStats(announceSynergyChanges: false);
                 HullCurrent = cp.HullCurrent > 0f ? Math.Min(HullMax, cp.HullCurrent) : HullMax;
-                if (!InIntermission)
-                {
-                    ApplyStageHazardEffect(CurrentStage);
-                }
             }
             else
             {
@@ -992,12 +1093,12 @@ namespace Test.Application.BBads
                     Seed = RunSeed,
                     CurrentStage = CurrentStageNumber,
                     Gold = Gold,
-                    HullCurrent = HullCurrent,
+                    HullCurrent = InIntermission ? HullCurrent : HullMax,
                     BagExpansionCount = BagExpansionCount,
                     NextInstanceId = nextInstanceId,
                     RollCounter = shop != null ? shop.RollCounter : 1,
                     RefreshCountThisIntermission = shop != null ? shop.RefreshCountThisIntermission : 0,
-                    InIntermission = InIntermission
+                    InIntermission = true
                 };
 
                 for (int i = 0; i < inventory.Count; i++)
@@ -1167,20 +1268,20 @@ namespace Test.Application.BBads
             {
                 case BBadsHazardKind.FrostMist:
                     spec = new StatusEffectSpec(
-                        "hazard_frost_mist",
-                        durationSeconds: 45.0,
+                        FrostMistEffectId,
+                        durationSeconds: StageHazardDurationSeconds,
                         maxStacks: 1,
                         stackPolicy: StatusStackPolicy.RefreshDuration,
                         tags: new[] { HazardEffectTag, "debuff", "frost" },
                         modifiersPerStack: new[]
                         {
-                            new StatModifier("charge_chill", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, -0.25f * intensity)
+                            new StatModifier("charge_chill", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, GetChargeRateHazardAdjustment(stage))
                         });
                     break;
                 case BBadsHazardKind.IronFortification:
                     spec = new StatusEffectSpec(
-                        "hazard_iron_fortification",
-                        durationSeconds: 45.0,
+                        IronFortificationEffectId,
+                        durationSeconds: StageHazardDurationSeconds,
                         maxStacks: 1,
                         stackPolicy: StatusStackPolicy.RefreshDuration,
                         tags: new[] { HazardEffectTag, "debuff", "fortified" },
@@ -1191,8 +1292,8 @@ namespace Test.Application.BBads
                     break;
                 case BBadsHazardKind.FrenzySwarm:
                     spec = new StatusEffectSpec(
-                        "hazard_frenzy_swarm",
-                        durationSeconds: 45.0,
+                        FrenzySwarmEffectId,
+                        durationSeconds: StageHazardDurationSeconds,
                         maxStacks: 1,
                         stackPolicy: StatusStackPolicy.RefreshDuration,
                         tags: new[] { HazardEffectTag, "debuff", "swarm" },
@@ -1203,8 +1304,8 @@ namespace Test.Application.BBads
                     break;
                 case BBadsHazardKind.VenomSpore:
                     spec = new StatusEffectSpec(
-                        "hazard_venom_spore",
-                        durationSeconds: 45.0,
+                        VenomSporeEffectId,
+                        durationSeconds: StageHazardDurationSeconds,
                         maxStacks: 1,
                         stackPolicy: StatusStackPolicy.RefreshDuration,
                         tags: new[] { HazardEffectTag, "debuff", "venom" },
@@ -1216,14 +1317,14 @@ namespace Test.Application.BBads
                     break;
                 case BBadsHazardKind.ThunderStorm:
                     spec = new StatusEffectSpec(
-                        "hazard_thunder_storm",
-                        durationSeconds: 45.0,
+                        ThunderStormEffectId,
+                        durationSeconds: StageHazardDurationSeconds,
                         maxStacks: 1,
                         stackPolicy: StatusStackPolicy.RefreshDuration,
                         tags: new[] { HazardEffectTag, "debuff", "storm" },
                         modifiersPerStack: new[]
                         {
-                            new StatModifier("charge_surge", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, 0.15f * intensity),
+                            new StatModifier("charge_surge", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, GetChargeRateHazardAdjustment(stage)),
                             new StatModifier("hp_shock", BBadsStatKeys.MaxHealth, StatModifierMode.PercentAdd, -0.16f * intensity)
                         });
                     break;

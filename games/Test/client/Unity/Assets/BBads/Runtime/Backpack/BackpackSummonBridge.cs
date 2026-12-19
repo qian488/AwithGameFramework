@@ -30,6 +30,6 @@ namespace BBads.Backpack
                 backpack.SummonRequested -= Spawn;
         }
 
-        void Spawn(string unitId, Vector2 position) => combatSpawner?.Spawn(unitId, position);
+        void Spawn(string unitId, Vector2 position) => combatSpawner?.SpawnPlayerSummon(unitId, position);
     }
 }

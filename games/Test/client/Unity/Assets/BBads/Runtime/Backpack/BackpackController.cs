@@ -77,17 +77,81 @@ namespace BBads.Backpack
         public event Action<BackpackPlacementResult> PlacementCompleted;
         public event Action<BackpackItemInstance> FishCycleCompleted;
         public event Action<BackpackItemInstance, bool> CatChargeChanged;
+        public event Action<BackpackItemInstance, BackpackItemInstance, float, bool> FishChargedCat;
 
         public BackpackGridModel Model => EnsureModel();
         public IReadOnlyList<BackpackTrayItem> TrayItems => trayItems;
         public bool AutoPlaceItems => autoPlaceItems;
         public bool AutoMergeItems => autoMergeItems;
+        internal ItemCatalog ItemCatalog => itemCatalog;
+        internal float ChargeRate { get; set; } = 1f;
+        internal string ActiveChargeHazardName { get; set; } = string.Empty;
         public BBadsBattleClock Clock { get; private set; }
         internal void SetClock(BBadsBattleClock value) => Clock = value;
 
         public void SetItemCatalog(ItemCatalog value) => itemCatalog = value;
         public void SetAutoPlaceItems(bool value) => autoPlaceItems = value;
         public void SetAutoMergeItems(bool value) => autoMergeItems = value;
+
+        internal bool CanMergeOnGrid(
+            ItemViewOrigin origin, int sourceId, int targetInstanceId, out ItemDefinition next)
+        {
+            next = null;
+            if (origin == ItemViewOrigin.Grid)
+                return Model.CanMerge(sourceId, targetInstanceId, itemCatalog, out next);
+
+            int trayIndex = FindTrayIndex(sourceId);
+            if (origin != ItemViewOrigin.Tray || trayIndex < 0)
+                return false;
+
+            ItemDefinition definition = trayItems[trayIndex].Definition;
+            return definition != null && definition.type != ItemType.Slot &&
+                   Model.CanMergeNew(definition, targetInstanceId, itemCatalog, out next);
+        }
+
+        internal bool CanMergeInTray(
+            ItemViewOrigin origin, int sourceId, int targetTrayId, out ItemDefinition next)
+        {
+            next = null;
+            int targetIndex = FindTrayIndex(targetTrayId);
+            if (targetIndex < 0)
+                return false;
+            BackpackTrayItem target = trayItems[targetIndex];
+            if (target == null || target.IsAutoPlacing)
+                return false;
+
+            ItemDefinition sourceDef = null;
+            if (origin == ItemViewOrigin.Tray)
+            {
+                if (sourceId == targetTrayId)
+                    return false;
+                int sourceIndex = FindTrayIndex(sourceId);
+                if (sourceIndex < 0 || trayItems[sourceIndex].IsAutoPlacing)
+                    return false;
+                sourceDef = trayItems[sourceIndex].Definition;
+            }
+            else if (origin == ItemViewOrigin.Grid &&
+                     Model.TryGetItem(sourceId, out BackpackItemInstance gridItem) &&
+                     gridItem != null)
+            {
+                sourceDef = gridItem.Definition;
+            }
+
+            return TryResolveMerge(sourceDef, target.Definition, out next);
+        }
+
+        internal bool HasAdjacentActiveFish(BackpackItemInstance cat)
+        {
+            if (cat == null || cat.Definition == null || cat.Definition.type != ItemType.Cat)
+                return false;
+            foreach (BackpackItemInstance neighbor in EnsureModel().GetAdjacentItems(cat))
+            {
+                ItemDefinition def = neighbor?.Definition;
+                if (def != null && def.type == ItemType.Fish && def.activationAmount > 0f && def.cooldown > 0f)
+                    return true;
+            }
+            return false;
+        }
 
         public void ConfigureScenarioRunner(ScenarioRunner value)
         {
@@ -115,13 +179,14 @@ namespace BBads.Backpack
         void Update()
         {
             float delta = Clock != null ? Clock.Delta : Time.deltaTime;
-            if (delta <= 0f)
+            if (delta <= 0f || (scenarioRunner != null && scenarioRunner.Scenario?.CampaignWaveCount > 0 &&
+                !scenarioRunner.IsPlaying))
                 return;
             if (scenarioRunner != null && scenarioRunner.Scenario != boundScenario)
                 ResetSummonPositions();
             ProcessTray();
             readyBuffer.Clear();
-            EnsureModel().Tick(delta, readyBuffer);
+            EnsureModel().Tick(delta, readyBuffer, ChargeRate);
             for (int i = 0; i < readyBuffer.Count; i++)
             {
                 ItemDefinition definition = readyBuffer[i].Definition;
@@ -180,6 +245,18 @@ namespace BBads.Backpack
             }
 
             return false;
+        }
+
+        internal bool TryQueueBonusItem(string itemId)
+        {
+            if (string.IsNullOrWhiteSpace(itemId) || itemCatalog == null ||
+                !itemCatalog.TryGet(itemId, out ItemDefinition definition) ||
+                definition == null || definition.type == ItemType.Slot)
+                return false;
+
+            trayItems.Add(new BackpackTrayItem { TrayId = nextTrayId++, Definition = definition });
+            TrayChanged?.Invoke();
+            return true;
         }
 
         public bool TryMove(int instanceId, Vector2Int anchor)
@@ -645,6 +722,7 @@ namespace BBads.Backpack
                 }
                 GridChanged?.Invoke(target);
                 CatChargeChanged?.Invoke(target, summoned);
+                FishChargedCat?.Invoke(fish, target, amount, summoned);
             }
         }
     }

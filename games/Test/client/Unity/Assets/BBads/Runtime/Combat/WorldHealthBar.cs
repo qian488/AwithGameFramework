@@ -17,6 +17,9 @@ namespace BBads.Combat
         float lastRatio = 1f;
         UnitCamp camp = UnitCamp.Player;
         static Sprite pixel;
+        static Sprite cachedBackgroundSprite;
+        static Sprite cachedEnemyFillSprite;
+        static Sprite cachedPlayerFillSprite;
 
         public void SetCamp(UnitCamp value)
         {
@@ -69,7 +72,7 @@ namespace BBads.Combat
             backgroundRenderer = CreatePart(
                 "Background",
                 backgroundColor,
-                Resources.Load<Sprite>("BBads/HealthBar/Unit_HealthBar"),
+                LoadBackgroundSprite(),
                 100);
             fillRenderer = CreatePart("Fill", Color.white, LoadFillSprite(), 101);
             fill = fillRenderer.transform;
@@ -99,12 +102,25 @@ namespace BBads.Combat
             Apply();
         }
 
+        static Sprite LoadBackgroundSprite()
+        {
+            if (cachedBackgroundSprite != null)
+                return cachedBackgroundSprite;
+            cachedBackgroundSprite = Resources.Load<Sprite>(BBadsResource.Key("BBads/HealthBar/Unit_HealthBar"));
+            return cachedBackgroundSprite;
+        }
+
         Sprite LoadFillSprite()
         {
-            string resourcePath = camp == UnitCamp.Enemy
-                ? "BBads/HealthBar/Unit_HealthBar1"
-                : "BBads/HealthBar/Unit_HealthBar2";
-            return Resources.Load<Sprite>(BBadsResource.Key(resourcePath));
+            if (camp == UnitCamp.Enemy)
+            {
+                if (cachedEnemyFillSprite == null)
+                    cachedEnemyFillSprite = Resources.Load<Sprite>(BBadsResource.Key("BBads/HealthBar/Unit_HealthBar1"));
+                return cachedEnemyFillSprite;
+            }
+            if (cachedPlayerFillSprite == null)
+                cachedPlayerFillSprite = Resources.Load<Sprite>(BBadsResource.Key("BBads/HealthBar/Unit_HealthBar2"));
+            return cachedPlayerFillSprite;
         }
 
         Vector3 ScaleFor(Sprite sprite)

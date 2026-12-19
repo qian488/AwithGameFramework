@@ -2,7 +2,9 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Extensions.GameSave;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Presentation;
@@ -17,6 +19,7 @@ using UnityEngine.UI;
 
 namespace BBads.UI
 {
+    [DefaultExecutionOrder(100)]
     [DisallowMultipleComponent]
     public sealed class BBadsCampaignHud : MonoBehaviour
     {
@@ -33,7 +36,9 @@ namespace BBads.UI
 
         private sealed class OfferCardWidgets
         {
+            public Image CardBackground;
             public Text TitleText;
+            public Text StatsText;
             public Text MetaText;
             public Button BuyButton;
             public Text BuyLabel;
@@ -55,10 +60,28 @@ namespace BBads.UI
         private Font uiFont;
         private GameObject canvasRoot;
         private GameObject overlayPanel;
+        private RectTransform overlayWindowRect;
         private Image chapterBannerImage;
         private Button toggleButton;
+        private RectTransform toggleRect;
         private Text headerSummaryText;
         private Text stageInfoText;
+        private GameObject hazardBannerPanel;
+        private RectTransform hazardBannerRect;
+        private Image hazardBannerBackground;
+        private Image hazardBannerAccent;
+        private Text chargeHazardText;
+        private GameObject synergyStripPanel;
+        private RectTransform synergyStripRect;
+        private Text synergyStripText;
+        private GameObject postStageBanner;
+        private RectTransform postStageBannerRect;
+        private Image postStageBackground;
+        private Text postStageTitleText;
+        private Text postStageBodyText;
+        private Button postStageActionButton;
+        private Text postStageActionLabel;
+        private Text campaignProgressText;
         private Text synergiesSummaryText;
         private Text statsSummaryText;
         private Button refreshShopButton;
@@ -67,9 +90,12 @@ namespace BBads.UI
         private Text expandBagLabel;
         private Button autoMergeButton;
         private Button deployStageButton;
-        private Button clearStageButton;
         private Button saveButton;
+        private Text saveButtonLabel;
+        private Button placementModeButton;
+        private Text placementModeLabel;
         private GameObject toastBanner;
+        private RectTransform toastBannerRect;
         private Image toastBackground;
         private Text toastText;
 
@@ -78,10 +104,31 @@ namespace BBads.UI
         private BackpackController liveBackpack;
         private ScenarioRunner liveScenarioRunner;
         private CombatWorld liveCombatWorld;
+        private CombatSpawner liveCombatSpawner;
         private bool isCampaignStageActive;
         private bool allowToastWhileCollapsed;
+        private bool queueShopItems;
+        private bool clearFinishedBattle;
+        private BBadsHazardKind displayedStageHazard;
+        private int displayedHazardSeconds = -1;
+        private float displayedChargeRate = 1f;
+        private bool displayedHazardCleared;
+        private float? overlayPausedPlaybackSpeed;
+        private float pendingAutoOpenDelay = -1f;
+        private int lastScreenWidth;
+        private int lastScreenHeight;
         private bool initialized;
         private bool isDestroyed;
+        private bool loadingProgress;
+        private bool leavingBattle;
+        private bool quitRequested;
+        private bool resumeScenarioAfterLeave;
+        private float? leavePlaybackSpeed;
+        private string saveDirectory;
+        private string progressMessage = string.Empty;
+        private readonly CancellationTokenSource loadLifetime = new CancellationTokenSource();
+        private Task pendingSave = Task.CompletedTask;
+        private bool saveFailed;
 
         public BBadsCampaignSession Session { get; private set; }
         public UiThemeTokens Theme { get; private set; }
@@ -93,6 +140,9 @@ namespace BBads.UI
         public CombatWorld BoundCombatWorld => liveCombatWorld;
         public Image ChapterBannerImage => chapterBannerImage;
         public bool IsCampaignStageActive => isCampaignStageActive;
+        public bool IsProgressReady => !loadingProgress;
+        private bool CanChangeCampaign => !loadingProgress && !leavingBattle &&
+            (string.IsNullOrEmpty(saveDirectory) || Session.CanPersist);
         public int LiveGrantedItemCount { get; private set; }
 
         public event Action<BBadsStageDefinition> StageDeployed;
@@ -104,11 +154,55 @@ namespace BBads.UI
             RefreshView();
         }
 
+        internal void ConfigureLocalProgress(string directory)
+        {
+            saveDirectory = directory;
+            loadingProgress = !string.IsNullOrEmpty(directory);
+            if (loadingProgress)
+                _ = LoadProgressAsync();
+            else
+                Configure();
+        }
+
+        private async Task LoadProgressAsync()
+        {
+            loadingProgress = true;
+            progressMessage = "Loading campaign checkpoint…";
+            if (initialized) RefreshView();
+            try
+            {
+                BBadsCampaignSession loaded = await BBadsCampaignSession.LoadAsync(saveDirectory, loadLifetime.Token);
+                if (isDestroyed)
+                    return;
+
+                EnsureInitialized(loaded);
+                if (!loaded.HasActiveRun)
+                    loaded.StartRun(loaded.HighestUnlockedStage, loaded.RunSeed);
+                SelectedStageNumber = loaded.CurrentStageNumber;
+                progressMessage = loaded.HasActiveRun ? $"Checkpoint · Stage {loaded.CurrentStageNumber}" : string.Empty;
+            }
+            catch (OperationCanceledException) when (isDestroyed) { }
+            catch (Exception error)
+            {
+                if (!isDestroyed)
+                {
+                    progressMessage = "Checkpoint unavailable · Retry load";
+                    Debug.LogWarning($"BBads could not load its campaign checkpoint. {error.Message}", this);
+                }
+            }
+            finally
+            {
+                loadingProgress = false;
+                if (!isDestroyed) RefreshView();
+            }
+        }
+
         public void BindLiveBattle(
             PlayerBase playerBase,
             BackpackController backpack,
             ScenarioRunner scenarioRunner,
-            CombatWorld combatWorld)
+            CombatWorld combatWorld,
+            CombatSpawner combatSpawner = null)
         {
             UnbindLiveBattleEvents();
 
@@ -116,9 +210,11 @@ namespace BBads.UI
             livePlayerBase = playerBase != null ? playerBase : (combatWorld != null ? combatWorld.PlayerBase : null);
             liveBackpack = backpack;
             liveScenarioRunner = scenarioRunner;
+            liveCombatSpawner = combatSpawner;
             grantedInventoryVersions.Clear();
             LiveGrantedItemCount = 0;
             isCampaignStageActive = false;
+            clearFinishedBattle = false;
 
             if (liveScenarioRunner != null)
             {
@@ -139,6 +235,17 @@ namespace BBads.UI
         {
             EnsureInitialized(Session);
             IsOverlayOpen = open;
+            if (open)
+            {
+                pendingAutoOpenDelay = -1f;
+                HidePostStageBanner();
+                PauseClockForOverlay();
+            }
+            else
+            {
+                ResumeClockFromOverlay();
+            }
+
             if (overlayPanel != null)
             {
                 overlayPanel.SetActive(open);
@@ -154,6 +261,33 @@ namespace BBads.UI
                 {
                     toastBanner.SetActive(false);
                 }
+                UpdateLiveSynergyStrip();
+            }
+        }
+
+        private void PauseClockForOverlay()
+        {
+            if (leavingBattle || liveBackpack == null || liveBackpack.Clock == null)
+                return;
+            if (!overlayPausedPlaybackSpeed.HasValue && !liveBackpack.Clock.IsPaused)
+            {
+                overlayPausedPlaybackSpeed = liveBackpack.Clock.PlaybackSpeed;
+                liveBackpack.Clock.SetPlaybackSpeed(0f);
+            }
+        }
+
+        private void ResumeClockFromOverlay()
+        {
+            if (leavingBattle || !overlayPausedPlaybackSpeed.HasValue)
+                return;
+            float savedSpeed = overlayPausedPlaybackSpeed.Value;
+            overlayPausedPlaybackSpeed = null;
+            if (liveBackpack == null || liveBackpack.Clock == null)
+                return;
+            bool battleAlreadyLost = livePlayerBase != null && !livePlayerBase.IsAlive && !isCampaignStageActive;
+            if (!battleAlreadyLost)
+            {
+                liveBackpack.Clock.SetPlaybackSpeed(savedSpeed);
             }
         }
 
@@ -164,25 +298,74 @@ namespace BBads.UI
 
         public void SelectStage(int stageNumber)
         {
+            if (!CanChangeCampaign)
+                return;
             EnsureInitialized(Session);
             int clamped = Math.Clamp(stageNumber, 1, Math.Max(1, Session.HighestUnlockedStage));
             SelectedStageNumber = clamped;
-            if (Session.HasActiveRun && Session.InIntermission)
-            {
-                Session.TrySelectStage(clamped, out _);
-            }
             RefreshView();
         }
 
         public Task SaveProgressAsync()
         {
-            EnsureInitialized(Session);
-            if (!Session.CanPersist)
-            {
-                return Task.CompletedTask;
-            }
+            if (Session != null && Session.CanPersist)
+                pendingSave = ReportSaveAsync(Session.SaveAfterAsync(pendingSave), Session.CurrentStageNumber);
+            return pendingSave;
+        }
 
-            return Session.SaveAsync();
+        internal async Task PrepareToLeaveAsync()
+        {
+            leavingBattle = true;
+            pendingAutoOpenDelay = -1f;
+            HidePostStageBanner();
+            soundPlayer?.ReleaseSources();
+            if (overlayPausedPlaybackSpeed.HasValue)
+            {
+                leavePlaybackSpeed = overlayPausedPlaybackSpeed.Value;
+                overlayPausedPlaybackSpeed = null;
+            }
+            else if (liveBackpack != null && liveBackpack.Clock != null && !liveBackpack.Clock.IsPaused)
+            {
+                leavePlaybackSpeed = liveBackpack.Clock.PlaybackSpeed;
+                liveBackpack.Clock.SetPlaybackSpeed(0f);
+            }
+            if (liveScenarioRunner != null && liveScenarioRunner.IsPlaying)
+            {
+                resumeScenarioAfterLeave = true;
+                liveScenarioRunner.Pause();
+            }
+            if (initialized) RefreshView();
+            await pendingSave;
+        }
+
+        internal void ResumeAfterLeaveAttempt()
+        {
+            if (resumeScenarioAfterLeave)
+                liveScenarioRunner?.Play();
+            if (leavePlaybackSpeed.HasValue && liveBackpack != null && liveBackpack.Clock != null)
+                liveBackpack.Clock.SetPlaybackSpeed(leavePlaybackSpeed.Value);
+            leavePlaybackSpeed = null;
+            resumeScenarioAfterLeave = false;
+            leavingBattle = false;
+            if (initialized) RefreshView();
+        }
+
+        private async Task ReportSaveAsync(Task<SaveMetadata> save, int stage)
+        {
+            try
+            {
+                await save;
+                saveFailed = false;
+                progressMessage = $"Saved · Stage {stage}";
+            }
+            catch (Exception error)
+            {
+                saveFailed = true;
+                progressMessage = "Save failed · Retry save";
+                if (!isDestroyed)
+                    Debug.LogWarning($"BBads could not save its campaign checkpoint. {error.Message}", this);
+            }
+            if (!isDestroyed) UpdateProgressLabel();
         }
 
         public void RefreshView()
@@ -197,6 +380,7 @@ namespace BBads.UI
             UpdateStageSection();
             UpdateShopSection();
             UpdateSynergiesAndStats();
+            UpdateLiveSynergyStrip();
             UpdateTalentSection();
             UpdateToastBanner(Session.Notifications.Active);
         }
@@ -206,23 +390,79 @@ namespace BBads.UI
             EnsureInitialized(Session);
         }
 
+        private void OnEnable() => UnityEngine.Application.wantsToQuit += WaitForCampaignSaveOnQuit;
+
+        private void OnDisable()
+        {
+            UnityEngine.Application.wantsToQuit -= WaitForCampaignSaveOnQuit;
+            soundPlayer?.ReleaseSources();
+        }
+
+        private bool WaitForCampaignSaveOnQuit()
+        {
+            if (pendingSave.IsCompleted)
+                return true;
+            if (!quitRequested)
+            {
+                quitRequested = true;
+                _ = QuitAfterSaveAsync();
+            }
+            return false;
+        }
+
+        private async Task QuitAfterSaveAsync()
+        {
+            if (leavingBattle)
+                await pendingSave;
+            else
+                await PrepareToLeaveAsync();
+            UnityEngine.Application.Quit();
+        }
+
         private void Update()
         {
+            if (clearFinishedBattle)
+            {
+                clearFinishedBattle = false;
+                liveCombatSpawner?.ResetBattle();
+            }
+
+            if (initialized && (Screen.width != lastScreenWidth || Screen.height != lastScreenHeight))
+            {
+                ApplyResponsiveLayout();
+            }
+
             if (Session == null)
             {
                 return;
             }
 
-            float dt = Time.unscaledDeltaTime;
-            if (dt > 0f)
+            float notificationDelta = Time.unscaledDeltaTime;
+            if (pendingAutoOpenDelay > 0f)
             {
-                Session.Tick(dt);
+                pendingAutoOpenDelay -= notificationDelta;
+                if (pendingAutoOpenDelay <= 0f)
+                {
+                    pendingAutoOpenDelay = -1f;
+                    if (!IsOverlayOpen && !isCampaignStageActive && !leavingBattle && !isDestroyed)
+                    {
+                        SetOverlayOpen(true);
+                    }
+                }
             }
+
+            float effectDelta = isCampaignStageActive && liveBackpack != null && liveBackpack.Clock != null
+                ? liveBackpack.Clock.Delta
+                : notificationDelta;
+            Session.Tick(effectDelta, notificationDelta);
+            UpdateChargeHazard();
         }
 
         private void OnDestroy()
         {
             isDestroyed = true;
+            loadLifetime.Cancel();
+            loadLifetime.Dispose();
             UnbindLiveBattleEvents();
             if (Session != null)
             {
@@ -254,12 +494,10 @@ namespace BBads.UI
                 Session.Notifications.Changed += OnNotificationChanged;
             }
 
-            if (!Session.HasActiveRun)
+            if (!Session.HasActiveRun && !initialized)
             {
-                Session.StartRun(1, 1001u);
+                Session.StartRun(Session.HighestUnlockedStage, Session.RunSeed);
             }
-
-            SelectedStageNumber = Session.CurrentStageNumber;
 
             if (initialized)
             {
@@ -268,6 +506,7 @@ namespace BBads.UI
 
             Theme = UiThemeTokens.CreateDefault();
             uiFont = ResolveUiFont();
+            SelectedStageNumber = Session.CurrentStageNumber;
             BuildHierarchy();
             initialized = true;
             RefreshView();
@@ -304,40 +543,230 @@ namespace BBads.UI
 
             // Corner Toggle Button (top-left, unobtrusive during automated Battle tests)
             toggleButton = CreateButton(safeRect, ToggleButtonName, "Campaign / Shop", OnToggleClicked, out _);
-            RectTransform toggleRect = (RectTransform)toggleButton.transform;
+            toggleRect = (RectTransform)toggleButton.transform;
             toggleRect.anchorMin = new Vector2(0f, 1f);
             toggleRect.anchorMax = new Vector2(0f, 1f);
             toggleRect.pivot = new Vector2(0f, 1f);
-            toggleRect.sizeDelta = new Vector2(168f, 38f);
-            toggleRect.anchoredPosition = new Vector2(12f, -12f);
+            toggleRect.sizeDelta = new Vector2(164f, 34f);
+            toggleRect.anchoredPosition = new Vector2(12f, -10f);
 
-            // Toast Notification Banner (top center, hidden when idle)
+            // Compact Live HUD Synergy Strip (non-overlapping top-left strip)
+            BuildLiveSynergyStrip(safeRect);
+
+            // Framed Stage Hazard Banner (top-right, showing all 5 hazards + countdown)
+            BuildHazardBanner(safeRect);
+
+            // Toast Notification Banner (below BattleHUD, hidden when idle)
             BuildToastBanner(safeRect);
+
+            // Post-Stage Result / Intermission Banner
+            BuildPostStageBanner(safeRect);
 
             // Collapsible Main Overlay Panel (collapsed by default)
             BuildOverlayPanel(safeRect);
             overlayPanel.SetActive(false);
             IsOverlayOpen = false;
+            ApplyResponsiveLayout();
+        }
+
+        private void BuildLiveSynergyStrip(RectTransform parent)
+        {
+            synergyStripPanel = new GameObject("LiveSynergyStrip", typeof(RectTransform), typeof(Image));
+            synergyStripRect = (RectTransform)synergyStripPanel.transform;
+            synergyStripRect.SetParent(parent, false);
+            synergyStripRect.anchorMin = new Vector2(0f, 1f);
+            synergyStripRect.anchorMax = new Vector2(0f, 1f);
+            synergyStripRect.pivot = new Vector2(0f, 1f);
+            synergyStripRect.sizeDelta = new Vector2(340f, 32f);
+            synergyStripRect.anchoredPosition = new Vector2(184f, -10f);
+
+            Image bg = synergyStripPanel.GetComponent<Image>();
+            bg.color = new Color(0.08f, 0.11f, 0.17f, 0.84f);
+            bg.raycastTarget = false;
+
+            synergyStripText = CreateText(synergyStripRect, "LiveSynergyText", string.Empty,
+                Math.Max(11, Theme.CaptionFontSize - 2), TextAnchor.MiddleLeft, Theme.TextPrimary.ToColor());
+            StretchFull(synergyStripText.rectTransform, 10f, 3f);
+            synergyStripText.supportRichText = true;
+            synergyStripText.raycastTarget = false;
+            synergyStripPanel.SetActive(false);
+        }
+
+        private void BuildHazardBanner(RectTransform parent)
+        {
+            hazardBannerPanel = new GameObject("StageHazardBanner", typeof(RectTransform), typeof(Image));
+            hazardBannerRect = (RectTransform)hazardBannerPanel.transform;
+            hazardBannerRect.SetParent(parent, false);
+            hazardBannerRect.anchorMin = new Vector2(1f, 1f);
+            hazardBannerRect.anchorMax = new Vector2(1f, 1f);
+            hazardBannerRect.pivot = new Vector2(1f, 1f);
+            hazardBannerRect.sizeDelta = new Vector2(316f, 34f);
+            hazardBannerRect.anchoredPosition = new Vector2(-12f, -10f);
+
+            hazardBannerBackground = hazardBannerPanel.GetComponent<Image>();
+            hazardBannerBackground.color = new Color(0.10f, 0.14f, 0.22f, 0.88f);
+            hazardBannerBackground.raycastTarget = false;
+
+            GameObject accentObj = new GameObject("HazardAccent", typeof(RectTransform), typeof(Image));
+            RectTransform accentRect = (RectTransform)accentObj.transform;
+            accentRect.SetParent(hazardBannerRect, false);
+            accentRect.anchorMin = new Vector2(0f, 0f);
+            accentRect.anchorMax = new Vector2(0f, 1f);
+            accentRect.pivot = new Vector2(0f, 0.5f);
+            accentRect.sizeDelta = new Vector2(5f, 0f);
+            accentRect.anchoredPosition = Vector2.zero;
+            hazardBannerAccent = accentObj.GetComponent<Image>();
+            hazardBannerAccent.color = Theme.Accent.ToColor();
+            hazardBannerAccent.raycastTarget = false;
+
+            chargeHazardText = CreateText(hazardBannerRect, "ChargeHazardText", string.Empty,
+                Math.Max(12, Theme.CaptionFontSize - 1), TextAnchor.MiddleLeft, Theme.Accent.ToColor());
+            chargeHazardText.rectTransform.anchorMin = Vector2.zero;
+            chargeHazardText.rectTransform.anchorMax = Vector2.one;
+            chargeHazardText.rectTransform.offsetMin = new Vector2(12f, 3f);
+            chargeHazardText.rectTransform.offsetMax = new Vector2(-10f, -3f);
+            chargeHazardText.raycastTarget = false;
+            hazardBannerPanel.SetActive(false);
         }
 
         private void BuildToastBanner(RectTransform parent)
         {
             toastBanner = new GameObject("ToastBanner", typeof(RectTransform), typeof(Image));
-            RectTransform rect = (RectTransform)toastBanner.transform;
-            rect.SetParent(parent, false);
-            rect.anchorMin = new Vector2(0.5f, 1f);
-            rect.anchorMax = new Vector2(0.5f, 1f);
-            rect.pivot = new Vector2(0.5f, 1f);
-            rect.sizeDelta = new Vector2(460f, 44f);
-            rect.anchoredPosition = new Vector2(0f, -88f);
+            toastBannerRect = (RectTransform)toastBanner.transform;
+            toastBannerRect.SetParent(parent, false);
+            toastBannerRect.anchorMin = new Vector2(0.5f, 1f);
+            toastBannerRect.anchorMax = new Vector2(0.5f, 1f);
+            toastBannerRect.pivot = new Vector2(0.5f, 1f);
+            toastBannerRect.sizeDelta = new Vector2(440f, 38f);
+            toastBannerRect.anchoredPosition = new Vector2(0f, -122f);
 
             toastBackground = toastBanner.GetComponent<Image>();
             toastBackground.color = Theme.PanelElevated.ToColor();
             toastBackground.raycastTarget = false;
 
-            toastText = CreateText(rect, "ToastText", string.Empty, Theme.CaptionFontSize, TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
+            toastText = CreateText(toastBannerRect, "ToastText", string.Empty, Theme.CaptionFontSize, TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
             StretchFull(toastText.rectTransform, 10f, 4f);
+            toastText.raycastTarget = false;
             toastBanner.SetActive(false);
+        }
+
+        private void BuildPostStageBanner(RectTransform parent)
+        {
+            postStageBanner = new GameObject("PostStageBanner", typeof(RectTransform), typeof(Image));
+            postStageBannerRect = (RectTransform)postStageBanner.transform;
+            postStageBannerRect.SetParent(parent, false);
+            postStageBannerRect.anchorMin = new Vector2(0.5f, 1f);
+            postStageBannerRect.anchorMax = new Vector2(0.5f, 1f);
+            postStageBannerRect.pivot = new Vector2(0.5f, 1f);
+            postStageBannerRect.sizeDelta = new Vector2(450f, 90f);
+            postStageBannerRect.anchoredPosition = new Vector2(0f, -168f);
+
+            postStageBackground = postStageBanner.GetComponent<Image>();
+            postStageBackground.color = new Color(0.08f, 0.12f, 0.20f, 0.94f);
+            postStageBackground.raycastTarget = false;
+
+            VerticalLayoutGroup layout = postStageBanner.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(14, 14, 8, 8);
+            layout.spacing = 4f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandWidth = true;
+            layout.childForceExpandHeight = false;
+
+            postStageTitleText = CreateText(postStageBannerRect, "PostStageTitle", string.Empty,
+                Theme.BodyFontSize, TextAnchor.MiddleCenter, Theme.Accent.ToColor());
+            postStageTitleText.raycastTarget = false;
+            AddLayoutElement(postStageTitleText.gameObject, preferredHeight: 24f);
+
+            postStageBodyText = CreateText(postStageBannerRect, "PostStageBody", string.Empty,
+                Math.Max(12, Theme.CaptionFontSize - 1), TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
+            postStageBodyText.raycastTarget = false;
+            AddLayoutElement(postStageBodyText.gameObject, preferredHeight: 20f);
+
+            postStageActionButton = CreateButton(postStageBannerRect, "PostStageShopBtn", "Open Intermission Shop",
+                OnPostStageActionClicked, out postStageActionLabel);
+            AddLayoutElement(postStageActionButton.gameObject, preferredHeight: 28f);
+
+            postStageBanner.SetActive(false);
+        }
+
+        private void ApplyResponsiveLayout()
+        {
+            lastScreenWidth = Screen.width;
+            lastScreenHeight = Screen.height;
+            bool portrait = Screen.height > Screen.width;
+
+            if (toggleRect != null)
+            {
+                toggleRect.sizeDelta = new Vector2(164f, 34f);
+                toggleRect.anchoredPosition = new Vector2(12f, -10f);
+            }
+
+            if (hazardBannerRect != null)
+            {
+                hazardBannerRect.sizeDelta = new Vector2(portrait ? 284f : 320f, 34f);
+                hazardBannerRect.anchoredPosition = new Vector2(-12f, -10f);
+            }
+
+            if (synergyStripRect != null)
+            {
+                if (portrait)
+                {
+                    synergyStripRect.sizeDelta = new Vector2(380f, 28f);
+                    synergyStripRect.anchoredPosition = new Vector2(12f, -50f);
+                }
+                else
+                {
+                    synergyStripRect.sizeDelta = new Vector2(340f, 34f);
+                    synergyStripRect.anchoredPosition = new Vector2(184f, -10f);
+                }
+            }
+
+            if (toastBannerRect != null)
+            {
+                toastBannerRect.sizeDelta = new Vector2(portrait ? 410f : 440f, 38f);
+                toastBannerRect.anchoredPosition = new Vector2(0f, portrait ? -214f : -122f);
+            }
+
+            if (postStageBannerRect != null)
+            {
+                postStageBannerRect.sizeDelta = new Vector2(portrait ? 410f : 450f, 92f);
+                postStageBannerRect.anchoredPosition = new Vector2(0f, portrait ? -262f : -168f);
+            }
+
+            if (overlayWindowRect != null)
+            {
+                overlayWindowRect.anchorMin = portrait ? new Vector2(0.025f, 0.035f) : new Vector2(0.045f, 0.04f);
+                overlayWindowRect.anchorMax = portrait ? new Vector2(0.975f, 0.965f) : new Vector2(0.955f, 0.96f);
+            }
+        }
+
+        private void ShowPostStageBanner(bool victory, string title, string body, string buttonCaption)
+        {
+            if (postStageBanner == null)
+                return;
+            postStageTitleText.text = title;
+            postStageTitleText.color = victory ? new Color(1f, 0.88f, 0.35f, 1f) : Theme.Danger.ToColor();
+            postStageBodyText.text = body;
+            postStageActionLabel.text = buttonCaption;
+            postStageBackground.color = victory
+                ? new Color(0.09f, 0.17f, 0.16f, 0.94f)
+                : new Color(0.22f, 0.09f, 0.10f, 0.94f);
+            postStageBanner.SetActive(true);
+        }
+
+        private void HidePostStageBanner()
+        {
+            if (postStageBanner != null)
+                postStageBanner.SetActive(false);
+        }
+
+        private void OnPostStageActionClicked()
+        {
+            pendingAutoOpenDelay = -1f;
+            HidePostStageBanner();
+            SetOverlayOpen(true);
+            PlaySound(UiConfirmAudioKey);
         }
 
         private void BuildOverlayPanel(RectTransform parent)
@@ -349,28 +778,28 @@ namespace BBads.UI
             overlayPanel.GetComponent<Image>().color = Theme.ScrimOverlay.ToColor();
 
             GameObject window = new GameObject("Window", typeof(RectTransform), typeof(Image));
-            RectTransform windowRect = (RectTransform)window.transform;
-            windowRect.SetParent(scrimRect, false);
-            windowRect.anchorMin = new Vector2(0.05f, 0.05f);
-            windowRect.anchorMax = new Vector2(0.95f, 0.95f);
-            windowRect.offsetMin = Vector2.zero;
-            windowRect.offsetMax = Vector2.zero;
+            overlayWindowRect = (RectTransform)window.transform;
+            overlayWindowRect.SetParent(scrimRect, false);
+            overlayWindowRect.anchorMin = new Vector2(0.045f, 0.04f);
+            overlayWindowRect.anchorMax = new Vector2(0.955f, 0.96f);
+            overlayWindowRect.offsetMin = Vector2.zero;
+            overlayWindowRect.offsetMax = Vector2.zero;
             window.GetComponent<Image>().color = Theme.PanelElevated.ToColor();
 
             VerticalLayoutGroup rootLayout = window.AddComponent<VerticalLayoutGroup>();
-            int pad = Mathf.RoundToInt(Theme.PanelPadding * 0.75f);
+            int pad = Mathf.RoundToInt(Theme.PanelPadding * 0.70f);
             rootLayout.padding = new RectOffset(pad, pad, pad, pad);
-            rootLayout.spacing = Theme.ControlSpacing * 0.75f;
+            rootLayout.spacing = Theme.ControlSpacing * 0.65f;
             rootLayout.childControlWidth = true;
             rootLayout.childControlHeight = true;
             rootLayout.childForceExpandWidth = true;
             rootLayout.childForceExpandHeight = false;
 
-            BuildHeaderRow(windowRect);
-            BuildStageRow(windowRect);
-            BuildShopSection(windowRect);
-            BuildStatsAndSynergiesRow(windowRect);
-            BuildTalentRow(windowRect);
+            BuildHeaderRow(overlayWindowRect);
+            BuildStageRow(overlayWindowRect);
+            BuildShopSection(overlayWindowRect);
+            BuildStatsAndSynergiesRow(overlayWindowRect);
+            BuildTalentRow(overlayWindowRect);
         }
 
         private void BuildHeaderRow(RectTransform parent)
@@ -407,7 +836,15 @@ namespace BBads.UI
             headerSummaryText = CreateText(row, "HeaderSummary", string.Empty, Theme.BodyFontSize, TextAnchor.MiddleLeft, Theme.Accent.ToColor());
             AddLayoutElement(headerSummaryText.gameObject, flexibleWidth: 1f, preferredHeight: 44f);
 
-            saveButton = CreateButton(row, "SaveButton", "Save", OnSaveClicked, out _);
+            campaignProgressText = CreateText(row, "CampaignProgressText", string.Empty, Theme.CaptionFontSize,
+                TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
+            AddLayoutElement(campaignProgressText.gameObject, preferredWidth: 150f, preferredHeight: 44f);
+
+            placementModeButton = CreateButton(row, "PlacementModeButton", string.Empty, OnPlacementModeClicked,
+                out placementModeLabel);
+            AddLayoutElement(placementModeButton.gameObject, preferredWidth: 174f, preferredHeight: 36f);
+
+            saveButton = CreateButton(row, "SaveButton", "Save", OnSaveClicked, out saveButtonLabel);
             AddLayoutElement(saveButton.gameObject, preferredWidth: 92f, preferredHeight: 36f);
 
             Button closeButton = CreateButton(row, "CloseButton", "Close", OnCloseClicked, out _);
@@ -416,7 +853,7 @@ namespace BBads.UI
 
         private void BuildStageRow(RectTransform parent)
         {
-            RectTransform box = CreatePanelSection(parent, "StageSection", 104f);
+            RectTransform box = CreatePanelSection(parent, "StageSection", 118f);
             VerticalLayoutGroup layout = box.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(10, 10, 8, 8);
             layout.spacing = 6f;
@@ -436,16 +873,13 @@ namespace BBads.UI
             deployStageButton = CreateButton(navRow, "DeployStageBtn", "Deploy Stage", OnDeployStageClicked, out _);
             AddLayoutElement(deployStageButton.gameObject, preferredWidth: 132f, preferredHeight: 34f);
 
-            clearStageButton = CreateButton(navRow, "ClearStageBtn", "Simulate Win", OnSimulateStageVictoryClicked, out _);
-            AddLayoutElement(clearStageButton.gameObject, preferredWidth: 128f, preferredHeight: 34f);
-
             stageInfoText = CreateText(box, "StageInfoText", string.Empty, Theme.CaptionFontSize, TextAnchor.MiddleLeft, Theme.TextPrimary.ToColor());
-            AddLayoutElement(stageInfoText.gameObject, preferredHeight: 40f);
+            AddLayoutElement(stageInfoText.gameObject, preferredHeight: 56f);
         }
 
         private void BuildShopSection(RectTransform parent)
         {
-            RectTransform box = CreatePanelSection(parent, "ShopSection", 174f);
+            RectTransform box = CreatePanelSection(parent, "ShopSection", 198f);
             VerticalLayoutGroup layout = box.gameObject.AddComponent<VerticalLayoutGroup>();
             layout.padding = new RectOffset(10, 10, 8, 8);
             layout.spacing = 6f;
@@ -454,38 +888,46 @@ namespace BBads.UI
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            RectTransform cardsRow = CreateHorizontalRow(box, "OfferCardsRow", 112f, 8f);
+            RectTransform cardsRow = CreateHorizontalRow(box, "OfferCardsRow", 138f, 8f);
             offerCards.Clear();
             for (int i = 0; i < BBadsCampaignRules.ShopSlotCount; i++)
             {
                 int slotIndex = i;
-                RectTransform card = CreatePanelSection(cardsRow, "OfferCard_" + i, 110f);
-                AddLayoutElement(card.gameObject, flexibleWidth: 1f, preferredHeight: 110f);
+                RectTransform card = CreatePanelSection(cardsRow, "OfferCard_" + i, 136f);
+                AddLayoutElement(card.gameObject, flexibleWidth: 1f, preferredHeight: 136f);
 
                 VerticalLayoutGroup cardLayout = card.gameObject.AddComponent<VerticalLayoutGroup>();
                 cardLayout.padding = new RectOffset(8, 8, 6, 6);
-                cardLayout.spacing = 4f;
+                cardLayout.spacing = 3f;
                 cardLayout.childControlWidth = true;
                 cardLayout.childControlHeight = true;
                 cardLayout.childForceExpandWidth = true;
                 cardLayout.childForceExpandHeight = false;
 
                 Text title = CreateText(card, "Title", string.Empty, Theme.CaptionFontSize, TextAnchor.MiddleLeft, Theme.TextPrimary.ToColor());
-                AddLayoutElement(title.gameObject, preferredHeight: 24f);
+                title.supportRichText = true;
+                AddLayoutElement(title.gameObject, preferredHeight: 22f);
 
-                Text meta = CreateText(card, "Meta", string.Empty, Math.Max(12, Theme.CaptionFontSize - 2), TextAnchor.MiddleLeft, Theme.TextMuted.ToColor());
-                AddLayoutElement(meta.gameObject, preferredHeight: 28f);
+                Text stats = CreateText(card, "Stats", string.Empty, Math.Max(11, Theme.CaptionFontSize - 2), TextAnchor.MiddleLeft, Theme.Accent.ToColor());
+                stats.supportRichText = true;
+                AddLayoutElement(stats.gameObject, preferredHeight: 20f);
 
-                RectTransform btnRow = CreateHorizontalRow(card, "Actions", 34f, 6f);
+                Text meta = CreateText(card, "Meta", string.Empty, Math.Max(11, Theme.CaptionFontSize - 2), TextAnchor.UpperLeft, Theme.TextMuted.ToColor());
+                meta.supportRichText = true;
+                AddLayoutElement(meta.gameObject, preferredHeight: 40f);
+
+                RectTransform btnRow = CreateHorizontalRow(card, "Actions", 32f, 6f);
                 Button buyBtn = CreateButton(btnRow, "BuyBtn_" + i, "Buy", () => OnBuyOfferClicked(slotIndex), out Text buyLabel);
-                AddLayoutElement(buyBtn.gameObject, flexibleWidth: 1f, preferredHeight: 32f);
+                AddLayoutElement(buyBtn.gameObject, flexibleWidth: 1f, preferredHeight: 30f);
 
                 Button lockBtn = CreateButton(btnRow, "LockBtn_" + i, "Lock", () => OnToggleLockClicked(slotIndex), out Text lockLabel);
-                AddLayoutElement(lockBtn.gameObject, preferredWidth: 74f, preferredHeight: 32f);
+                AddLayoutElement(lockBtn.gameObject, preferredWidth: 72f, preferredHeight: 30f);
 
                 offerCards.Add(new OfferCardWidgets
                 {
+                    CardBackground = card.GetComponent<Image>(),
                     TitleText = title,
+                    StatsText = stats,
                     MetaText = meta,
                     BuyButton = buyBtn,
                     BuyLabel = buyLabel,
@@ -494,30 +936,31 @@ namespace BBads.UI
                 });
             }
 
-            RectTransform actionsRow = CreateHorizontalRow(box, "ShopActionsRow", 38f, 8f);
+            RectTransform actionsRow = CreateHorizontalRow(box, "ShopActionsRow", 36f, 8f);
             refreshShopButton = CreateButton(actionsRow, "RefreshShopBtn", "Refresh", OnRefreshShopClicked, out refreshShopLabel);
-            AddLayoutElement(refreshShopButton.gameObject, flexibleWidth: 1f, preferredHeight: 36f);
+            AddLayoutElement(refreshShopButton.gameObject, flexibleWidth: 1f, preferredHeight: 34f);
 
             expandBagButton = CreateButton(actionsRow, "ExpandBagBtn", "Expand Bag", OnExpandBagClicked, out expandBagLabel);
-            AddLayoutElement(expandBagButton.gameObject, flexibleWidth: 1f, preferredHeight: 36f);
+            AddLayoutElement(expandBagButton.gameObject, flexibleWidth: 1f, preferredHeight: 34f);
 
             autoMergeButton = CreateButton(actionsRow, "AutoMergeBtn", "Auto-Merge Items", OnAutoMergeClicked, out _);
-            AddLayoutElement(autoMergeButton.gameObject, flexibleWidth: 1f, preferredHeight: 36f);
+            AddLayoutElement(autoMergeButton.gameObject, flexibleWidth: 1f, preferredHeight: 34f);
         }
 
         private void BuildStatsAndSynergiesRow(RectTransform parent)
         {
-            RectTransform row = CreateHorizontalRow(parent, "SynergiesAndStatsRow", 116f, 8f);
+            RectTransform row = CreateHorizontalRow(parent, "SynergiesAndStatsRow", 114f, 8f);
 
-            RectTransform synBox = CreatePanelSection(row, "SynergiesBox", 114f);
-            AddLayoutElement(synBox.gameObject, flexibleWidth: 1.25f, preferredHeight: 114f);
-            synergiesSummaryText = CreateText(synBox, "SynergiesText", string.Empty, Math.Max(12, Theme.CaptionFontSize - 1), TextAnchor.UpperLeft, Theme.TextPrimary.ToColor());
-            StretchFull(synergiesSummaryText.rectTransform, 10f, 8f);
+            RectTransform synBox = CreatePanelSection(row, "SynergiesBox", 112f);
+            AddLayoutElement(synBox.gameObject, flexibleWidth: 1.25f, preferredHeight: 112f);
+            synergiesSummaryText = CreateText(synBox, "SynergiesText", string.Empty, 11, TextAnchor.UpperLeft, Theme.TextPrimary.ToColor());
+            synergiesSummaryText.lineSpacing = 0.95f;
+            StretchFull(synergiesSummaryText.rectTransform, 10f, 6f);
 
-            RectTransform statsBox = CreatePanelSection(row, "StatsBox", 114f);
-            AddLayoutElement(statsBox.gameObject, flexibleWidth: 1f, preferredHeight: 114f);
+            RectTransform statsBox = CreatePanelSection(row, "StatsBox", 112f);
+            AddLayoutElement(statsBox.gameObject, flexibleWidth: 1f, preferredHeight: 112f);
             statsSummaryText = CreateText(statsBox, "StatsText", string.Empty, Math.Max(12, Theme.CaptionFontSize - 1), TextAnchor.UpperLeft, Theme.Accent.ToColor());
-            StretchFull(statsSummaryText.rectTransform, 10f, 8f);
+            StretchFull(statsBox.Find("StatsText") as RectTransform ?? statsSummaryText.rectTransform, 10f, 6f);
         }
 
         private void BuildTalentRow(RectTransform parent)
@@ -567,10 +1010,18 @@ namespace BBads.UI
                 Session.HighestUnlockedStage,
                 Session.BestEndlessWave);
 
-            if (saveButton != null)
-            {
-                saveButton.interactable = Session.CanPersist;
-            }
+            UpdateProgressLabel();
+
+            placementModeButton.interactable = liveBackpack != null && CanChangeCampaign;
+            placementModeLabel.text = queueShopItems ? "Shop Items: Tray" : "Shop Items: Auto";
+        }
+
+        private void UpdateProgressLabel()
+        {
+            campaignProgressText.text = progressMessage;
+            bool canReload = !string.IsNullOrEmpty(saveDirectory) && !Session.CanPersist;
+            saveButton.interactable = !loadingProgress && !leavingBattle && (Session.CanPersist || canReload);
+            saveButtonLabel.text = canReload ? "Retry load" : (saveFailed ? "Retry save" : "Save");
         }
 
         private void UpdateStageSection()
@@ -579,6 +1030,8 @@ namespace BBads.UI
             {
                 return;
             }
+
+            deployStageButton.interactable = CanChangeCampaign && !isCampaignStageActive;
 
             BBadsStageDefinition stage = BBadsCampaignRules.GetStage(SelectedStageNumber);
             int stars = Session.GetStageStars(stage.StageNumber);
@@ -602,19 +1055,204 @@ namespace BBads.UI
                 stars,
                 stage.MaxStars,
                 liveTag);
+            float chargeAdjustment = BBadsCampaignSession.GetChargeRateHazardAdjustment(stage);
+            if (chargeAdjustment != 0f)
+            {
+                string response = chargeAdjustment < 0f
+                    ? "Pair each cat with another fish, or build Tide Charge."
+                    : "Use the opening surge to feed more cats.";
+                stageInfoText.text += FormattableString.Invariant(
+                    $"\nFirst {BBadsCampaignSession.StageHazardDurationSeconds:0}s: Fish charge rate {chargeAdjustment:+0.0%;-0.0%}. {response}");
+            }
+        }
+
+        private void UpdateChargeHazard()
+        {
+            if (isCampaignStageActive && Session != null)
+            {
+                BBadsUnitCombatModifiers modifiers = Session.GetPlayerUnitCombatModifiers();
+                liveCombatSpawner?.SetPlayerCampaignModifiers(
+                    modifiers.HealthMultiplier,
+                    modifiers.AttackMultiplier,
+                    modifiers.Armor);
+            }
+            else
+            {
+                liveCombatSpawner?.ClearPlayerCampaignModifiers();
+            }
+
+            float rate = isCampaignStageActive && Session != null ? Session.ChargeRate : 1f;
+            BBadsHazardKind activeHazard = BBadsHazardKind.None;
+            int remainingSecs = 0;
+            if (isCampaignStageActive && Session != null &&
+                Session.TryGetActiveStageHazard(out BBadsHazardKind detected, out double remaining))
+            {
+                activeHazard = detected;
+                remainingSecs = Math.Max(1, (int)Math.Ceiling(remaining));
+            }
+
+            if (liveBackpack != null)
+            {
+                liveBackpack.ChargeRate = rate;
+                liveBackpack.ActiveChargeHazardName = activeHazard != BBadsHazardKind.None
+                    ? BBadsCampaignRules.GetHazardDisplayName(activeHazard)
+                    : (rate > 1.001f ? "Synergy Boost" : string.Empty);
+            }
+
+            bool stageHasHazard = isCampaignStageActive && Session != null &&
+                                  Session.CurrentStage.Hazard != BBadsHazardKind.None;
+            bool expired = stageHasHazard && activeHazard == BBadsHazardKind.None;
+
+            if (displayedChargeRate == rate &&
+                displayedStageHazard == activeHazard &&
+                displayedHazardSeconds == remainingSecs &&
+                displayedHazardCleared == expired)
+                return;
+
+            displayedChargeRate = rate;
+            displayedStageHazard = activeHazard;
+            displayedHazardSeconds = remainingSecs;
+            displayedHazardCleared = expired;
+
+            bool showBanner = isCampaignStageActive && (activeHazard != BBadsHazardKind.None || rate != 1f || expired);
+            if (hazardBannerPanel != null)
+                hazardBannerPanel.SetActive(showBanner);
+            if (!showBanner || chargeHazardText == null)
+                return;
+
+            if (activeHazard != BBadsHazardKind.None)
+            {
+                string hazardName = BBadsCampaignRules.GetHazardDisplayName(activeHazard);
+                Color accent = GetHazardAccentColor(activeHazard);
+                if (hazardBannerAccent != null)
+                    hazardBannerAccent.color = accent;
+                chargeHazardText.color = accent;
+                chargeHazardText.text = FormatActiveHazardBannerText(activeHazard, hazardName, remainingSecs, rate);
+            }
+            else if (expired)
+            {
+                string clearedName = BBadsCampaignRules.GetHazardDisplayName(Session.CurrentStage.Hazard);
+                Color okColor = new Color(0.55f, 0.95f, 0.68f, 1f);
+                if (hazardBannerAccent != null)
+                    hazardBannerAccent.color = okColor;
+                chargeHazardText.color = okColor;
+                chargeHazardText.text = FormattableString.Invariant($"{clearedName} cleared · {rate:P1} cycle speed");
+            }
+            else
+            {
+                Color accent = Theme.Accent.ToColor();
+                if (hazardBannerAccent != null)
+                    hazardBannerAccent.color = accent;
+                chargeHazardText.color = accent;
+                chargeHazardText.text = FormattableString.Invariant($"Fish charge · {rate:P1} cycle speed");
+            }
+        }
+
+        private static string FormatActiveHazardBannerText(
+            BBadsHazardKind hazard, string hazardName, int remainingSecs, float rate)
+        {
+            switch (hazard)
+            {
+                case BBadsHazardKind.FrostMist:
+                case BBadsHazardKind.ThunderStorm:
+                    return FormattableString.Invariant($"{hazardName} ({remainingSecs}s) · {rate:P1} cycle speed");
+                case BBadsHazardKind.IronFortification:
+                    return FormattableString.Invariant($"{hazardName} ({remainingSecs}s) · ATK dampened");
+                case BBadsHazardKind.FrenzySwarm:
+                    return FormattableString.Invariant($"{hazardName} ({remainingSecs}s) · Armor shred");
+                case BBadsHazardKind.VenomSpore:
+                    return FormattableString.Invariant($"{hazardName} ({remainingSecs}s) · ATK & HP sapped");
+                default:
+                    return FormattableString.Invariant($"{hazardName} ({remainingSecs}s)");
+            }
+        }
+
+        private static Color GetHazardAccentColor(BBadsHazardKind hazard)
+        {
+            switch (hazard)
+            {
+                case BBadsHazardKind.FrostMist:
+                    return new Color(0.45f, 0.86f, 1.0f, 1f);
+                case BBadsHazardKind.IronFortification:
+                    return new Color(0.92f, 0.72f, 0.42f, 1f);
+                case BBadsHazardKind.FrenzySwarm:
+                    return new Color(1.0f, 0.48f, 0.44f, 1f);
+                case BBadsHazardKind.VenomSpore:
+                    return new Color(0.56f, 0.94f, 0.44f, 1f);
+                case BBadsHazardKind.ThunderStorm:
+                    return new Color(1.0f, 0.90f, 0.36f, 1f);
+                default:
+                    return Color.white;
+            }
+        }
+
+        private void UpdateLiveSynergyStrip()
+        {
+            if (synergyStripPanel == null || synergyStripText == null || Session == null)
+                return;
+
+            if (IsOverlayOpen || !Session.HasActiveRun)
+            {
+                synergyStripPanel.SetActive(false);
+                return;
+            }
+
+            IReadOnlyList<BBadsSynergyBonus> synergies = Session.ActiveSynergies;
+            var sb = new StringBuilder(96);
+            int shown = 0;
+            for (int i = 0; i < synergies.Count; i++)
+            {
+                BBadsSynergyBonus syn = synergies[i];
+                if (syn.ActiveCount <= 0)
+                    continue;
+                if (shown > 0)
+                    sb.Append("  |  ");
+                string shortName = GetShortSynergyName(syn.Synergy);
+                int nextGoal = syn.ActiveCount < 2 ? 2 : (syn.ActiveCount < 4 ? 4 : 6);
+                if (syn.IsActive)
+                {
+                    sb.AppendFormat(CultureInfo.InvariantCulture,
+                        "<color=#FFE066>{0} {1}/{2}</color>", shortName, syn.ActiveCount, nextGoal);
+                }
+                else
+                {
+                    sb.AppendFormat(CultureInfo.InvariantCulture,
+                        "<color=#A8B8CC>{0} {1}/{2}</color>", shortName, syn.ActiveCount, nextGoal);
+                }
+                shown++;
+            }
+
+            synergyStripPanel.SetActive(shown > 0);
+            if (shown > 0)
+                synergyStripText.text = sb.ToString();
+        }
+
+        private static string GetShortSynergyName(BBadsSynergyTag tag)
+        {
+            switch (tag)
+            {
+                case BBadsSynergyTag.TideCharge: return "Tide";
+                case BBadsSynergyTag.FelineSwarm: return "Feline";
+                case BBadsSynergyTag.IronBastion: return "Bastion";
+                case BBadsSynergyTag.StormVolley: return "Storm";
+                case BBadsSynergyTag.AlchemistVenom: return "Venom";
+                default: return tag.ToString();
+            }
         }
 
         private void UpdateShopSection()
         {
             BBadsShopState shop = Session.Shop;
-            bool inShop = Session.HasActiveRun && Session.InIntermission && shop != null;
+            bool inShop = CanChangeCampaign && Session.HasActiveRun && Session.InIntermission && shop != null;
 
             for (int i = 0; i < offerCards.Count; i++)
             {
                 OfferCardWidgets card = offerCards[i];
                 if (!inShop || i >= shop.Offers.Count)
                 {
+                    if (card.CardBackground != null) card.CardBackground.color = Theme.PanelSurface.ToColor();
                     card.TitleText.text = "Shop Closed";
+                    if (card.StatsText != null) card.StatsText.text = string.Empty;
                     card.MetaText.text = "Clear wave for intermission";
                     card.BuyButton.interactable = false;
                     card.LockButton.interactable = false;
@@ -623,12 +1261,25 @@ namespace BBads.UI
 
                 BBadsShopOffer offer = shop.Offers[i];
                 BBadsShopItemDefinition def = BBadsCampaignRules.GetShopItem(offer.ItemId);
-                string synText = def.SecondarySynergy.HasValue
-                    ? BBadsCampaignRules.GetSynergyDisplayName(def.PrimarySynergy) + " / " + BBadsCampaignRules.GetSynergyDisplayName(def.SecondarySynergy.Value)
-                    : BBadsCampaignRules.GetSynergyDisplayName(def.PrimarySynergy);
+                if (card.CardBackground != null)
+                    card.CardBackground.color = GetOfferCardSurfaceColor(def.Rarity, offer.IsPurchased);
+                string rarityHex = GetRarityColorHex(def.Rarity);
+                string rarityTag = GetRarityLabel(def.Rarity);
+                card.TitleText.text = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "<color={0}>{1}</color> [{2}]",
+                    rarityHex,
+                    def.DisplayName,
+                    rarityTag);
 
-                card.TitleText.text = string.Format(CultureInfo.InvariantCulture, "{0} (R{1})", def.DisplayName, def.Rarity);
-                card.MetaText.text = string.Format(CultureInfo.InvariantCulture, "{0} | {1} slot(s)", synText, def.SlotSize);
+                if (card.StatsText != null)
+                    card.StatsText.text = FormatShopItemStats(def);
+
+                string mergeHint = BuildOfferMergeHint(def.Id);
+                string synergyPreview = BuildOfferSynergyPreview(def);
+                card.MetaText.text = string.IsNullOrEmpty(mergeHint)
+                    ? string.Format(CultureInfo.InvariantCulture, "{0}\n{1} slot(s)", synergyPreview, def.SlotSize)
+                    : string.Format(CultureInfo.InvariantCulture, "{0}\n{1} · {2} slot(s)", synergyPreview, mergeHint, def.SlotSize);
 
                 if (offer.IsPurchased)
                 {
@@ -678,6 +1329,104 @@ namespace BBads.UI
             }
         }
 
+        private static string GetRarityColorHex(int rarity) => rarity switch
+        {
+            1 => "#DCE6F2",
+            2 => "#66D9FF",
+            3 => "#D496FF",
+            _ => "#FFD45A"
+        };
+
+        private Color GetOfferCardSurfaceColor(int rarity, bool purchased)
+        {
+            Color surface = Theme.PanelSurface.ToColor();
+            if (purchased)
+                return new Color(surface.r * 0.72f, surface.g * 0.72f, surface.b * 0.72f, surface.a);
+            Color accent = rarity switch
+            {
+                2 => new Color(0.18f, 0.45f, 0.65f, 1f),
+                3 => new Color(0.46f, 0.24f, 0.62f, 1f),
+                4 => new Color(0.62f, 0.46f, 0.14f, 1f),
+                _ => surface
+            };
+            return Color.Lerp(surface, accent, rarity >= 2 ? 0.22f : 0f);
+        }
+
+        private static string GetRarityLabel(int rarity) => rarity switch
+        {
+            1 => "R1",
+            2 => "R2",
+            3 => "R3",
+            _ => "R4"
+        };
+
+        private static string FormatShopItemStats(BBadsShopItemDefinition def)
+        {
+            var sb = new StringBuilder(48);
+            if (def.BaseAttackBonus > 0f)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "+{0:0} ATK ", def.BaseAttackBonus);
+            if (def.BaseHealthBonus > 0f)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "+{0:0} HP ", def.BaseHealthBonus);
+            if (def.BaseChargeBonus > 0f)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "+{0:0}% Chg ", def.BaseChargeBonus * 100f);
+            if (def.BaseArmorBonus > 0f)
+                sb.AppendFormat(CultureInfo.InvariantCulture, "+{0:0} ARM", def.BaseArmorBonus);
+            return sb.ToString().Trim();
+        }
+
+        private string BuildOfferMergeHint(string itemId)
+        {
+            int tier1Count = 0;
+            int totalOwned = 0;
+            IReadOnlyList<BBadsOwnedItem> items = Session.Inventory;
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (string.Equals(items[i].ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    totalOwned++;
+                    if (items[i].EvolutionTier == 1)
+                        tier1Count++;
+                }
+            }
+            if (tier1Count >= 1)
+                return "<color=#FFE066>1/2 to Tier 2!</color>";
+            if (totalOwned > 0)
+                return string.Format(CultureInfo.InvariantCulture, "Owned x{0}", totalOwned);
+            return string.Empty;
+        }
+
+        private string BuildOfferSynergyPreview(BBadsShopItemDefinition def)
+        {
+            string first = FormatSingleSynergyPreview(def.PrimarySynergy);
+            if (!def.SecondarySynergy.HasValue)
+                return first;
+            return first + " / " + FormatSingleSynergyPreview(def.SecondarySynergy.Value);
+        }
+
+        private string FormatSingleSynergyPreview(BBadsSynergyTag tag)
+        {
+            int current = 0;
+            IReadOnlyList<BBadsSynergyBonus> synergies = Session.ActiveSynergies;
+            for (int i = 0; i < synergies.Count; i++)
+            {
+                if (synergies[i].Synergy == tag)
+                {
+                    current = synergies[i].ActiveCount;
+                    break;
+                }
+            }
+
+            int next = current + 1;
+            string name = GetShortSynergyName(tag);
+            if (next == 2 || next == 4 || next == 6)
+            {
+                return string.Format(CultureInfo.InvariantCulture,
+                    "<color=#7DFF9B>{0} ({1}→{2}pc!)</color>", name, current, next);
+            }
+            int goal = next < 2 ? 2 : (next < 4 ? 4 : 6);
+            return string.Format(CultureInfo.InvariantCulture, "{0} ({1}/{2})", name, next, goal);
+        }
+
         private void UpdateSynergiesAndStats()
         {
             if (synergiesSummaryText != null)
@@ -706,7 +1455,7 @@ namespace BBads.UI
                 BBadsCombatStatsSnapshot snap = Session.GetEffectiveCombatSnapshot();
                 statsSummaryText.text = string.Format(
                     CultureInfo.InvariantCulture,
-                    "Effective Combat Stats (StatCollection):\nATK: {0:F1}   |   HP: {1:F0}\nCharge Rate: {2:P0}   |   Armor: {3:F1}\nBase Hull: {4:F0}/{5:F0}   |   Gold Mult: {6:P0}\nActive Synergies: {7}   |   Status Effects: {8}",
+                    "Campaign Stats\nATK: {0:F1}   |   HP: {1:F0}\nFish Charge: {2:P0}   |   Armor: {3:F1}\nBase Hull: {4:F0}/{5:F0}   |   Gold Mult: {6:P0}\nActive Synergies: {7}   |   Status Effects: {8}",
                     snap.AttackPower,
                     snap.MaxHealth,
                     snap.ChargeRate,
@@ -736,7 +1485,7 @@ namespace BBads.UI
                 else
                 {
                     widget.Label.text = string.Format(CultureInfo.InvariantCulture, "{0}\nLv.{1}/{2} ({3}★)", def.DisplayName, rank, def.MaxRank, cost);
-                    widget.Button.interactable = Session.AvailableStars >= cost;
+                    widget.Button.interactable = CanChangeCampaign && Session.AvailableStars >= cost;
                 }
             }
         }
@@ -786,7 +1535,11 @@ namespace BBads.UI
 
         public bool DeploySelectedStage()
         {
+            if (!CanChangeCampaign || isCampaignStageActive)
+                return false;
+
             EnsureInitialized(Session);
+
             if (!Session.HasActiveRun)
             {
                 if (!Session.TryStartRun(SelectedStageNumber, Session.RunSeed, out _))
@@ -806,13 +1559,19 @@ namespace BBads.UI
                 }
             }
 
-            if (Session.InIntermission)
+            if (liveScenarioRunner != null && !liveScenarioRunner.PrepareCampaignStage(Session.CurrentStage))
             {
-                Session.BeginStageCombat();
+                PlaySound(UiCancelAudioKey);
+                return false;
             }
 
+            Session.BeginStageCombat();
+            pendingAutoOpenDelay = -1f;
+            HidePostStageBanner();
             ApplyLiveBattleDeployment();
             isCampaignStageActive = true;
+            UpdateChargeHazard();
+            TriggerAutoSave();
             PlaySound(UiConfirmAudioKey);
             StageDeployed?.Invoke(Session.CurrentStage);
             SetOverlayOpen(false);
@@ -843,12 +1602,26 @@ namespace BBads.UI
             PlaySound(requestedUnlocked ? UiConfirmAudioKey : UiCancelAudioKey);
         }
 
+        private void OnPlacementModeClicked()
+        {
+            if (liveBackpack == null || !CanChangeCampaign)
+                return;
+
+            queueShopItems = !queueShopItems;
+            PlaySound(UiConfirmAudioKey);
+            UpdateHeader();
+        }
+
         private void OnBuyOfferClicked(int slotIndex)
         {
+            if (!CanChangeCampaign)
+                return;
+
             int previousSynergyTierSum = SumActiveSynergyTiers();
             bool bought = Session.TryBuyOffer(slotIndex, toReserve: false, out _, out _);
             if (bought)
             {
+                TriggerAutoSave();
                 PlaySound(ShopBuyAudioKey);
                 if (SumActiveSynergyTiers() > previousSynergyTierSum)
                 {
@@ -865,28 +1638,40 @@ namespace BBads.UI
 
         private void OnToggleLockClicked(int slotIndex)
         {
+            if (!CanChangeCampaign)
+                return;
             bool toggled = Session.TryToggleShopLock(slotIndex);
+            if (toggled) TriggerAutoSave();
             PlaySound(toggled ? UiConfirmAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnRefreshShopClicked()
         {
+            if (!CanChangeCampaign)
+                return;
             bool refreshed = Session.TryRefreshShop(out _);
+            if (refreshed) TriggerAutoSave();
             PlaySound(refreshed ? ShopRerollAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnExpandBagClicked()
         {
+            if (!CanChangeCampaign)
+                return;
             bool expanded = Session.TryExpandBag(out _);
+            if (expanded) TriggerAutoSave();
             PlaySound(expanded ? UiConfirmAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnAutoMergeClicked()
         {
+            if (!CanChangeCampaign)
+                return;
             int merges = Session.AutoMergeAll();
+            if (merges > 0) TriggerAutoSave();
             PlaySound(merges > 0 ? SynergyUnlockAudioKey : UiCancelAudioKey);
             RefreshView();
         }
@@ -896,65 +1681,34 @@ namespace BBads.UI
             DeploySelectedStage();
         }
 
-        private void OnSimulateStageVictoryClicked()
-        {
-            if (!Session.HasActiveRun)
-            {
-                Session.TryStartRun(SelectedStageNumber, Session.RunSeed, out _);
-            }
-            if (Session.InIntermission)
-            {
-                Session.BeginStageCombat();
-            }
-
-            isCampaignStageActive = false;
-            Session.CompleteStageVictory(0.90f);
-            SelectedStageNumber = Session.CurrentStageNumber;
-            PlaySound(VictoryFanfareAudioKey);
-            RefreshView();
-            TriggerAutoSave();
-        }
-
         private void OnUpgradeTalentClicked(BBadsTalentKind kind)
         {
+            if (!CanChangeCampaign)
+                return;
             bool upgraded = Session.TryUpgradeTalent(kind, out _);
+            if (upgraded) TriggerAutoSave();
             PlaySound(upgraded ? SynergyUnlockAudioKey : UiCancelAudioKey);
             RefreshView();
         }
 
         private void OnSaveClicked()
         {
-            if (!Session.CanPersist)
-            {
-                PlaySound(UiCancelAudioKey);
+            if (loadingProgress || leavingBattle)
                 return;
-            }
 
             PlaySound(UiConfirmAudioKey);
-            TriggerAutoSave();
+            if (Session.CanPersist)
+                TriggerAutoSave();
+            else if (!string.IsNullOrEmpty(saveDirectory))
+                _ = LoadProgressAsync();
         }
 
-        private void TriggerAutoSave()
-        {
-            if (Session == null || !Session.CanPersist)
-            {
-                return;
-            }
-
-            Task saveTask = SaveProgressAsync();
-            saveTask.ContinueWith(
-                task =>
-                {
-                    if (task.Exception != null)
-                    {
-                        Debug.LogError("BBads campaign save failed: " + task.Exception.GetBaseException().Message);
-                    }
-                },
-                TaskScheduler.Default);
-        }
+        private void TriggerAutoSave() => _ = SaveProgressAsync();
 
         private void ApplyLiveBattleDeployment()
         {
+            clearFinishedBattle = false;
+            liveCombatSpawner?.ResetBattle();
             BBadsCombatStatsSnapshot snapshot = Session.GetEffectiveCombatSnapshot();
 
             if (livePlayerBase != null)
@@ -965,19 +1719,11 @@ namespace BBads.UI
                     refillHealth: true);
             }
 
-            if (liveScenarioRunner != null && !liveScenarioRunner.IsPlaying)
-            {
-                if (liveBackpack != null)
-                {
-                    liveBackpack.ResetRuntime();
-                    grantedInventoryVersions.Clear();
-                }
-
-                liveScenarioRunner.ResetRun();
-                liveScenarioRunner.Play();
-            }
+            liveBackpack?.ResetRuntime();
+            grantedInventoryVersions.Clear();
 
             GrantPurchasedItemsToLiveBackpack();
+            liveScenarioRunner?.Play();
         }
 
         private int GrantPurchasedItemsToLiveBackpack()
@@ -1004,7 +1750,8 @@ namespace BBads.UI
                 }
 
                 string liveItemId = ResolveLiveBackpackItemId(owned.ItemId, owned.EvolutionTier);
-                if (!string.IsNullOrEmpty(liveItemId) && liveBackpack.TryGrantBonusItem(liveItemId, out _))
+                bool placed = !queueShopItems && liveBackpack.TryGrantBonusItem(liveItemId, out _);
+                if (placed || liveBackpack.TryQueueBonusItem(liveItemId))
                 {
                     grantedInventoryVersions[owned.InstanceId] = owned.EvolutionTier;
                     grantedNow++;
@@ -1070,11 +1817,21 @@ namespace BBads.UI
             }
 
             isCampaignStageActive = false;
+            clearFinishedBattle = true;
+            BBadsStageDefinition clearedStage = Session.CurrentStage;
             float remainingHullRatio = livePlayerBase != null ? livePlayerBase.HealthRatio : 1f;
-            Session.CompleteStageVictory(remainingHullRatio);
+            int stars = BBadsCampaignRules.ComputeClearStars(clearedStage.StageNumber, remainingHullRatio);
+            int goldEarned = Session.CompleteStageVictory(remainingHullRatio);
+            UpdateChargeHazard();
             SelectedStageNumber = Session.CurrentStageNumber;
             allowToastWhileCollapsed = true;
             PlaySound(VictoryFanfareAudioKey);
+            ShowPostStageBanner(
+                victory: true,
+                title: string.Format(CultureInfo.InvariantCulture, "STAGE CLEARED!  {0}/{1}★  +{2}g", stars, clearedStage.MaxStars, goldEarned),
+                body: string.Format(CultureInfo.InvariantCulture, "Next: Stage {0} · Opening Intermission Shop...", Session.CurrentStageNumber),
+                buttonCaption: "Open Intermission Shop");
+            pendingAutoOpenDelay = 1.35f;
             RefreshView();
             TriggerAutoSave();
         }
@@ -1087,9 +1844,18 @@ namespace BBads.UI
             }
 
             isCampaignStageActive = false;
+            clearFinishedBattle = true;
+            BBadsStageDefinition failedStage = Session.CurrentStage;
             Session.CompleteStageDefeat();
+            UpdateChargeHazard();
             allowToastWhileCollapsed = true;
             PlaySound(UiCancelAudioKey);
+            ShowPostStageBanner(
+                victory: false,
+                title: string.Format(CultureInfo.InvariantCulture, "BASE FALLEN — {0}", failedStage.StageTitle),
+                body: string.Format(CultureInfo.InvariantCulture, "Spend {0}★ on Talents and start a fresh run.", Session.AvailableStars),
+                buttonCaption: "Open Campaign & Talents");
+            pendingAutoOpenDelay = 1.35f;
             RefreshView();
             TriggerAutoSave();
         }

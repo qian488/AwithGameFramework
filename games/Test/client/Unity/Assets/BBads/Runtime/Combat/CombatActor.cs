@@ -1,8 +1,9 @@
-using Test.Domain.BBads;
 using System;
 using System.Collections.Generic;
+using BBads.Audio;
 using BBads.Combat.Behavior;
 using BBads.Data;
+using Test.Domain.BBads;
 using UnityEngine;
 
 namespace BBads.Combat
@@ -14,6 +15,7 @@ namespace BBads.Combat
         CombatArena arena;
         ICombatTarget target;
         float currentHealth;
+        float armor;
         float attackCooldown;
         double pendingAttackAt = -1d;
         ICombatTarget pendingTarget;
@@ -45,6 +47,7 @@ namespace BBads.Combat
         public bool IsAlive => isActiveAndEnabled && definition != null && currentHealth > 0f;
         internal uint SpawnVersion { get; private set; }
         public float CurrentHealth => currentHealth;
+        public float Armor => armor;
         public float BodyRadius => definition == null
             ? 0.22f
             : Mathf.Max(
@@ -70,7 +73,8 @@ namespace BBads.Combat
             UnitDefinition value,
             CombatWorld combatWorld,
             CombatArena combatArena,
-            CombatPresentationPool valuePresentationPool = null)
+            CombatPresentationPool valuePresentationPool = null,
+            float valueArmor = 0f)
         {
             if (value == null)
                 throw new ArgumentNullException(nameof(value));
@@ -84,6 +88,7 @@ namespace BBads.Combat
             pendingTarget = null;
             pendingAttackAt = -1f;
             currentHealth = Mathf.Max(1f, definition.maxHealth);
+            armor = Mathf.Max(0f, valueArmor);
             attackCooldown = 0f;
             targetSearchPhaseOffset = Mathf.Abs(GetInstanceID()) % TargetSearchIntervalFrames;
             lastTargetSearchFrame = -1;
@@ -389,14 +394,23 @@ namespace BBads.Combat
                 return;
             if (impactDirection.sqrMagnitude > 0.0001f)
                 lastDamageDirection = impactDirection.normalized;
-            var damage = BBadsCombatRules.ApplyDamage(currentHealth, amount);
+            float effectiveAmount = armor > 0f
+                ? Mathf.Max(1f, amount * (100f / (100f + armor * 4f)))
+                : amount;
+            var damage = BBadsCombatRules.ApplyDamage(currentHealth, effectiveAmount);
             currentHealth = damage.RemainingHealth;
-            view?.FlashHit();
+            view?.FlashHit(impactDirection);
             presentationPool?.SpawnHitEffect(
                 definition.hitEffectResourcePath,
                 Position,
                 definition.hitEffectScale,
                 false);
+            presentationPool?.SpawnDamageNumber(
+                Position + Vector2.up * (definition != null ? definition.hpBarOffset * 0.72f : 0.35f),
+                effectiveAmount,
+                Camp == UnitCamp.Player,
+                isCrit: definition != null && effectiveAmount >= definition.maxHealth * 0.35f);
+            BBadsBattleAudio.FindForScene(gameObject.scene)?.PlayHit();
             HealthChanged?.Invoke(currentHealth, definition.maxHealth);
             healthBar?.SetValue(currentHealth, definition.maxHealth);
             if (currentHealth > 0f)

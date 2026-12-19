@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BBads.Data;
 using Spine.Unity;
 using UnityEngine;
@@ -31,13 +32,19 @@ namespace BBads.Combat
         float deathRemaining;
         float deathDuration;
         Vector2 deathVelocity;
+        Vector2 hitRecoilOffset;
         Action deathCompleted;
         bool dying;
         BBadsBattleClock clock;
+        SkeletonDataAsset initializedSkeletonAsset;
 
         const int SortingBandSize = 2048;
         const int SortingBaseOrder = 100000;
         static readonly int BlackProperty = Shader.PropertyToID("_Black");
+        static readonly Dictionary<string, SkeletonDataAsset> SkeletonDataCache =
+            new Dictionary<string, SkeletonDataAsset>(StringComparer.OrdinalIgnoreCase);
+        static readonly Dictionary<string, Sprite> IconSpriteCache =
+            new Dictionary<string, Sprite>(StringComparer.OrdinalIgnoreCase);
 
         void Awake()
         {
@@ -51,7 +58,9 @@ namespace BBads.Combat
             dying = false;
             hitFlashRemaining = 0f;
             spawnRemaining = 0f;
+            hitRecoilOffset = Vector2.zero;
             ResetHitFlash();
+            ApplyVisualPunch(1f, Vector2.zero);
         }
 
         internal void SetClock(BBadsBattleClock value) => clock = value;
@@ -62,9 +71,7 @@ namespace BBads.Combat
                 return;
 
             configuredVisualScale = Mathf.Max(0.01f, definition.visualScale);
-            Sprite icon = string.IsNullOrWhiteSpace(definition.pictureResourcePath)
-                ? null
-                : Resources.Load<Sprite>(BBadsResource.Key(definition.pictureResourcePath));
+            Sprite icon = LoadIconSprite(definition.pictureResourcePath);
             SetFallback(icon);
             fallbackBaseColor = definition.camp == UnitCamp.Enemy
                 ? new Color(0.85f, 0.25f, 0.25f, 1f)
@@ -74,10 +81,12 @@ namespace BBads.Combat
             deathCompleted = null;
             deathRemaining = 0f;
             deathVelocity = Vector2.zero;
+            hitRecoilOffset = Vector2.zero;
             transform.localScale = Vector3.one * 0.72f;
             spawnRemaining = Mathf.Max(0.01f, spawnDuration);
             hitFlashRemaining = 0f;
             ResetHitFlash();
+            ApplyVisualPunch(1f, Vector2.zero);
             configuredFlipX = definition.flipX;
             reverseFacing = configuredFlipX != (definition.camp == UnitCamp.Player);
             SetSpine(definition.spineResourcePath, configuredFlipX);
@@ -116,23 +125,40 @@ namespace BBads.Combat
             if (fallbackRenderer != null)
                 fallbackRenderer.gameObject.SetActive(false);
 
+            bool needsInit = false;
             if (spineAnimation == null)
             {
                 GameObject spineObject = new GameObject("Spine");
                 spineObject.transform.SetParent(transform, false);
                 spineObject.transform.localScale = Vector3.one * spineScale;
                 spineAnimation = SkeletonAnimation.AddToGameObject(spineObject, asset, true);
+                needsInit = true;
             }
             else
             {
                 spineAnimation.gameObject.SetActive(true);
-                spineAnimation.skeletonDataAsset = asset;
+                if (initializedSkeletonAsset != asset || spineAnimation.initialFlipX != flipX || !spineAnimation.valid)
+                {
+                    spineAnimation.skeletonDataAsset = asset;
+                    needsInit = true;
+                }
             }
 
             spineAnimation.transform.localScale = Vector3.one * (spineScale * configuredVisualScale);
+            spineAnimation.transform.localPosition = Vector3.zero;
             spineAnimation.initialFlipX = flipX;
             spineAnimation.loop = true;
-            spineAnimation.Initialize(true, true);
+            if (needsInit)
+            {
+                spineAnimation.Initialize(true, true);
+                initializedSkeletonAsset = asset;
+            }
+            else if (spineAnimation.Skeleton != null && spineAnimation.AnimationState != null)
+            {
+                spineAnimation.AnimationState.ClearTracks();
+                spineAnimation.Skeleton.SetToSetupPose();
+                spineAnimation.Skeleton.SetColor(Color.white);
+            }
             spineRenderer = spineAnimation.GetComponent<Renderer>();
             if (spineRenderer != null)
             {
@@ -180,12 +206,19 @@ namespace BBads.Combat
             return data != null && data.FindAnimation(animationName) != null;
         }
 
-        public void FlashHit()
+        public void FlashHit() => FlashHit(Vector2.zero);
+
+        public void FlashHit(Vector2 impactDirection)
         {
             if (dying)
                 return;
-            hitFlashRemaining = Mathf.Max(0.01f, hitFlashDuration);
+            hitFlashRemaining = Mathf.Max(0.08f, hitFlashDuration);
+            Vector2 dir = impactDirection.sqrMagnitude > 0.0001f
+                ? impactDirection.normalized
+                : Vector2.up * 0.35f;
+            hitRecoilOffset = dir * 0.065f;
             ApplyHitFlash(Color.white);
+            ApplyVisualPunch(1.13f, hitRecoilOffset);
         }
 
         public void PlayDeath(Vector2 impactDirection, Action completed)
@@ -230,9 +263,19 @@ namespace BBads.Combat
             float deltaTime = clock != null ? clock.Delta : Time.deltaTime;
             if (hitFlashRemaining > 0f)
             {
-                hitFlashRemaining -= deltaTime;
+                hitFlashRemaining = Mathf.Max(0f, hitFlashRemaining - deltaTime);
+                float total = Mathf.Max(0.08f, hitFlashDuration);
+                float ratio = hitFlashRemaining / total;
                 if (hitFlashRemaining <= 0f)
+                {
+                    hitRecoilOffset = Vector2.zero;
                     ResetHitFlash();
+                    ApplyVisualPunch(1f, Vector2.zero);
+                }
+                else
+                {
+                    ApplyVisualPunch(1f + 0.13f * ratio, hitRecoilOffset * ratio);
+                }
             }
 
             if (dying)
@@ -278,6 +321,12 @@ namespace BBads.Combat
                 materialPropertyBlock.SetColor(BlackProperty, color);
                 spineRenderer.SetPropertyBlock(materialPropertyBlock);
             }
+            if (spineAnimation != null && spineAnimation.Skeleton != null)
+            {
+                spineAnimation.Skeleton.R = 1f;
+                spineAnimation.Skeleton.G = 0.72f;
+                spineAnimation.Skeleton.B = 0.72f;
+            }
             if (fallbackRenderer != null && fallbackRenderer.gameObject.activeSelf)
                 fallbackRenderer.color = Color.white;
         }
@@ -291,8 +340,32 @@ namespace BBads.Combat
                 materialPropertyBlock.SetColor(BlackProperty, Color.black);
                 spineRenderer.SetPropertyBlock(materialPropertyBlock);
             }
+            if (spineAnimation != null && spineAnimation.Skeleton != null)
+            {
+                spineAnimation.Skeleton.R = 1f;
+                spineAnimation.Skeleton.G = 1f;
+                spineAnimation.Skeleton.B = 1f;
+            }
             if (fallbackRenderer != null)
                 fallbackRenderer.color = fallbackBaseColor;
+        }
+
+        void ApplyVisualPunch(float scaleMultiplier, Vector2 localOffset)
+        {
+            float punchX = Mathf.Lerp(1f, scaleMultiplier, 1f);
+            float punchY = Mathf.Lerp(1f, 2f - scaleMultiplier, 0.55f);
+            if (spineAnimation != null && spineAnimation.gameObject.activeSelf)
+            {
+                float baseScale = spineScale * configuredVisualScale;
+                spineAnimation.transform.localScale = new Vector3(baseScale * punchX, baseScale * punchY, baseScale);
+                spineAnimation.transform.localPosition = new Vector3(localOffset.x, localOffset.y, 0f);
+            }
+            if (fallbackRenderer != null && fallbackRenderer.gameObject.activeSelf)
+            {
+                float baseScale = 0.65f * configuredVisualScale;
+                fallbackRenderer.transform.localScale = new Vector3(baseScale * punchX, baseScale * punchY, baseScale);
+                fallbackRenderer.transform.localPosition = new Vector3(localOffset.x, localOffset.y, 0f);
+            }
         }
 
         void SetVisualAlpha(float alpha)
@@ -340,8 +413,27 @@ namespace BBads.Combat
         {
             if (string.IsNullOrWhiteSpace(resourcePath))
                 return null;
-            SkeletonDataAsset[] assets = Resources.LoadAll<SkeletonDataAsset>(BBadsResource.Key(resourcePath.Trim()));
-            return assets != null && assets.Length > 0 ? assets[0] : null;
+            string key = BBadsResource.Key(resourcePath.Trim());
+            if (SkeletonDataCache.TryGetValue(key, out SkeletonDataAsset cached) && cached != null)
+                return cached;
+            SkeletonDataAsset[] assets = Resources.LoadAll<SkeletonDataAsset>(key);
+            SkeletonDataAsset resolved = assets != null && assets.Length > 0 ? assets[0] : null;
+            if (resolved != null)
+                SkeletonDataCache[key] = resolved;
+            return resolved;
+        }
+
+        static Sprite LoadIconSprite(string resourcePath)
+        {
+            if (string.IsNullOrWhiteSpace(resourcePath))
+                return null;
+            string key = BBadsResource.Key(resourcePath.Trim());
+            if (IconSpriteCache.TryGetValue(key, out Sprite cached) && cached != null)
+                return cached;
+            Sprite resolved = Resources.Load<Sprite>(key);
+            if (resolved != null)
+                IconSpriteCache[key] = resolved;
+            return resolved;
         }
 
         static string FindAnimation(Spine.SkeletonData data, params string[] preferredNames)

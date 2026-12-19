@@ -52,6 +52,17 @@ namespace BBads.Data
         {
             attackProfile = value;
         }
+
+        internal UnitDefinition WithCombatMultipliers(float healthMultiplier, float attackMultiplier)
+        {
+            if (healthMultiplier == 1f && attackMultiplier == 1f)
+                return this;
+
+            var scaled = (UnitDefinition)MemberwiseClone();
+            scaled.maxHealth *= healthMultiplier;
+            scaled.attack *= attackMultiplier;
+            return scaled;
+        }
     }
 
     public sealed class UnitCatalog : ScriptableObject

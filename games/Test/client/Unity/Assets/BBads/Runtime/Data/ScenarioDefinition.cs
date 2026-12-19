@@ -48,6 +48,11 @@ namespace BBads.Data
         public IReadOnlyList<EnemySpawnEvent> EnemySpawns => enemySpawns;
         public IReadOnlyList<ItemSpawnEvent> ItemSpawns => itemSpawns;
         public IReadOnlyList<SummonPosition> SummonPositions => summonPositions;
+        internal int CampaignWaveCount { get; private set; }
+        internal float EnemyHealthMultiplier { get; private set; } = 1f;
+        internal float EnemyAttackMultiplier { get; private set; } = 1f;
+        internal bool IsBossStage { get; private set; }
+        internal string BossUnitId { get; private set; } = string.Empty;
 
         public void ReplaceImportedData(
             string id,
@@ -69,6 +74,23 @@ namespace BBads.Data
             IEnumerable<SummonPosition> positions)
         {
             ReplaceImportedData(id, enemies, items, positions);
+        }
+
+        internal void LoadCampaignData(
+            ScenarioDefinition source, string id, IEnumerable<EnemySpawnEvent> enemies,
+            int waveCount, float survivalDuration, float healthMultiplier, float attackMultiplier,
+            bool isBossStage = false, string bossUnitId = null)
+        {
+            battleBounds = source.BattleBounds;
+            ReplaceImportedData(id, enemies, source.ItemSpawns, source.SummonPositions);
+            itemSpawns.RemoveAll(item => item == null || item.appearTime > survivalDuration ||
+                (item.HasScheduledPlacement && item.placeTime > survivalDuration));
+            CampaignWaveCount = waveCount;
+            duration = survivalDuration;
+            EnemyHealthMultiplier = healthMultiplier;
+            EnemyAttackMultiplier = attackMultiplier;
+            IsBossStage = isBossStage;
+            BossUnitId = bossUnitId ?? string.Empty;
         }
 
         void OnValidate() => Normalize();

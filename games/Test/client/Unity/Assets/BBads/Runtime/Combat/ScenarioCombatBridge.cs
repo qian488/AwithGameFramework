@@ -73,8 +73,12 @@ namespace BBads.Combat
 
         void SpawnEnemy(EnemySpawnEvent spawnEvent)
         {
-            if (spawnEvent != null)
-                spawner?.Spawn(spawnEvent.unitId, spawnEvent.position);
+            if (spawnEvent == null)
+                return;
+
+            ScenarioDefinition scenario = runner.Scenario;
+            spawner?.Spawn(spawnEvent.unitId, spawnEvent.position,
+                scenario?.EnemyHealthMultiplier ?? 1f, scenario?.EnemyAttackMultiplier ?? 1f);
         }
 
         void HandleBaseDestroyed()

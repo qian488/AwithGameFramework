@@ -120,11 +120,21 @@ namespace Test.Domain.BBads
                 current != source)
                 return Array.Empty<BackpackPlacement>();
 
+            return GetAdjacentItems(source.Definition, source.Anchor, source.InstanceId);
+        }
+
+        public IReadOnlyList<BackpackPlacement> GetAdjacentItems(
+            BackpackItemDefinition definition, GridCell anchor, int sourceInstanceId = 0, int replacedInstanceId = 0)
+        {
+            if (definition == null)
+                return Array.Empty<BackpackPlacement>();
+
             var adjacent = new List<BackpackPlacement>();
-            var seen = new HashSet<int> { source.InstanceId };
-            foreach (GridCell offset in source.Definition.Cells)
+            var seen = new HashSet<int> { sourceInstanceId, replacedInstanceId };
+            foreach (GridCell offset in definition.Cells)
             {
-                GridCell cell = Add(source.Anchor, offset);
+                if (!TryGetCell(anchor, offset, out GridCell cell))
+                    continue;
                 foreach (GridCell direction in Neighbors)
                     if (TryGetItemAt(Add(cell, direction), out BackpackPlacement item) &&
                         seen.Add(item.InstanceId))
@@ -213,16 +223,31 @@ namespace Test.Domain.BBads
             out BackpackPlacement upgraded)
         {
             upgraded = null;
+            if (!CanMerge(sourceInstanceId, targetInstanceId, resolveItem, out BackpackItemDefinition next))
+                return false;
+
+            GridCell anchor = items[targetInstanceId].Anchor;
+            Remove(sourceInstanceId);
+            Remove(targetInstanceId);
+            upgraded = Place(next, anchor);
+            return true;
+        }
+
+        public bool CanMerge(
+            int sourceInstanceId,
+            int targetInstanceId,
+            Func<string, BackpackItemDefinition> resolveItem,
+            out BackpackItemDefinition next)
+        {
+            next = null;
             if (sourceInstanceId == targetInstanceId ||
                 !items.TryGetValue(sourceInstanceId, out BackpackPlacement source) ||
                 !items.TryGetValue(targetInstanceId, out BackpackPlacement target) ||
-                !TryResolveMerge(source.Definition, target.Definition, resolveItem, out BackpackItemDefinition next) ||
-                !CanPlace(next, target.Anchor, sourceInstanceId, targetInstanceId))
+                !TryResolveMerge(source.Definition, target.Definition, resolveItem, out BackpackItemDefinition upgrade) ||
+                !CanPlace(upgrade, target.Anchor, sourceInstanceId, targetInstanceId))
                 return false;
 
-            Remove(sourceInstanceId);
-            Remove(targetInstanceId);
-            upgraded = Place(next, target.Anchor);
+            next = upgrade;
             return true;
         }
 

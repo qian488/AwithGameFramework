@@ -50,6 +50,14 @@ namespace BBads.Backpack
                     yield return items[neighbor.InstanceId];
         }
 
+        internal IEnumerable<BackpackItemInstance> GetAdjacentItems(
+            ItemDefinition definition, Vector2Int anchor, int sourceInstanceId, int replacedInstanceId)
+        {
+            foreach (BackpackPlacement neighbor in grid.GetAdjacentItems(
+                     ToDomain(definition), ToDomain(anchor), sourceInstanceId, replacedInstanceId))
+                yield return items[neighbor.InstanceId];
+        }
+
         public bool CanPlace(ItemDefinition definition, Vector2Int anchor, params int[] ignoredInstanceIds) =>
             grid.CanPlace(ToDomain(definition), ToDomain(anchor), ignoredInstanceIds);
 
@@ -93,6 +101,14 @@ namespace BBads.Backpack
             return true;
         }
 
+        internal bool CanMerge(int sourceInstanceId, int targetInstanceId, ItemCatalog catalog, out ItemDefinition next)
+        {
+            bool success = grid.CanMerge(sourceInstanceId, targetInstanceId,
+                id => ToDomain(Resolve(catalog, id)), out BackpackItemDefinition nextDefinition);
+            next = success ? Resolve(catalog, nextDefinition.Id) : null;
+            return success;
+        }
+
         public bool TryMergeNew(
             ItemDefinition sourceDefinition, int targetInstanceId, ItemCatalog catalog,
             out BackpackItemInstance upgraded)
@@ -127,7 +143,7 @@ namespace BBads.Backpack
             return false;
         }
 
-        public void Tick(float deltaTime, List<BackpackItemInstance> readyBuffer)
+        public void Tick(float deltaTime, List<BackpackItemInstance> readyBuffer, float chargeRate = 1f)
         {
             if (deltaTime <= 0f || readyBuffer == null)
                 return;
@@ -136,7 +152,7 @@ namespace BBads.Backpack
                 float cooldown = item.Definition != null ? GetCycle(item.Definition) : 0f;
                 if (cooldown <= 0f)
                     continue;
-                item.CooldownRemaining -= deltaTime;
+                item.CooldownRemaining -= item.Definition.type == ItemType.Fish ? deltaTime * chargeRate : deltaTime;
                 while (item.CooldownRemaining <= 0f)
                 {
                     readyBuffer.Add(item);

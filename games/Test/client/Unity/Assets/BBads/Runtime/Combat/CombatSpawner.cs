@@ -21,7 +21,11 @@ namespace BBads.Combat
 
         readonly Dictionary<GameObject, PrefabPool> pools = new Dictionary<GameObject, PrefabPool>();
         readonly Dictionary<CombatActor, PrefabPool> actorPools = new Dictionary<CombatActor, PrefabPool>();
-        readonly Queue<(UnitDefinition Definition, Vector2 Position)> pendingSpawns = new Queue<(UnitDefinition, Vector2)>();
+        readonly Queue<(UnitDefinition Definition, Vector2 Position, float Armor)> pendingSpawns =
+            new Queue<(UnitDefinition, Vector2, float)>();
+        float playerHealthMultiplier = 1f;
+        float playerAttackMultiplier = 1f;
+        float playerArmor;
         IResourceLoader resourceLoader;
         ResourceStore resources;
         ResourceScope resourceScope;
@@ -58,6 +62,20 @@ namespace BBads.Combat
 
         public void SetUnitCatalog(UnitCatalog value) => unitCatalog = value;
 
+        internal void SetPlayerCampaignModifiers(float healthMultiplier, float attackMultiplier, float armor)
+        {
+            playerHealthMultiplier = Mathf.Clamp(healthMultiplier, 0.35f, 5f);
+            playerAttackMultiplier = Mathf.Clamp(attackMultiplier, 0.35f, 5f);
+            playerArmor = Mathf.Max(0f, armor);
+        }
+
+        internal void ClearPlayerCampaignModifiers()
+        {
+            playerHealthMultiplier = 1f;
+            playerAttackMultiplier = 1f;
+            playerArmor = 0f;
+        }
+
         public void Configure(
             CombatWorld valueWorld,
             CombatArena valueArena,
@@ -88,7 +106,17 @@ namespace BBads.Combat
 
         // The battle's spawn events can arrive while the default prefab is being prepared.
         // In that case the request is queued and the instance is created once the load completes.
-        public CombatActor Spawn(string unitId, Vector2 position)
+        public CombatActor Spawn(string unitId, Vector2 position) => Spawn(unitId, position, 1f, 1f, 0f);
+
+        internal CombatActor SpawnPlayerSummon(string unitId, Vector2 position) =>
+            Spawn(unitId, position, playerHealthMultiplier, playerAttackMultiplier, playerArmor);
+
+        internal CombatActor Spawn(
+            string unitId,
+            Vector2 position,
+            float healthMultiplier,
+            float attackMultiplier,
+            float armor = 0f)
         {
             if (unitCatalog == null || !unitCatalog.TryGet(unitId, out UnitDefinition definition))
             {
@@ -96,17 +124,30 @@ namespace BBads.Combat
                 return null;
             }
 
+            definition = definition.WithCombatMultipliers(healthMultiplier, attackMultiplier);
             GameObject prefab = SpawnPrefab;
             if (prefab != null && CanSpawn)
             {
                 FlushPendingSpawns(prefab);
-                return SpawnActor(prefab, definition, position);
+                return SpawnActor(prefab, definition, position, armor);
             }
 
-            pendingSpawns.Enqueue((definition, position));
+            pendingSpawns.Enqueue((definition, position, armor));
             if (prefab == null)
                 StartLoadingUnitPrefab();
             return null;
+        }
+
+        internal void ResetBattle()
+        {
+            pendingSpawns.Clear();
+            presentationPool?.ResetBattle();
+            foreach (var pair in actorPools)
+            {
+                pair.Key.Died -= HandleActorDied;
+                pair.Value.Release(pair.Key.gameObject);
+            }
+            actorPools.Clear();
         }
 
         void FlushPendingSpawns(GameObject prefab)
@@ -114,7 +155,7 @@ namespace BBads.Combat
             while (pendingSpawns.Count > 0)
             {
                 var request = pendingSpawns.Dequeue();
-                SpawnActor(prefab, request.Definition, request.Position);
+                SpawnActor(prefab, request.Definition, request.Position, request.Armor);
             }
         }
 
@@ -149,7 +190,7 @@ namespace BBads.Combat
             finally { loadingPrefab = false; }
         }
 
-        CombatActor SpawnActor(GameObject prefab, UnitDefinition definition, Vector2 position)
+        CombatActor SpawnActor(GameObject prefab, UnitDefinition definition, Vector2 position, float armor)
         {
             if (!pools.TryGetValue(prefab, out PrefabPool pool))
             {
@@ -178,7 +219,9 @@ namespace BBads.Combat
             actor.Died += HandleActorDied;
             actorPools[actor] = pool;
             peakUnits = Mathf.Max(peakUnits, actorPools.Count);
-            actor.Initialize(definition, world, arena, presentationPool);
+            actor.Initialize(definition, world, arena, presentationPool, armor);
+            if (definition.camp == UnitCamp.Player)
+                presentationPool?.SpawnSummonBurst(spawnPosition, definition.camp);
             return actor;
         }
 

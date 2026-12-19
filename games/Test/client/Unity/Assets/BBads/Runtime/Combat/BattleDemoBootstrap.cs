@@ -1,3 +1,4 @@
+using BBads.Audio;
 using BBads.Backpack;
 using BBads.Combat.Behavior;
 using BBads.Data;
@@ -47,6 +48,7 @@ namespace BBads.Combat
             runtime.transform.SetParent(transform, false);
             runtime.SetActive(false);
             var clock = runtime.AddComponent<BBadsBattleClock>();
+            runtime.AddComponent<BBadsBattleAudio>();
 
             Transform actorRoot = new GameObject("Actors").transform;
             actorRoot.SetParent(runtime.transform, false);
@@ -93,7 +95,10 @@ namespace BBads.Combat
             if (presentationPool == null)
                 Debug.LogError("SampleScene requires a prebuilt CombatPresentationPool.", this);
             else
+            {
                 presentationPool.SetClock(clock);
+                playerBase.SetPresentationPool(presentationPool);
+            }
             runner.SetClock(clock);
             backpack.SetClock(clock);
             if (wavePresenter != null)
@@ -112,8 +117,8 @@ namespace BBads.Combat
             if (attachCampaignHud)
             {
                 CampaignHud = runtime.AddComponent<BBadsCampaignHud>();
-                CampaignHud.Configure(startOpen: false);
-                CampaignHud.BindLiveBattle(playerBase, backpack, runner, world);
+                CampaignHud.ConfigureLocalProgress(Test.Client.BBads.BBadsSceneActions.GetCampaignSaveDirectory());
+                CampaignHud.BindLiveBattle(playerBase, backpack, runner, world, spawner);
             }
 
             runtime.SetActive(true);

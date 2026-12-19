@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
@@ -10,7 +11,9 @@ using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Scenes;
 using BBads.Combat;
 using BBads.Timeline;
+using BBads.UI;
 using NUnit.Framework;
+using Test.Application.BBads;
 using Test.Client.BBads;
 using UnityEngine;
 using UnityEngine.EventSystems;
@@ -105,6 +108,73 @@ namespace Test.Client.Tests
             {
                 SceneManager.sceneLoaded -= RecordLoad;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignCheckpointSurvivesImmediateRestartAndExit()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "bbads-playmode-" + Guid.NewGuid().ToString("N"));
+            var previousSaveDirectory = BBadsSceneActions.CampaignSaveDirectoryOverride;
+            BBadsSceneActions.CampaignSaveDirectoryOverride = () => directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync(BBadsSceneActions.BattleScene, LoadSceneMode.Single);
+                Scene first = SceneManager.GetActiveScene();
+                BBadsCampaignHud campaign = BBadsSceneActions.FindInScene<BBadsCampaignHud>(first);
+                yield return WaitUntilReady(campaign);
+                campaign.SetOverlayOpen(true);
+                Click(first, "BuyBtn_0");
+                int itemId = campaign.Session.Inventory.Single().InstanceId;
+                Click(first, "DeployStageBtn");
+                campaign.BoundScenarioRunner.Tick(campaign.BoundScenarioRunner.Scenario.Duration);
+                int earnedStars = campaign.Session.GetStageStars(1);
+                Assert.That(earnedStars, Is.Positive);
+
+                Click(first, BBadsSceneActions.RestartButton);
+                yield return WaitForTransition();
+                Scene restarted = SceneManager.GetActiveScene();
+                Assert.That(restarted.handle, Is.Not.EqualTo(first.handle));
+                BBadsCampaignHud reopened = BBadsSceneActions.FindInScene<BBadsCampaignHud>(restarted);
+                yield return WaitUntilReady(reopened);
+                Assert.That(reopened.Session.GetStageStars(1), Is.EqualTo(earnedStars));
+                Assert.That(reopened.Session.CurrentStageNumber, Is.EqualTo(2));
+                Assert.That(reopened.SelectedStageNumber, Is.EqualTo(2));
+                Assert.That(reopened.Session.Inventory.Single().InstanceId, Is.EqualTo(itemId));
+                Assert.That(reopened.Session.InIntermission, Is.True);
+
+                reopened.SetOverlayOpen(true);
+                Click(restarted, "DeployStageBtn");
+                Assert.That(reopened.Session.InIntermission, Is.False);
+                Click(restarted, BBadsSceneActions.ExitButton);
+                yield return WaitForTransition();
+                Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(BBadsSceneActions.ExitScene));
+
+                Task<BBadsCampaignSession> persisted = BBadsCampaignSession.LoadAsync(directory);
+                double deadline = Time.realtimeSinceStartupAsDouble + 10;
+                while (!persisted.IsCompleted && Time.realtimeSinceStartupAsDouble < deadline)
+                    yield return null;
+                Assert.That(persisted.IsCompleted, Is.True);
+                BBadsCampaignSession restored = persisted.GetAwaiter().GetResult();
+                Assert.That(restored.CurrentStageNumber, Is.EqualTo(2));
+                Assert.That(restored.InIntermission, Is.True, "an interrupted live stage reloads at preparation");
+                Assert.That(restored.Inventory.Single().InstanceId, Is.EqualTo(itemId));
+                Assert.That(restored.GetStageStars(2), Is.Zero);
+            }
+            finally
+            {
+                BBadsSceneActions.CampaignSaveDirectoryOverride = previousSaveDirectory;
+                if (Directory.Exists(directory))
+                    Directory.Delete(directory, recursive: true);
+            }
+        }
+
+        static IEnumerator WaitUntilReady(BBadsCampaignHud campaign)
+        {
+            Assert.That(campaign, Is.Not.Null);
+            double deadline = Time.realtimeSinceStartupAsDouble + 10;
+            while (!campaign.IsProgressReady && Time.realtimeSinceStartupAsDouble < deadline)
+                yield return null;
+            Assert.That(campaign.IsProgressReady && campaign.Session.CanPersist, Is.True);
         }
 
         [UnityTest]

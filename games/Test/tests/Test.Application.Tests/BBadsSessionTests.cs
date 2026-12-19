@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Numerics;
 using NUnit.Framework;
 using Test.Application.BBads.Session;
+using Test.Domain.BBads;
 
 namespace Test.Application.Tests
 {
@@ -16,6 +18,43 @@ namespace Test.Application.Tests
         public void SummonChargeCarriesUnusedFish(float initial, float amount, float cost, float remaining, int summons)
         {
             Assert.That(BBadsSummonCharge.Apply(initial, amount, cost), Is.EqualTo((remaining, summons)));
+        }
+
+        [Test]
+        public void CampaignWavePlansUseTheStageBudgetAndReserveTimeAfterTheLastWave()
+        {
+            var authored = new[]
+            {
+                new EnemySpawn(3f, "scout", Vector2.Zero),
+                new EnemySpawn(8.5f, "side", Vector2.UnitY),
+                new EnemySpawn(8.5f, "middle", Vector2.Zero),
+                new EnemySpawn(18.5f, "EnemyGiantZombieBoss", Vector2.Zero),
+                new EnemySpawn(18.5f, "EnemyFrostBear", Vector2.UnitY),
+                new EnemySpawn(18.5f, "side", -Vector2.UnitY)
+            };
+            var first = BBadsCampaignWaves.Build(BBadsCampaignRules.GetStage(1), authored);
+            var second = BBadsCampaignWaves.Build(BBadsCampaignRules.GetStage(2), authored);
+            var bossStage = BBadsCampaignRules.GetStage(5);
+            var boss = BBadsCampaignWaves.Build(bossStage, authored);
+
+            Assert.That(first.GroupBy(spawn => spawn.Time).Select(wave => wave.Count()), Is.EqualTo(new[] { 1, 1, 2 }));
+            Assert.That(second.GroupBy(spawn => spawn.Time).Select(wave => wave.Count()), Is.EqualTo(new[] { 1, 2, 2 }));
+            Assert.That(first.Select(spawn => spawn.Time).Distinct(), Is.EqualTo(new[] { 12f, 18f, 34f }));
+            Assert.That(first[0].UnitId, Is.EqualTo("middle"));
+            Assert.That(boss.Count(spawn => spawn.UnitId == bossStage.BossUnitId), Is.EqualTo(1));
+            Assert.That(boss.Where(spawn => spawn.UnitId == bossStage.BossUnitId).Select(spawn => spawn.Time),
+                Is.EqualTo(new[] { boss[boss.Count - 1].Time }));
+            Assert.That(bossStage.WaveCount * BBadsCampaignWaves.WaveSeconds - boss[boss.Count - 1].Time,
+                Is.GreaterThanOrEqualTo(14f));
+            Assert.That(authored.Select(spawn => spawn.Time), Is.EqualTo(new[] { 3f, 8.5f, 8.5f, 18.5f, 18.5f, 18.5f }));
+
+            var ordinary = BBadsCampaignWaves.Build(BBadsCampaignRules.GetStage(7), authored);
+            Assert.That(ordinary.Any(spawn => spawn.UnitId == "EnemyGiantZombieBoss"), Is.False);
+            var frostBossStage = BBadsCampaignRules.GetStage(10);
+            var frostBoss = BBadsCampaignWaves.Build(frostBossStage, authored);
+            Assert.That(frostBoss.Count(spawn => spawn.UnitId == frostBossStage.BossUnitId), Is.EqualTo(1));
+            Assert.That(frostBoss.Where(spawn => spawn.UnitId == frostBossStage.BossUnitId).Select(spawn => spawn.Time),
+                Is.EqualTo(new[] { frostBoss[frostBoss.Count - 1].Time }));
         }
 
         [Test]
