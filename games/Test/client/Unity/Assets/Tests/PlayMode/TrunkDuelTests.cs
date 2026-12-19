@@ -22,6 +22,99 @@ namespace Test.Client.Tests
     {
         private string tutorialData;
         private ShowcaseHub tutorialHub;
+        private string campaignData;
+        private ShowcaseHub campaignHub;
+
+        [UnityTest]
+        public IEnumerator CampaignDeploysOnTheLiveBoardAndSavesAfterVictory()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-campaign-" + Guid.NewGuid().ToString("N"));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+            DuelSession practice = duel.Match;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Assert.That(Find<Button>(duel, "Challenge 1-2").interactable, Is.False);
+            Click(Find<Button>(duel, "Challenge 1-1"));
+            var battle = duel.Match;
+            Assert.That(battle, Is.Not.SameAs(practice));
+            Assert.That(battle.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(battle.Opponent.Cells.Count(cell => cell != null), Is.EqualTo(3));
+            int enemySlot = Enumerable.Range(0, battle.Opponent.Cells.Count).First(i => battle.Opponent.Cells[i] != null);
+            int anotherEnemySlot = Enumerable.Range(enemySlot + 1, battle.Opponent.Cells.Count - enemySlot - 1)
+                .First(i => battle.Opponent.Cells[i] != null);
+            Click(Find<Button>(duel, $"Rival cell {enemySlot}"));
+            var scoutedHero = TrunkDuelExtendedCatalog.GetHero(battle.Opponent.Cells[enemySlot].HeroId);
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain(scoutedHero.Name));
+            Assert.That(Find<Text>(duel, "M001 Competitive Result Progress").text, Does.Contain($"{scoutedHero.BaseRange} range"));
+            var otherEnemy = Find<Button>(duel, $"Rival cell {anotherEnemySlot}");
+            EventSystem.current.SetSelectedGameObject(otherEnemy.gameObject);
+            Assert.That(ExecuteEvents.Execute(otherEnemy.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler), Is.True);
+            var secondHero = TrunkDuelExtendedCatalog.GetHero(battle.Opponent.Cells[anotherEnemySlot].HeroId);
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain(secondHero.Name));
+
+            int source = Enumerable.Range(0, battle.Player.Cells.Count).First(i => battle.Player.Cells[i] != null);
+            int target = Enumerable.Range(0, battle.Player.Cells.Count).First(i => battle.Player.Cells[i] == null);
+            DuelPiece moved = battle.Player.Cells[source];
+            DragMerge(duel, source, target, Array.Empty<int>());
+            Assert.That(battle.Player.Cells[target], Is.SameAs(moved));
+            Assert.That(battle.Player.Cells[source], Is.Null);
+
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(battle.Fight.Tick, Is.GreaterThan(0));
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Victory"));
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain("squad HP"));
+            Assert.That(Caption(Find<Button>(duel, "Return to Showcase")), Is.EqualTo("Back to Campaign"));
+            Assert.That(otherEnemy.interactable, Is.False);
+            Click(Find<Button>(duel, "Restart"));
+            Assert.That(duel.Match.Player.Cells[target], Is.SameAs(moved));
+            Assert.That(duel.Match.Player.Food, Is.EqualTo(battle.Player.Food));
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain(secondHero.Name));
+            Click(Find<Button>(duel, "Restart"));
+            Assert.That(duel.Match.Player.Cells[target], Is.Null);
+            Assert.That(duel.Match.Player.Cells[source].HeroId, Is.EqualTo(moved.HeroId));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Assert.That(duel.Match, Is.SameAs(practice));
+            Assert.That(Find<Text>(duel, "BattleSummaryHeading").text, Does.Contain("VICTORY · 1-1"));
+            Assert.That(Find<Button>(duel, "Challenge 1-2").interactable, Is.True);
+
+            Click(Find<Button>(duel, "Challenge 1-2"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Assert.That(Find<Button>(duel, "Challenge 1-3").interactable, Is.False);
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Assert.That(Caption(Find<Button>(duel, "Challenge 1-1")), Is.EqualTo("Prepare Rematch"));
+            Assert.That(Find<Button>(duel, "Challenge 1-2").interactable, Is.True);
+            Assert.That(Find<Button>(duel, "Challenge 1-3").interactable, Is.False);
+        }
+
+        [UnityTearDown]
+        public IEnumerator CleanupCampaign()
+        {
+            if (campaignData == null) yield break;
+            if (campaignHub != null) yield return Await(campaignHub.ShutdownAsync());
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            if (Directory.Exists(campaignData)) Directory.Delete(campaignData, recursive: true);
+            campaignData = null;
+            campaignHub = null;
+        }
 
         [UnityTest]
         public IEnumerator LobbyRoutePlaysRestartsAndReleasesADuel()
@@ -138,6 +231,11 @@ namespace Test.Client.Tests
             Assert.That(ExecuteEvents.Execute(mergedHero.gameObject, new BaseEventData(EventSystem.current), ExecuteEvents.submitHandler), Is.True);
             Assert.That(Caption(sell), Is.EqualTo("Sell (+2 food)"));
             int foodBefore = match.Player.Food;
+            // 2★ hero requires two-step confirmation so players cannot accidentally sell high-star units.
+            Click(sell);
+            Assert.That(match.Player.Cells[merge.Target], Is.Not.Null);
+            Assert.That(match.Player.Food, Is.EqualTo(foodBefore));
+            Assert.That(Caption(sell), Is.EqualTo("Confirm Sell (+2)"));
             Click(sell);
             Assert.That(match.Player.Cells[merge.Target], Is.Null);
             Assert.That(match.Player.Food, Is.EqualTo(foodBefore + 2));
@@ -169,6 +267,77 @@ namespace Test.Client.Tests
             yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel));
             yield return Await(hub.ShutdownAsync());
             yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        [UnityTest]
+        public IEnumerator BoutiquePolishVerifiesSpeedToggleNonOverlappingLayoutFourStarBadgeAndZeroAudioLeaks()
+        {
+            Assert.That(DuelBoardUi.FormatStarBadge(1), Is.EqualTo("★"));
+            Assert.That(DuelBoardUi.FormatStarBadge(2), Is.EqualTo("★★"));
+            Assert.That(DuelBoardUi.FormatStarBadge(3), Is.EqualTo("★★★"));
+            Assert.That(DuelBoardUi.FormatStarBadge(4), Is.EqualTo("★★★★"));
+
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            var hub = startup.Result;
+            Click(hub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(hub));
+
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            Canvas.ForceUpdateCanvases();
+
+            // 1. Verify 1x / 2x / 3x battle speed toggle
+            var speedButton = Find<Button>(duel, "Battle Speed");
+            Assert.That(duel.BattleSpeedMultiplier, Is.EqualTo(1));
+            Assert.That(Caption(speedButton), Is.EqualTo("1x"));
+            Click(speedButton);
+            Assert.That(duel.BattleSpeedMultiplier, Is.EqualTo(2));
+            Assert.That(Caption(speedButton), Is.EqualTo("2x"));
+            Click(speedButton);
+            Assert.That(duel.BattleSpeedMultiplier, Is.EqualTo(3));
+            Assert.That(Caption(speedButton), Is.EqualTo("3x"));
+            Click(speedButton);
+            Assert.That(duel.BattleSpeedMultiplier, Is.EqualTo(1));
+            Assert.That(Caption(speedButton), Is.EqualTo("1x"));
+
+            // 2. Verify non-overlapping bottom-bar UI rects and header vs Campaign toggle
+            Rect sellRect = ScreenRectOf(Find<RectTransform>(duel, "Sell Hero"));
+            Rect suppliesRect = ScreenRectOf(Find<RectTransform>(duel, "Food counter"));
+            Rect selectedRect = ScreenRectOf(Find<RectTransform>(duel, "Selected Hero"));
+            Rect hintRect = ScreenRectOf(Find<RectTransform>(duel, "Action feedback"));
+            Rect headerRect = ScreenRectOf(Find<RectTransform>(duel, "Match header"));
+            Rect campaignToggleRect = ScreenRectOf(Find<RectTransform>(duel, "M001 Campaign Roster Toggle"));
+
+            Assert.That(sellRect.Overlaps(suppliesRect), Is.False, "SellButton must not overlap Food counter.");
+            Assert.That(sellRect.Overlaps(selectedRect), Is.False, "SellButton must not overlap Selected Hero.");
+            Assert.That(suppliesRect.Overlaps(selectedRect), Is.False, "Food counter must not overlap Selected Hero.");
+            Assert.That(sellRect.Overlaps(hintRect), Is.False, "SellButton must not overlap Action feedback.");
+            Assert.That(campaignToggleRect.Overlaps(headerRect), Is.False, "Campaign toggle must not overlap Match header.");
+
+            // 3. Trigger UI audio & overlay, then return to Showcase and verify zero AudioSource leaks
+            Click(Find<Button>(duel, "Summon"));
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return null;
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(hub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Returning from TrunkDuel must leave zero AudioSource instances.");
+
+            yield return Await(hub.ShutdownAsync());
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        private static Rect ScreenRectOf(RectTransform rectTransform)
+        {
+            var corners = new Vector3[4];
+            rectTransform.GetWorldCorners(corners);
+            float xMin = corners[0].x;
+            float yMin = corners[0].y;
+            float xMax = corners[2].x;
+            float yMax = corners[2].y;
+            return Rect.MinMaxRect(xMin, yMin, xMax, yMax);
         }
 
         [UnityTest]

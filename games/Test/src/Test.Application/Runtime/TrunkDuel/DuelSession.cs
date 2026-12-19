@@ -13,7 +13,9 @@ namespace Test.Application.TrunkDuel
         private const uint OpponentSeedMask = 0x9e3779b9u;
         private readonly bool versusHuman;
         private readonly bool fixedOpponent;
+        private readonly bool grantOpeningFood;
         private readonly uint seed;
+        private readonly Func<int, int, int, DuelFighterStats> statsAtTick;
         private readonly bool[] ready = new bool[2];
         private readonly DuelBlessing[][] blessingOffers = { Array.Empty<DuelBlessing>(), Array.Empty<DuelBlessing>() };
 
@@ -26,23 +28,43 @@ namespace Test.Application.TrunkDuel
 
         internal DuelSession(DuelRules rules, uint seed, bool versusHuman, DuelTrial trial,
             IReadOnlyList<DuelHero> playerRoster = null)
+            : this(rules, seed, versusHuman, new DuelBoard(rules, seed, playerRoster),
+                CreateOpponent(rules, seed, trial), trial?.OpponentLife, null, true)
+        {
+        }
+
+        internal DuelSession(DuelRules rules, uint seed, DuelBoard player, DuelBoard opponent,
+            Func<int, int, int, DuelFighterStats> statsAtTick, bool grantOpeningFood = true)
+            : this(rules, seed, false, player, opponent, 1, statsAtTick, grantOpeningFood)
+        {
+        }
+
+        private DuelSession(DuelRules rules, uint seed, bool versusHuman, DuelBoard player,
+            DuelBoard opponent, int? opponentLife, Func<int, int, int, DuelFighterStats> statsAtTick,
+            bool grantOpeningFood)
         {
             Rules = rules ?? throw new ArgumentNullException(nameof(rules));
             this.versusHuman = versusHuman;
             this.seed = seed;
-            Player = new DuelBoard(rules, seed, playerRoster);
-            Opponent = new DuelBoard(rules, seed ^ OpponentSeedMask);
-            PlayerLife = OpponentLife = rules.MatchLife;
-            fixedOpponent = trial != null;
-            if (fixedOpponent)
-            {
-                OpponentLife = trial.OpponentLife;
-                for (int i = 0; i < trial.EnemySlots.Count; i++)
-                    if (!Opponent.TryPlaceStartingHero(trial.EnemySlots[i], trial.EnemyHeroes[i]))
-                        throw new ArgumentException("The trial lineup cannot be placed on this board.", nameof(trial));
-            }
+            this.statsAtTick = statsAtTick;
+            this.grantOpeningFood = grantOpeningFood;
+            Player = player;
+            Opponent = opponent;
+            PlayerLife = rules.MatchLife;
+            OpponentLife = opponentLife ?? rules.MatchLife;
+            fixedOpponent = opponentLife.HasValue;
             Phase = DuelPhase.WaitingForOpponent;
             if (!versusHuman) Start();
+        }
+
+        private static DuelBoard CreateOpponent(DuelRules rules, uint seed, DuelTrial trial)
+        {
+            var board = new DuelBoard(rules, seed ^ OpponentSeedMask);
+            if (trial == null) return board;
+            for (int i = 0; i < trial.EnemySlots.Count; i++)
+                if (!board.TryPlaceStartingHero(trial.EnemySlots[i], trial.EnemyHeroes[i]))
+                    throw new ArgumentException("The trial lineup cannot be placed on this board.", nameof(trial));
+            return board;
         }
 
         public DuelRules Rules { get; }
@@ -146,7 +168,7 @@ namespace Test.Application.TrunkDuel
             var fighters = new DuelFighterSnapshot[Fight?.Fighters.Count ?? 0];
             for (int i = 0; i < fighters.Length; i++) fighters[i] = new DuelFighterSnapshot(Fight.Fighters[i]);
             return new DuelSnapshot(Phase, Round, RemainingTicks, RoundWinner, Winner, ForfeitedSeat,
-                Fight?.Tick ?? 0, seats, fighters);
+                Fight?.Tick ?? 0, seats, fighters, Fight?.LastTickEvents);
         }
 
         private DuelSeatSnapshot CaptureSeat(int seat)
@@ -160,7 +182,7 @@ namespace Test.Application.TrunkDuel
 
         private void BeginFight()
         {
-            Fight = new DuelFight(Rules, Player, Opponent);
+            Fight = new DuelFight(Rules, Player, Opponent, null, statsAtTick);
             Phase = DuelPhase.Fighting;
             RemainingTicks = Rules.BattleTicks;
             if (Fight.IsFinished) SettleRound();
@@ -193,7 +215,7 @@ namespace Test.Application.TrunkDuel
             blessingOffers[1] = Array.Empty<DuelBlessing>();
             Phase = DuelPhase.Preparing;
             RemainingTicks = Rules.PrepareTicks;
-            Player.GrantFood(Rules.FoodPerRound);
+            if (Round > 1 || grantOpeningFood) Player.GrantFood(Rules.FoodPerRound);
             ready[0] = false;
             ready[1] = !versusHuman;
             if (fixedOpponent) return;

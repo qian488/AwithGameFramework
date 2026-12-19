@@ -51,6 +51,18 @@ namespace Test.Domain.TrunkDuel
             this.roster = Array.AsReadOnly(ordered);
         }
 
+        private DuelBoard(DuelBoard source)
+        {
+            Rules = source.Rules;
+            cells = (DuelPiece[])source.cells.Clone();
+            Cells = Array.AsReadOnly(cells);
+            roster = source.roster;
+            rosterById = source.rosterById;
+            random = source.random;
+            Food = source.Food;
+            Blessing = source.Blessing;
+        }
+
         internal DuelRules Rules { get; }
         internal DuelHero Hero(int id) =>
             rosterById != null && rosterById.TryGetValue(id, out var hero) ? hero : Rules.Hero(id);
@@ -58,6 +70,8 @@ namespace Test.Domain.TrunkDuel
         public int Food { get; private set; }
         public IReadOnlyList<DuelPiece> Cells { get; }
         public DuelBlessing Blessing { get; private set; }
+
+        public DuelBoard Copy() => new DuelBoard(this);
 
         public void GrantFood(int amount)
         {
@@ -81,10 +95,21 @@ namespace Test.Domain.TrunkDuel
             return true;
         }
 
-        public bool TryPlaceStartingHero(int slot, int heroId)
+        public bool TryPlaceStartingHero(int slot, int heroId) => TryPlaceStartingHero(slot, heroId, 1);
+
+        public bool TryPlaceStartingHero(int slot, int heroId, int stars)
         {
-            if ((uint)slot >= cells.Length || cells[slot] != null || !Rules.HasHero(heroId)) return false;
-            cells[slot] = new DuelPiece(heroId, 1, 1);
+            if ((uint)slot >= cells.Length || cells[slot] != null || !Rules.HasHero(heroId) ||
+                stars < 1 || stars > MaxStars) return false;
+            cells[slot] = new DuelPiece(heroId, stars, 1);
+            return true;
+        }
+
+        public bool TryReposition(int source, int target)
+        {
+            if ((uint)source >= cells.Length || (uint)target >= cells.Length ||
+                source == target || cells[source] == null) return false;
+            (cells[source], cells[target]) = (cells[target], cells[source]);
             return true;
         }
 
@@ -125,6 +150,24 @@ namespace Test.Domain.TrunkDuel
         public static IReadOnlyList<int> PreviewMerge(DuelRules rules, IReadOnlyList<DuelPiece> cells, int source, int target)
         {
             return CanMerge(rules, cells, source, target) ? AffectedAllies(rules, cells, source, target) : Array.Empty<int>();
+        }
+
+        public IReadOnlyList<int> FindMergeTargets(int source) => FindMergeTargets(Rules, Cells, source);
+
+        public static IReadOnlyList<int> FindMergeTargets(DuelRules rules, IReadOnlyList<DuelPiece> cells, int source)
+        {
+            if (rules == null) throw new ArgumentNullException(nameof(rules));
+            if (cells == null) throw new ArgumentNullException(nameof(cells));
+            if (cells.Count != rules.Columns * rules.Rows || (uint)source >= cells.Count || cells[source] == null)
+                return Array.Empty<int>();
+
+            var matches = new List<int>();
+            for (int target = 0; target < cells.Count; target++)
+            {
+                if (CanMerge(rules, cells, source, target))
+                    matches.Add(target);
+            }
+            return matches.Count == 0 ? Array.Empty<int>() : matches.AsReadOnly();
         }
 
         public bool TryMerge(int source, int target)

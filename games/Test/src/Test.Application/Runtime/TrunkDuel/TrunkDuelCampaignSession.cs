@@ -149,6 +149,7 @@ namespace Test.Application.TrunkDuel
         public IReadOnlyList<int> OwnedRelicIds => data.OwnedRelicIds.AsReadOnly();
         public IReadOnlyList<int> EquippedRelicIds => data.EquippedRelicIds.AsReadOnly();
         public IReadOnlyList<TrunkDuelRelicSpec> CurrentDraftChoices => currentDraftChoices.AsReadOnly();
+        public bool HasPendingRelicDraft => currentDraftChoices.Count > 0;
         public TrunkDuelSynergyEvaluation ActiveSynergies => cachedSynergies;
 
         public int TotalStars
@@ -634,42 +635,108 @@ namespace Test.Application.TrunkDuel
             return total;
         }
 
-        public TrunkDuelStageClearResult SimulateStageEncounter(int stageNumber)
+        public int PreviewRelicPowerDelta(int relicId)
         {
+            if (!TrunkDuelExtendedCatalog.TryGetRelic(relicId, out TrunkDuelRelicSpec relic))
+            {
+                return 0;
+            }
+
+            if (data.EquippedRelicIds.Contains(relicId))
+            {
+                return 0;
+            }
+
+            int baseline = ComputeActiveDeckPower();
+            int projected = 0;
+            for (int i = 0; i < data.ActiveDeckHeroIds.Count; i++)
+            {
+                TrunkDuelHeroCombatSnapshot snap = ComputeHeroCombatSnapshot(data.ActiveDeckHeroIds[i]);
+                for (int b = 0; b < relic.StatBonuses.Count; b++)
+                {
+                    snap.Stats.AddOrReplaceModifier(ToStatModifier(relic.StatBonuses[b]));
+                }
+
+                if (relic.BattleStartStatus != null)
+                {
+                    snap.StatusEffects.Apply(
+                        ToStatusEffectSpec(relic.BattleStartStatus),
+                        stacks: 1,
+                        sourceId: "preview_relic:" + relic.Id.ToString(CultureInfo.InvariantCulture));
+                }
+
+                projected += snap.CombatPower;
+            }
+
+            return projected - baseline;
+        }
+
+        public static string FormatRelicStatPreview(TrunkDuelRelicSpec relic)
+        {
+            if (relic == null)
+            {
+                return string.Empty;
+            }
+
+            var parts = new List<string>(4);
+            for (int i = 0; i < relic.StatBonuses.Count; i++)
+            {
+                parts.Add(FormatStatBonusToken(relic.StatBonuses[i]));
+            }
+
+            if (relic.BattleStartStatus != null)
+            {
+                string duration = relic.BattleStartStatus.DurationSeconds > 0d
+                    ? string.Format(CultureInfo.InvariantCulture, " ({0:0}s)", relic.BattleStartStatus.DurationSeconds)
+                    : " (Perm)";
+                parts.Add(relic.BattleStartStatus.DisplayName + duration);
+            }
+
+            return string.Join(" · ", parts);
+        }
+
+        private static string FormatStatBonusToken(TrunkDuelStatBonus bonus)
+        {
+            string label = bonus.StatKey switch
+            {
+                TrunkDuelStatKeys.MaxHealth => "HP",
+                TrunkDuelStatKeys.AttackDamage => "ATK",
+                TrunkDuelStatKeys.AttackSpeed => "ASPD",
+                TrunkDuelStatKeys.AttackRange => "RNG",
+                TrunkDuelStatKeys.SkillPower => "SKILL",
+                TrunkDuelStatKeys.Armor => "ARM",
+                TrunkDuelStatKeys.CritChance => "CRIT",
+                _ => bonus.StatKey
+            };
+
+            if (bonus.StatKey == TrunkDuelStatKeys.CritChance && bonus.Mode == TrunkDuelStatModMode.Flat)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "+{0:0}% {1}", bonus.Value * 100f, label);
+            }
+
+            if (bonus.Mode == TrunkDuelStatModMode.PercentAdd)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "+{0:0}% {1}", bonus.Value * 100f, label);
+            }
+
+            if (bonus.Mode == TrunkDuelStatModMode.PercentMultiply)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "x{0:0.00} {1}", 1f + bonus.Value, label);
+            }
+
+            return string.Format(CultureInfo.InvariantCulture, "+{0:0} {1}", bonus.Value, label);
+        }
+
+        public TrunkDuelCampaignBattle StartBattle(int stageNumber, DuelRules layout)
+        {
+            if (layout == null) throw new ArgumentNullException(nameof(layout));
             TrunkDuelStageSpec stage = TrunkDuelExtendedCatalog.GetStage(stageNumber);
             if (!IsStageUnlocked(stageNumber))
             {
                 throw new InvalidOperationException("Stage " + stage.StageCode + " is locked.");
             }
 
-            int deckPower = ComputeActiveDeckPower();
-            float ratio = stage.RecommendedPower <= 0 ? 2f : (float)deckPower / stage.RecommendedPower;
-            bool victory = ratio >= 0.90f;
-
-            int remainingLife;
-            int durationSeconds;
-            if (!victory)
-            {
-                remainingLife = 0;
-                durationSeconds = 58;
-            }
-            else if (ratio >= 1.25f)
-            {
-                remainingLife = 3;
-                durationSeconds = Math.Max(18, stage.ThreeStarMaxDurationSeconds - 10);
-            }
-            else if (ratio >= 1.05f)
-            {
-                remainingLife = 2;
-                durationSeconds = stage.ThreeStarMaxDurationSeconds + 2;
-            }
-            else
-            {
-                remainingLife = 1;
-                durationSeconds = stage.ThreeStarMaxDurationSeconds + 10;
-            }
-
-            return RecordStageOutcome(stageNumber, victory, remainingLife, durationSeconds);
+            return new TrunkDuelCampaignBattle(this, stage, layout);
         }
 
         public TrunkDuelStageClearResult RecordStageOutcome(
@@ -740,7 +807,7 @@ namespace Test.Application.TrunkDuel
             {
                 Notifications.Enqueue(new NotificationMessage(
                     "Defeat on " + stage.StageCode,
-                    string.Format(CultureInfo.InvariantCulture, "Deck Power {0} vs Recommended {1}. Adjust synergies or draft relics.", ComputeActiveDeckPower(), stage.RecommendedPower),
+                    "Review the final formation, then reposition allies or change your roster.",
                     NotificationSeverity.Warning,
                     durationSeconds: 3.0d));
             }

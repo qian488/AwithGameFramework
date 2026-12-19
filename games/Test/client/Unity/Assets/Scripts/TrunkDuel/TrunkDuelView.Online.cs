@@ -46,7 +46,7 @@ namespace Test.Client.TrunkDuel
             }
         }
 
-        private bool CanPrepare => mounted && (OnlineActive ?
+        private bool CanPrepare => mounted && campaignOverlay?.IsOpen != true && (OnlineActive ?
             pending == null && (!onlineBusy || polling) && !OnlineConnectionInterrupted &&
             OnlineState is { Paused: false, Match: { Phase: DuelPhase.Preparing } } state &&
             !state.Match.Seats[state.Seat].Ready : Match.Phase == DuelPhase.Preparing);

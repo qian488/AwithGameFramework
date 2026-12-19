@@ -87,7 +87,7 @@ namespace Test.Client.TrunkDuel
             if (!mounted || ProgressionOpen || tutorialSaving ||
                 tutorial.Step is not (DuelTutorialStep.FirstBattle or DuelTutorialStep.SecondBattle)) return true;
 
-            elapsed += deltaSeconds;
+            elapsed += deltaSeconds * battleSpeedMultiplier;
             if (elapsed < SecondsPerTick) return true;
             var before = Match;
             var step = tutorial.Step;
@@ -209,7 +209,8 @@ namespace Test.Client.TrunkDuel
             bool completed = tutorial?.Step == DuelTutorialStep.Completed;
             tutorialPractice.gameObject.SetActive(completed && tutorialSaveError == null);
             tutorialPractice.interactable = completed && !ProgressionOpen && !tutorialSaving;
-            board.RenderTutorialControls(tutorial, tutorialSaving || ProgressionOpen, tutorialSaveError != null);
+            board.RenderTutorialControls(tutorial, tutorialSaving || ProgressionOpen, tutorialSaveError != null,
+                campaignBattle != null);
             if (tutorial == null || ProgressionOpen || tutorialSaving || tutorialFocusStep == tutorial.Step) return;
             tutorialFocusStep = tutorial.Step;
             input.SetSelectedGameObject(completed && tutorialSaveError == null

@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using AwithGameFrame.Extensions.GameSave;
 using AwithGameFrame.Extensions.Presentation;
+using Newtonsoft.Json;
 using NUnit.Framework;
 using Test.Application.TrunkDuel;
 using Test.Domain.TrunkDuel;
@@ -75,6 +76,142 @@ namespace Test.Application.Tests
             Assert.That(reloaded.OwnedRelicIds, Contains.Item(picked.Id));
             Assert.That(reloaded.EquippedRelicIds, Contains.Item(picked.Id));
             Assert.That(reloaded.DraftRound, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task LiveCampaignBattleSettlesActualFightersExactlyOnceAndPersistsTheNextStage()
+        {
+            var session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            Assert.Throws<InvalidOperationException>(() => session.StartBattle(2, layout));
+            var abandoned = session.StartBattle(1, layout);
+            Assert.Throws<InvalidOperationException>(() => abandoned.Complete());
+            Assert.That(session.Shards, Is.Zero);
+            Assert.That(session.IsStageUnlocked(2), Is.False);
+
+            var battle = session.StartBattle(1, layout);
+            DuelSession match = battle.Match;
+            Assert.That(match.Player.Cells.Where(cell => cell != null).Select(cell => cell.HeroId),
+                Is.EquivalentTo(session.ActiveDeckHeroIds));
+            Assert.That(match.Opponent.Cells.Where(cell => cell != null).Select(cell => cell.HeroId),
+                Is.EquivalentTo(battle.Stage.EnemyHeroIds));
+
+            int source = Enumerable.Range(0, match.Player.Cells.Count).First(i => match.Player.Cells[i] != null);
+            int target = Enumerable.Range(0, match.Player.Cells.Count).First(i => match.Player.Cells[i] == null);
+            DuelPiece piece = match.Player.Cells[source];
+            Assert.That(battle.TryReposition(source, target), Is.True);
+            Assert.That(match.Player.Cells[target], Is.SameAs(piece));
+            Assert.That(match.Ready(), Is.True);
+            Assert.That(battle.TryReposition(target, source), Is.False);
+            while (match.Phase == DuelPhase.Fighting) match.Step();
+            Assert.That(match.Fight.Tick, Is.GreaterThan(0));
+            Assert.That(session.Shards, Is.Zero);
+
+            TrunkDuelStageClearResult result = battle.Complete();
+            Assert.That(result.Victory, Is.True);
+            Assert.That(battle.EnemiesAlive, Is.Zero);
+            Assert.That(result.BattleDurationSeconds,
+                Is.EqualTo((int)Math.Ceiling(match.Fight.Tick / (double)DuelSession.TicksPerSecond)));
+            Assert.That(battle.Complete(), Is.SameAs(result));
+            Assert.That(session.Shards, Is.EqualTo(battle.Stage.FirstClearShards));
+            await session.SaveAsync();
+
+            var reloaded = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reloaded.GetBestStars(1), Is.EqualTo(result.StarsEarned));
+            Assert.That(reloaded.IsStageUnlocked(2), Is.True);
+            Assert.That(reloaded.IsStageUnlocked(3), Is.False);
+        }
+
+        [Test]
+        public async Task SellingTheWholeFormationLosesWithoutChangingProgress()
+        {
+            var session = TrunkDuelCampaignSession.CreateInMemory();
+            var battle = session.StartBattle(1, await DuelCatalog.LoadAsync());
+            for (int slot = 0; slot < battle.Match.Player.Cells.Count; slot++) battle.Match.TrySell(slot);
+            Assert.That(battle.Match.Ready(), Is.True);
+            Assert.That(battle.Match.Phase, Is.EqualTo(DuelPhase.Finished));
+            Assert.That(battle.Complete().Victory, Is.False);
+            Assert.That(battle.EnemiesAlive, Is.EqualTo(battle.Stage.EnemyHeroIds.Count));
+            Assert.That(session.Shards, Is.Zero);
+            Assert.That(session.IsStageUnlocked(2), Is.False);
+        }
+
+        [Test]
+        public async Task ScoutingMatchesEnemyAtBattleStartAndRetryKeepsThePreparedBoard()
+        {
+            var session = TrunkDuelCampaignSession.CreateInMemory();
+            var battle = session.StartBattle(1, await DuelCatalog.LoadAsync());
+            DuelSession match = battle.Match;
+            int enemySlot = Enumerable.Range(0, match.Opponent.Cells.Count).First(i => match.Opponent.Cells[i] != null);
+            DuelPiece enemy = match.Opponent.Cells[enemySlot];
+            DuelFighterStats scout = battle.GetEnemyOpeningStats(enemySlot);
+            Assert.That(scout.Hero.Id, Is.EqualTo(enemy.HeroId));
+            int emptyEnemySlot = Enumerable.Range(0, match.Opponent.Cells.Count).First(i => match.Opponent.Cells[i] == null);
+            Assert.That(battle.GetEnemyOpeningStats(emptyEnemySlot), Is.Null);
+
+            Assert.That(match.TrySummon(), Is.True);
+            int occupied = Enumerable.Range(0, match.Player.Cells.Count)
+                .First(i => match.Player.Cells[i]?.HeroId == 102);
+            for (int slot = 0; slot < match.Player.Cells.Count; slot++)
+                if (slot != occupied) match.TrySell(slot);
+            int newCell = match.Player.Cells.Count - 1;
+            Assert.That(battle.TryReposition(occupied, newCell), Is.True);
+            int food = match.Player.Food;
+            var deployed = match.Player.Cells[newCell];
+            Assert.That(match.Ready(), Is.True);
+            var enemyFighter = match.Fight.Fighters.Single(fighter => fighter.Seat == 1 && fighter.HeroId == enemy.HeroId);
+            Assert.That(enemyFighter.MaxHealth, Is.EqualTo(scout.HealthFor(enemy)));
+            while (match.Phase == DuelPhase.Fighting) match.Step();
+            Assert.That(battle.Complete().Victory, Is.False);
+            Assert.That(battle.ToughestSurvivor.Health, Is.GreaterThan(0));
+
+            var retry = battle.Retry();
+            Assert.That(retry.Match.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(retry.Match.Player.Food, Is.EqualTo(food));
+            Assert.That(retry.Match.Player.Cells[newCell], Is.SameAs(deployed));
+            Assert.That(retry.Match.Opponent.Cells, Is.EqualTo(match.Opponent.Cells));
+            Assert.That(retry.GetEnemyOpeningStats(enemySlot), Is.SameAs(scout));
+            var matchingRetry = battle.Retry();
+            Assert.That(retry.Match.TrySummon(), Is.True);
+            Assert.That(matchingRetry.Match.TrySummon(), Is.True);
+            Assert.That(retry.Match.Player.Cells[0].HeroId, Is.EqualTo(matchingRetry.Match.Player.Cells[0].HeroId));
+            Assert.That(match.Player.Cells[0], Is.Null);
+            Assert.That(session.Shards, Is.Zero);
+        }
+
+        [Test]
+        public async Task ChangingOnePositionOnRetryCanBeatHeartwoodSovereign()
+        {
+            var session = TrunkDuelCampaignSession.CreateInMemory();
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            for (int stage = 1; stage < 8; stage++)
+            {
+                var battle = session.StartBattle(stage, layout);
+                Assert.That(battle.Match.TrySummon(), Is.True);
+                Assert.That(battle.Match.TrySummon(), Is.True);
+                Assert.That(Finish(battle).Victory, Is.True, battle.Stage.Name);
+                if (stage == 4) Assert.That(session.TryPickDraftRelic(206, out _), Is.True, "Runic Chalk");
+            }
+
+            var original = session.StartBattle(8, layout);
+            Assert.That(original.Match.TrySummon(), Is.True);
+            Assert.That(original.Match.TrySummon(), Is.True);
+            Assert.That(Finish(original).Victory, Is.False);
+            Assert.That(original.EnemiesAlive, Is.EqualTo(2));
+
+            var retry = original.Retry();
+            Assert.That(retry.Match.Player.Cells[4].HeroId, Is.EqualTo(116), "Vespera Shroud");
+            Assert.That(retry.TryReposition(source: 4, target: 11), Is.True);
+            Assert.That(Finish(retry).Victory, Is.True);
+            Assert.That(retry.AllyHealthPercent, Is.GreaterThanOrEqualTo(30));
+            Assert.That(retry.EnemiesAlive, Is.Zero);
+
+            static TrunkDuelStageClearResult Finish(TrunkDuelCampaignBattle battle)
+            {
+                Assert.That(battle.Match.Ready(), Is.True);
+                while (battle.Match.Phase == DuelPhase.Fighting) battle.Match.Step();
+                return battle.Complete();
+            }
         }
 
         [Test]
@@ -196,6 +333,101 @@ namespace Test.Application.Tests
             Assert.That(reloaded.IsHeroUnlocked(104), Is.True);
             Assert.That(reloaded.ActiveDeckHeroIds, Is.EqualTo(new[] { 101, 102, 103, 104, 105, 106 }));
             Assert.That(reloaded.OwnedRelicIds.Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public async Task CombatTelemetryTracksDamageKillsCritsSkillsAndPreservesReplaySerializationByteIdentity()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            TrunkDuelCampaignBattle battle = session.StartBattle(1, layout);
+            DuelSession match = battle.Match;
+
+            Assert.That(match.Ready(), Is.True);
+            int eventsObservedPerTick = 0;
+            while (match.Phase == DuelPhase.Fighting)
+            {
+                match.Step();
+                DuelSnapshot snapshot = match.Capture();
+                eventsObservedPerTick += snapshot.LastTickEvents.Count;
+            }
+
+            Assert.That(eventsObservedPerTick, Is.GreaterThan(0));
+            Assert.That(match.Fight.CombatEvents.Count, Is.EqualTo(eventsObservedPerTick));
+
+            int allyDamageFromEvents = match.Fight.CombatEvents
+                .Where(evt => match.Fight.Fighters.Any(f => f.Id == evt.AttackerId && f.Seat == 0))
+                .Sum(evt => evt.Damage);
+            int allyDamageFromFighters = match.Fight.Fighters.Where(f => f.Seat == 0).Sum(f => f.DamageDealt);
+            int allyKillsFromFighters = match.Fight.Fighters.Where(f => f.Seat == 0).Sum(f => f.Kills);
+            int allySkillsFromFighters = match.Fight.Fighters.Where(f => f.Seat == 0).Sum(f => f.SkillCasts);
+            int deadEnemies = match.Fight.Fighters.Count(f => f.Seat == 1 && f.Health == 0);
+
+            Assert.That(allyDamageFromFighters, Is.EqualTo(allyDamageFromEvents));
+            Assert.That(allyDamageFromFighters, Is.GreaterThan(0));
+            Assert.That(allyKillsFromFighters, Is.EqualTo(deadEnemies));
+            Assert.That(match.Fight.CombatEvents.Count(evt => evt.IsKill), Is.EqualTo(match.Fight.Fighters.Sum(f => f.Kills)));
+            Assert.That(match.Fight.CombatEvents.Count(evt => evt.IsSkill), Is.EqualTo(match.Fight.Fighters.Sum(f => f.SkillCasts)));
+            Assert.That(match.Fight.CombatEvents.Count(evt => evt.IsCrit), Is.EqualTo(match.Fight.Fighters.Sum(f => f.CritCount)));
+            Assert.That(allySkillsFromFighters, Is.GreaterThanOrEqualTo(0));
+
+            TrunkDuelStageClearResult result = battle.Complete();
+            Assert.That(result.Victory, Is.True);
+            Assert.That(battle.Report, Is.Not.Null);
+            Assert.That(battle.Report.AllyReports.Count, Is.EqualTo(battle.AlliesDeployed));
+            Assert.That(battle.Report.Mvp, Is.Not.Null);
+            Assert.That(battle.Report.Mvp.DamageDealt, Is.EqualTo(battle.Report.AllyReports.Max(r => r.DamageDealt)));
+            Assert.That(battle.Report.Mvp.Dps, Is.GreaterThan(0d));
+            Assert.That(battle.Report.Diagnosis, Is.Not.Empty);
+
+            // Verify replay JSON serialization omits read-only telemetry fields and round-trips cleanly.
+            DuelSnapshot finalSnapshot = match.Capture();
+            string json = JsonConvert.SerializeObject(finalSnapshot);
+            Assert.That(json, Does.Not.Contain("DamageDealt"));
+            Assert.That(json, Does.Not.Contain("DamageTaken"));
+            Assert.That(json, Does.Not.Contain("Kills"));
+            Assert.That(json, Does.Not.Contain("CritCount"));
+            Assert.That(json, Does.Not.Contain("SkillCasts"));
+            Assert.That(json, Does.Not.Contain("LastTickEvents"));
+            DuelSnapshot roundTripped = JsonConvert.DeserializeObject<DuelSnapshot>(json);
+            Assert.That(JsonConvert.SerializeObject(roundTripped), Is.EqualTo(json));
+            Assert.That(DuelReplay.Fingerprint(layout), Is.Not.Empty);
+
+            // Verify FindMergeTargets identifies merge-compatible cells accurately.
+            DuelBoard board = new DuelBoard(layout, 20261201u);
+            board.TryPlaceStartingHero(0, layout.Heroes[0].Id, 1);
+            board.TryPlaceStartingHero(1, layout.Heroes[0].Id, 1);
+            board.TryPlaceStartingHero(2, layout.Heroes[1].Id, 1);
+            Assert.That(board.FindMergeTargets(0), Is.EqualTo(new[] { 1 }));
+            Assert.That(board.FindMergeTargets(2), Is.Empty);
+        }
+
+        [Test]
+        public void PreviewRelicPowerDeltaMatchesActualEquippedDeckPowerWithoutMutatingSession()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+
+            IReadOnlyList<TrunkDuelRelicSpec> choices = session.RollRelicDraftChoices(3);
+            Assert.That(session.HasPendingRelicDraft, Is.True);
+            Assert.That(choices.Count, Is.EqualTo(3));
+
+            int baselinePower = session.ComputeActiveDeckPower();
+            int predictedDelta = session.PreviewRelicPowerDelta(choices[0].Id);
+            Assert.That(session.EquippedRelicIds, Is.Empty, "Preview must not mutate equipped relics.");
+            Assert.That(session.ComputeActiveDeckPower(), Is.EqualTo(baselinePower));
+
+            Assert.That(session.TryPickDraftRelic(choices[0].Id, out TrunkDuelRelicSpec picked), Is.True);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+            int actualDelta = session.ComputeActiveDeckPower() - baselinePower;
+            Assert.That(actualDelta, Is.EqualTo(predictedDelta));
+            Assert.That(TrunkDuelCampaignSession.FormatRelicStatPreview(picked), Is.Not.Empty);
+
+            for (int i = 0; i < TrunkDuelExtendedCatalog.Relics.Count; i++)
+            {
+                string iconKey = TrunkDuelExtendedCatalog.GetRelicIconResourceKey(TrunkDuelExtendedCatalog.Relics[i]);
+                Assert.That(iconKey, Does.StartWith("Art/Generated/Charms/"));
+            }
         }
 
         private static uint SeedForTests()

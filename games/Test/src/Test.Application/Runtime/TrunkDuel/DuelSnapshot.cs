@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using Newtonsoft.Json;
 using Test.Domain.TrunkDuel;
 
 namespace Test.Application.TrunkDuel
@@ -45,8 +46,17 @@ namespace Test.Application.TrunkDuel
 
     public sealed class DuelFighterSnapshot
     {
+        [JsonConstructor]
         public DuelFighterSnapshot(int id, int seat, int heroId, int x, int y, int health, int maxHealth,
             int stars, int lastAttackTick, int lastSkillTick, int targetId)
+            : this(id, seat, heroId, x, y, health, maxHealth, stars, lastAttackTick, lastSkillTick, targetId,
+                0, 0, 0, 0, 0)
+        {
+        }
+
+        public DuelFighterSnapshot(int id, int seat, int heroId, int x, int y, int health, int maxHealth,
+            int stars, int lastAttackTick, int lastSkillTick, int targetId,
+            int damageDealt, int damageTaken, int kills, int critCount, int skillCasts)
         {
             Id = id;
             Seat = seat;
@@ -59,11 +69,17 @@ namespace Test.Application.TrunkDuel
             LastAttackTick = lastAttackTick;
             LastSkillTick = lastSkillTick;
             TargetId = targetId;
+            DamageDealt = damageDealt;
+            DamageTaken = damageTaken;
+            Kills = kills;
+            CritCount = critCount;
+            SkillCasts = skillCasts;
         }
 
         internal DuelFighterSnapshot(DuelFighter fighter) : this(fighter.Id, fighter.Seat, fighter.HeroId,
             fighter.X, fighter.Y, fighter.Health, fighter.MaxHealth, fighter.Stars, fighter.LastAttackTick,
-            fighter.LastSkillTick, fighter.TargetId) { }
+            fighter.LastSkillTick, fighter.TargetId, fighter.DamageDealt, fighter.DamageTaken, fighter.Kills,
+            fighter.CritCount, fighter.SkillCasts) { }
 
         public int Id { get; }
         public int Seat { get; }
@@ -76,13 +92,26 @@ namespace Test.Application.TrunkDuel
         public int LastAttackTick { get; }
         public int LastSkillTick { get; }
         public int TargetId { get; }
+        [JsonIgnore] public int DamageDealt { get; }
+        [JsonIgnore] public int DamageTaken { get; }
+        [JsonIgnore] public int Kills { get; }
+        [JsonIgnore] public int CritCount { get; }
+        [JsonIgnore] public int SkillCasts { get; }
     }
 
     public sealed class DuelSnapshot
     {
+        [JsonConstructor]
         public DuelSnapshot(DuelPhase phase, int round, int remainingTicks, int roundWinner, int winner,
             int forfeitedSeat, int fightTick, IReadOnlyList<DuelSeatSnapshot> seats,
             IReadOnlyList<DuelFighterSnapshot> fighters)
+            : this(phase, round, remainingTicks, roundWinner, winner, forfeitedSeat, fightTick, seats, fighters, null)
+        {
+        }
+
+        public DuelSnapshot(DuelPhase phase, int round, int remainingTicks, int roundWinner, int winner,
+            int forfeitedSeat, int fightTick, IReadOnlyList<DuelSeatSnapshot> seats,
+            IReadOnlyList<DuelFighterSnapshot> fighters, IReadOnlyList<DuelCombatEvent> lastTickEvents)
         {
             if (seats == null || seats.Count != 2 || seats[0] == null || seats[1] == null)
                 throw new ArgumentException("Two seat snapshots are required.", nameof(seats));
@@ -95,6 +124,9 @@ namespace Test.Application.TrunkDuel
             FightTick = fightTick;
             Seats = Array.AsReadOnly(seats.ToArray());
             Fighters = Array.AsReadOnly(fighters.ToArray());
+            LastTickEvents = lastTickEvents == null || lastTickEvents.Count == 0
+                ? Array.Empty<DuelCombatEvent>()
+                : Array.AsReadOnly(lastTickEvents.ToArray());
         }
 
         public DuelPhase Phase { get; }
@@ -106,5 +138,6 @@ namespace Test.Application.TrunkDuel
         public int FightTick { get; }
         public IReadOnlyList<DuelSeatSnapshot> Seats { get; }
         public IReadOnlyList<DuelFighterSnapshot> Fighters { get; }
+        [JsonIgnore] public IReadOnlyList<DuelCombatEvent> LastTickEvents { get; }
     }
 }

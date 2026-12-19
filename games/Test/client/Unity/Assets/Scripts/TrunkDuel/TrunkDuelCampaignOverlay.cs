@@ -9,6 +9,7 @@ using AwithGameFrame.Unity.Presentation;
 using Test.Application.TrunkDuel;
 using Test.Domain.TrunkDuel;
 using UnityEngine;
+using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 namespace Test.Client.TrunkDuel
@@ -27,11 +28,12 @@ namespace Test.Client.TrunkDuel
         private static readonly Color32 StormspireColor = new Color32(84, 149, 214, 255);
         private static readonly Color32 VoidlanternColor = new Color32(158, 102, 206, 255);
 
-        private static readonly Color32 CommonRarityColor = new Color32(148, 170, 184, 255);
-        private static readonly Color32 RareRarityColor = new Color32(94, 168, 232, 255);
-        private static readonly Color32 MythicRarityColor = new Color32(238, 184, 86, 255);
+        private static readonly Color32 CommonRarityColor = new Color32(106, 154, 198, 255);
+        private static readonly Color32 RareRarityColor = new Color32(62, 206, 184, 255);
+        private static readonly Color32 MythicRarityColor = new Color32(242, 194, 82, 255);
         private static readonly Color32 VictoryColor = new Color32(114, 224, 164, 255);
         private static readonly Color32 DefeatColor = new Color32(242, 174, 108, 255);
+        private static readonly Color32 PendingDraftHighlight = new Color32(142, 108, 38, 255);
 
         private const string SfxUiConfirm = "Audio/Generated/ui_confirm";
         private const string SfxUiCancel = "Audio/Generated/ui_cancel";
@@ -43,9 +45,13 @@ namespace Test.Client.TrunkDuel
         private readonly UiThemeTokens theme;
         private readonly Font font;
         private readonly Func<bool> shouldSuppressToggle;
-        private readonly Dictionary<string, Sprite> portraitCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private readonly Func<string> getSaveDirectory;
+        private readonly Action<int> startBattle;
+        private readonly Action<GameObject> focus;
+        private readonly Dictionary<string, Sprite> portraitCache;
         private readonly CancellationTokenSource lifetimeCts = new CancellationTokenSource();
         private readonly UnityUiSoundPlayer soundPlayer;
+        private readonly bool ownsSoundPlayer;
 
         private readonly GameObject safeAreaHost;
         private readonly Button toggleButton;
@@ -54,6 +60,7 @@ namespace Test.Client.TrunkDuel
         private readonly Text statusFooterText;
         private readonly RectTransform contentContainer;
         private readonly Button[] tabButtons = new Button[3];
+        private readonly Text[] tabLabels = new Text[3];
 
         private readonly GameObject toastRoot;
         private readonly Image toastAccentStrip;
@@ -62,16 +69,25 @@ namespace Test.Client.TrunkDuel
 
         private TrunkDuelCampaignSession session;
         private TrunkDuelStageClearResult lastBattleResult;
+        private TrunkDuelBattleReport lastBattleReport;
         private string lastBattleSummaryHeading = string.Empty;
         private string lastBattleBreakdown = string.Empty;
         private OverlayTab activeTab = OverlayTab.Campaign;
         private int selectedChapter = 1;
         private int selectedHeroId = 101;
+        private string inspectedSynergyId = "syn_faction_dawnwatch";
+        private Text rosterSynergyDetailTitle;
+        private Text rosterSynergyDetailBody;
         private bool persistInFlight;
         private bool persistPending;
+        private bool loading;
+        private Task loadTask;
+        private Task persistTask = Task.CompletedTask;
         private bool disposed;
 
-        internal TrunkDuelCampaignOverlay(RectTransform canvasRoot, Func<bool> shouldSuppressToggle)
+        internal TrunkDuelCampaignOverlay(RectTransform canvasRoot, Func<bool> shouldSuppressToggle,
+            Func<string> getSaveDirectory, Action<int> startBattle, Action<GameObject> focus,
+            UnityUiSoundPlayer sharedSoundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null)
         {
             if (canvasRoot == null)
             {
@@ -79,6 +95,10 @@ namespace Test.Client.TrunkDuel
             }
 
             this.shouldSuppressToggle = shouldSuppressToggle;
+            this.getSaveDirectory = getSaveDirectory;
+            this.startBattle = startBattle;
+            this.focus = focus;
+            portraitCache = sharedSpriteCache ?? new Dictionary<string, Sprite>(StringComparer.Ordinal);
             theme = UiThemeTokens.CreateDefault();
             font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
 
@@ -89,7 +109,16 @@ namespace Test.Client.TrunkDuel
             StretchFull(safeRect);
             safeRect.gameObject.AddComponent<UnitySafeAreaFitter>();
             safeAreaHost = safeRect.gameObject;
-            soundPlayer = new UnityUiSoundPlayer(safeAreaHost.transform);
+            if (sharedSoundPlayer != null)
+            {
+                soundPlayer = sharedSoundPlayer;
+                ownsSoundPlayer = false;
+            }
+            else
+            {
+                soundPlayer = new UnityUiSoundPlayer(safeAreaHost.transform);
+                ownsSoundPlayer = true;
+            }
 
             toggleButton = CreateToggleButton(safeRect);
             modalScrim = CreateModalPanel(safeRect, out summaryText, out statusFooterText, out contentContainer);
@@ -97,9 +126,6 @@ namespace Test.Client.TrunkDuel
 
             toastRoot = CreateToastBar(safeRect, out toastAccentStrip, out toastTitleText, out toastBodyText);
             toastRoot.SetActive(false);
-
-            RefreshAll();
-            _ = LoadPersistedSessionAsync();
         }
 
         internal bool IsOpen => !disposed && modalScrim != null && modalScrim.activeSelf;
@@ -139,9 +165,20 @@ namespace Test.Client.TrunkDuel
             modalScrim.SetActive(open);
             if (open)
             {
+                loadTask ??= LoadPersistedSessionAsync();
                 RefreshAll();
+                focus(tabButtons[(int)activeTab].gameObject);
             }
         }
+
+        internal TrunkDuelCampaignBattle CreateBattle(int stageNumber, DuelRules layout) =>
+            session.StartBattle(stageNumber, layout);
+
+        internal string FormatActiveBuild() => string.Format(CultureInfo.InvariantCulture,
+            "{0} active synergies · {1} equipped relics", session.ActiveSynergies.TriggeredSynergies.Count,
+            session.EquippedRelicIds.Count);
+
+        internal Task FlushPersistenceAsync() => persistTask;
 
         internal void Tick(float deltaSeconds)
         {
@@ -171,7 +208,10 @@ namespace Test.Client.TrunkDuel
 
             lifetimeCts.Cancel();
             lifetimeCts.Dispose();
-            soundPlayer?.Dispose();
+            if (ownsSoundPlayer)
+            {
+                soundPlayer?.Dispose();
+            }
 
             if (safeAreaHost != null)
             {
@@ -184,11 +224,11 @@ namespace Test.Client.TrunkDuel
 #if UNITY_WEBGL && !UNITY_EDITOR
             await Task.CompletedTask;
 #else
+            loading = true;
             try
             {
-                string saveDir = System.IO.Path.Combine(UnityEngine.Application.persistentDataPath, "TrunkDuelCampaign");
                 TrunkDuelCampaignSession loaded = await TrunkDuelCampaignSession.LoadOrCreateAsync(
-                    saveDir,
+                    getSaveDirectory(),
                     TrunkDuelCampaignSession.DefaultSaveSlot,
                     cancellationToken: lifetimeCts.Token);
 
@@ -204,10 +244,6 @@ namespace Test.Client.TrunkDuel
 
                 session = loaded;
                 session.Notifications.Changed += OnNotificationChanged;
-                if (IsOpen)
-                {
-                    RefreshAll();
-                }
             }
             catch (OperationCanceledException)
             {
@@ -215,6 +251,11 @@ namespace Test.Client.TrunkDuel
             catch (Exception error)
             {
                 Debug.LogWarning("[TrunkDuelCampaignOverlay] Failed to load persisted campaign save; using in-memory session. " + error.Message);
+            }
+            finally
+            {
+                loading = false;
+                if (IsOpen) RefreshAll();
             }
 #endif
         }
@@ -232,7 +273,7 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
-            _ = PersistSessionAsync();
+            persistTask = PersistSessionAsync();
         }
 
         private async Task PersistSessionAsync()
@@ -272,12 +313,13 @@ namespace Test.Client.TrunkDuel
 
         private Button CreateToggleButton(RectTransform parent)
         {
+            // Positioned in the top-right utility strip (y: +324..+356) completely clear of DuelBoardUi header (y <= +310).
             RectTransform rect = CreateRect(parent, "M001 Campaign Roster Toggle");
             rect.anchorMin = new Vector2(1f, 1f);
             rect.anchorMax = new Vector2(1f, 1f);
             rect.pivot = new Vector2(1f, 1f);
-            rect.anchoredPosition = new Vector2(-12f, -8f);
-            rect.sizeDelta = new Vector2(194f, 34f);
+            rect.anchoredPosition = new Vector2(-14f, -4f);
+            rect.sizeDelta = new Vector2(196f, 32f);
 
             Image bg = rect.gameObject.AddComponent<Image>();
             bg.color = theme.PanelSurface.ToColor32();
@@ -321,7 +363,8 @@ namespace Test.Client.TrunkDuel
             window.anchorMin = new Vector2(0.5f, 0.5f);
             window.anchorMax = new Vector2(0.5f, 0.5f);
             window.pivot = new Vector2(0.5f, 0.5f);
-            window.sizeDelta = new Vector2(1120f, 610f);
+            window.anchoredPosition = new Vector2(0f, -14f);
+            window.sizeDelta = new Vector2(1136f, 594f);
             window.gameObject.AddComponent<Image>().color = theme.CanvasBackground.ToColor32();
 
             VerticalLayoutGroup rootLayout = window.gameObject.AddComponent<VerticalLayoutGroup>();
@@ -360,7 +403,11 @@ namespace Test.Client.TrunkDuel
 
             tabButtons[0] = CreateStyledButton(header, "Tab Campaign", "Campaign (16+)", 148f, 40f, () => SwitchTab(OverlayTab.Campaign));
             tabButtons[1] = CreateStyledButton(header, "Tab Roster", "Roster & Synergies", 162f, 40f, () => SwitchTab(OverlayTab.Roster));
-            tabButtons[2] = CreateStyledButton(header, "Tab Relics", "Relic Draft (24)", 148f, 40f, () => SwitchTab(OverlayTab.Relics));
+            tabButtons[2] = CreateStyledButton(header, "Tab Relics", "Relic Draft (24)", 156f, 40f, () => SwitchTab(OverlayTab.Relics));
+            for (int i = 0; i < tabButtons.Length; i++)
+            {
+                tabLabels[i] = tabButtons[i].GetComponentInChildren<Text>();
+            }
             CreateStyledButton(header, "Close Campaign", "Close", 84f, 40f, () =>
             {
                 soundPlayer.PlayOneShot(SfxUiCancel, 0.62f);
@@ -371,7 +418,7 @@ namespace Test.Client.TrunkDuel
             body = CreateRect(window, "Content");
             LayoutElement bodyLayout = body.gameObject.AddComponent<LayoutElement>();
             bodyLayout.flexibleHeight = 1f;
-            bodyLayout.minHeight = 460f;
+            bodyLayout.minHeight = 454f;
 
             // Footer bar
             RectTransform footerRect = CreateRect(window, "Footer");
@@ -392,12 +439,13 @@ namespace Test.Client.TrunkDuel
             out Text title,
             out Text body)
         {
+            // Positioned top-center (y: +314..+356) so it never covers DuelBoardUi hint or modal Footer.
             RectTransform rect = CreateRect(parent, "M001 Campaign Toast");
-            rect.anchorMin = new Vector2(0.5f, 0f);
-            rect.anchorMax = new Vector2(0.5f, 0f);
-            rect.pivot = new Vector2(0.5f, 0f);
-            rect.anchoredPosition = new Vector2(0f, 10f);
-            rect.sizeDelta = new Vector2(560f, 54f);
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = new Vector2(0.5f, 1f);
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.anchoredPosition = new Vector2(0f, -4f);
+            rect.sizeDelta = new Vector2(500f, 42f);
             rect.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
 
             RectTransform stripRect = CreateRect(rect, "SeverityStrip");
@@ -409,17 +457,19 @@ namespace Test.Client.TrunkDuel
             accentStrip = stripRect.gameObject.AddComponent<Image>();
             accentStrip.color = theme.Accent.ToColor32();
 
-            title = CreateText(rect, "ToastTitle", "", 16, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
+            title = CreateText(rect, "ToastTitle", "", 15, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
             title.rectTransform.anchorMin = new Vector2(0f, 0.5f);
             title.rectTransform.anchorMax = new Vector2(1f, 1f);
             title.rectTransform.offsetMin = new Vector2(16f, 0f);
-            title.rectTransform.offsetMax = new Vector2(-12f, -2f);
+            title.rectTransform.offsetMax = new Vector2(-12f, -1f);
+            EnableBestFit(title, 11, 15);
 
-            body = CreateText(rect, "ToastBody", "", 13, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            body = CreateText(rect, "ToastBody", "", 12, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
             body.rectTransform.anchorMin = new Vector2(0f, 0f);
             body.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            body.rectTransform.offsetMin = new Vector2(16f, 2f);
+            body.rectTransform.offsetMin = new Vector2(16f, 1f);
             body.rectTransform.offsetMax = new Vector2(-12f, 0f);
+            EnableBestFit(body, 9, 12);
 
             return rect.gameObject;
         }
@@ -460,6 +510,11 @@ namespace Test.Client.TrunkDuel
 
         private void SwitchTab(OverlayTab tab)
         {
+            if (loading)
+            {
+                return;
+            }
+
             if (activeTab != tab)
             {
                 soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
@@ -473,6 +528,15 @@ namespace Test.Client.TrunkDuel
         {
             if (disposed || session == null)
             {
+                return;
+            }
+
+            if (loading)
+            {
+                summaryText.text = "Loading campaign progress…";
+                ClearChildren(contentContainer);
+                Text waitLabel = CreateText(contentContainer, "LoadingMessage", "Loading saved campaign progress…", 16, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleCenter);
+                StretchFull(waitLabel.rectTransform);
                 return;
             }
 
@@ -491,13 +555,33 @@ namespace Test.Client.TrunkDuel
                 deckPower,
                 endlessLabel);
 
+            bool pendingDraft = session.HasPendingRelicDraft;
+            if (tabLabels[2] != null)
+            {
+                tabLabels[2].text = pendingDraft ? "Relic Draft (NEW!)" : "Relic Draft (24)";
+                tabLabels[2].color = pendingDraft && activeTab != OverlayTab.Relics
+                    ? MythicRarityColor
+                    : theme.TextPrimary.ToColor32();
+            }
+
             for (int i = 0; i < tabButtons.Length; i++)
             {
                 bool active = (int)activeTab == i;
                 Image img = tabButtons[i].GetComponent<Image>();
                 if (img != null)
                 {
-                    img.color = active ? theme.AccentSelected.ToColor32() : theme.PanelSurface.ToColor32();
+                    if (active)
+                    {
+                        img.color = theme.AccentSelected.ToColor32();
+                    }
+                    else if (i == 2 && pendingDraft)
+                    {
+                        img.color = PendingDraftHighlight;
+                    }
+                    else
+                    {
+                        img.color = theme.PanelSurface.ToColor32();
+                    }
                 }
             }
 
@@ -530,7 +614,7 @@ namespace Test.Client.TrunkDuel
 
             // Chapter selector row
             RectTransform chapterRow = CreateRect(wrapper, "ChapterRow");
-            chapterRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
+            chapterRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 32f;
             HorizontalLayoutGroup rowLayout = chapterRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             rowLayout.spacing = 8f;
             rowLayout.childControlWidth = true;
@@ -546,7 +630,7 @@ namespace Test.Client.TrunkDuel
                     "Chapter " + chapterNum.ToString(CultureInfo.InvariantCulture),
                     string.Format(CultureInfo.InvariantCulture, "Ch {0}: {1}", chapterNum, chapter.Name),
                     0f,
-                    36f,
+                    32f,
                     () =>
                     {
                         soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
@@ -565,7 +649,7 @@ namespace Test.Client.TrunkDuel
                 "Chapter Endless",
                 session.IsEndlessUnlocked ? "Endless Tower (17+)" : "Endless (Clear 4-4)",
                 0f,
-                36f,
+                32f,
                 () =>
                 {
                     soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
@@ -579,19 +663,19 @@ namespace Test.Client.TrunkDuel
 
             // Chapter banner
             RectTransform banner = CreateRect(wrapper, "ChapterBanner");
-            banner.gameObject.AddComponent<LayoutElement>().preferredHeight = 46f;
+            banner.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
             banner.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
             string bannerCaption;
             if (selectedChapter <= TrunkDuelExtendedCatalog.CampaignChapterCount)
             {
                 TrunkDuelChapterSpec ch = TrunkDuelExtendedCatalog.Chapters[selectedChapter - 1];
+                TrunkDuelStageSpec boss = TrunkDuelExtendedCatalog.GetStage(selectedChapter * TrunkDuelExtendedCatalog.StagesPerChapter);
                 bannerCaption = string.Format(
                     CultureInfo.InvariantCulture,
-                    "{0} — {1}\nChapter Boss Mechanic [{2}]: {3}",
+                    "{0} — {1}\n{2}",
                     ch.Name,
                     ch.Subtitle,
-                    ch.BossMechanicTitle,
-                    ch.BossMechanicSummary);
+                    TrunkDuelCampaignBattle.DescribeBossMechanic(boss));
             }
             else
             {
@@ -606,32 +690,34 @@ namespace Test.Client.TrunkDuel
             Text bannerText = CreateText(banner, "BannerText", bannerCaption, 13, theme.TextPrimary.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
             bannerText.rectTransform.anchorMin = Vector2.zero;
             bannerText.rectTransform.anchorMax = Vector2.one;
-            bannerText.rectTransform.offsetMin = new Vector2(14f, 4f);
-            bannerText.rectTransform.offsetMax = new Vector2(-14f, -4f);
+            bannerText.rectTransform.offsetMin = new Vector2(14f, 3f);
+            bannerText.rectTransform.offsetMax = new Vector2(-14f, -3f);
+            EnableBestFit(bannerText, 10, 13);
 
             // Battle summary + active synergy/relic breakdown strip
             BuildBattleSummaryPanel(wrapper, deckPower);
 
-            // Stage cards container (2x2 grid)
+            // Stage cards container (2x2 grid — row height 132 ensures row-2 buttons never clip)
             RectTransform stageGrid = CreateRect(wrapper, "StageGrid");
             stageGrid.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
             GridLayoutGroup grid = stageGrid.gameObject.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 2;
-            grid.cellSize = new Vector2(538f, 146f);
-            grid.spacing = new Vector2(12f, 10f);
+            grid.cellSize = new Vector2(548f, 132f);
+            grid.spacing = new Vector2(12f, 8f);
 
             IReadOnlyList<TrunkDuelStageSpec> stages = GetDisplayedStages();
             for (int i = 0; i < stages.Count; i++)
             {
-                BuildStageCard(stageGrid, stages[i], deckPower);
+                BuildStageCard(stageGrid, stages[i]);
             }
         }
 
         private void BuildBattleSummaryPanel(RectTransform parent, int deckPower)
         {
+            bool hasReport = lastBattleResult != null && lastBattleReport != null && lastBattleReport.AllyReports.Count > 0;
             RectTransform panel = CreateRect(parent, "BattleSummaryPanel");
-            panel.gameObject.AddComponent<LayoutElement>().preferredHeight = 58f;
+            panel.gameObject.AddComponent<LayoutElement>().preferredHeight = hasReport ? 88f : 56f;
             panel.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
 
             Color32 stripColor = lastBattleResult == null
@@ -652,7 +738,9 @@ namespace Test.Client.TrunkDuel
             if (lastBattleResult != null && !string.IsNullOrEmpty(lastBattleSummaryHeading))
             {
                 headingText = lastBattleSummaryHeading;
-                breakdownText = lastBattleBreakdown;
+                breakdownText = lastBattleReport != null && !string.IsNullOrEmpty(lastBattleReport.Diagnosis)
+                    ? lastBattleReport.Diagnosis + "  ·  " + lastBattleBreakdown
+                    : lastBattleBreakdown;
             }
             else
             {
@@ -660,28 +748,106 @@ namespace Test.Client.TrunkDuel
                 string heroReadySuffix = readyHeroes > 0
                     ? string.Format(CultureInfo.InvariantCulture, "  ·  {0} Hero(es) Ready to Unlock!", readyHeroes)
                     : string.Empty;
+                string draftSuffix = session.HasPendingRelicDraft ? "  ·  Relic Draft Ready!" : string.Empty;
                 headingText = string.Format(
                     CultureInfo.InvariantCulture,
-                    "Active Squad: {0}/6 Heroes  ·  Deck Power {1}  ·  {2} Active Synergies  ·  {3} Equipped Relics{4}",
+                    "Active Squad: {0}/6 Heroes  ·  Deck Power {1}  ·  {2} Active Synergies  ·  {3} Equipped Relics{4}{5}",
                     session.ActiveDeckHeroIds.Count,
                     deckPower,
                     session.ActiveSynergies.TriggeredSynergies.Count,
                     session.EquippedRelicIds.Count,
-                    heroReadySuffix);
+                    heroReadySuffix,
+                    draftSuffix);
                 breakdownText = FormatSynergyAndRelicBreakdown();
             }
 
-            Text heading = CreateText(panel, "BattleSummaryHeading", headingText, 13, stripColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            heading.rectTransform.anchorMin = new Vector2(0f, 0.5f);
-            heading.rectTransform.anchorMax = new Vector2(1f, 1f);
-            heading.rectTransform.offsetMin = new Vector2(14f, 0f);
-            heading.rectTransform.offsetMax = new Vector2(-12f, -2f);
+            if (!hasReport)
+            {
+                Text heading = CreateText(panel, "BattleSummaryHeading", headingText, 13, stripColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+                heading.rectTransform.anchorMin = new Vector2(0f, 0.5f);
+                heading.rectTransform.anchorMax = new Vector2(1f, 1f);
+                heading.rectTransform.offsetMin = new Vector2(14f, 0f);
+                heading.rectTransform.offsetMax = new Vector2(-12f, -2f);
+                EnableBestFit(heading, 10, 13);
 
-            Text detail = CreateText(panel, "BattleSummaryBreakdown", breakdownText, 12, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
-            detail.rectTransform.anchorMin = new Vector2(0f, 0f);
-            detail.rectTransform.anchorMax = new Vector2(1f, 0.5f);
-            detail.rectTransform.offsetMin = new Vector2(14f, 2f);
-            detail.rectTransform.offsetMax = new Vector2(-12f, 0f);
+                Text detail = CreateText(panel, "BattleSummaryBreakdown", breakdownText, 12, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+                detail.rectTransform.anchorMin = new Vector2(0f, 0f);
+                detail.rectTransform.anchorMax = new Vector2(1f, 0.5f);
+                detail.rectTransform.offsetMin = new Vector2(14f, 2f);
+                detail.rectTransform.offsetMax = new Vector2(-12f, 0f);
+                EnableBestFit(detail, 10, 12);
+                return;
+            }
+
+            RectTransform inner = CreateRect(panel, "SummaryInner");
+            inner.anchorMin = Vector2.zero;
+            inner.anchorMax = Vector2.one;
+            inner.offsetMin = new Vector2(14f, 4f);
+            inner.offsetMax = new Vector2(-12f, -4f);
+            VerticalLayoutGroup innerLayout = inner.gameObject.AddComponent<VerticalLayoutGroup>();
+            innerLayout.spacing = 2f;
+            innerLayout.childControlWidth = true;
+            innerLayout.childControlHeight = true;
+            innerLayout.childForceExpandWidth = true;
+            innerLayout.childForceExpandHeight = false;
+
+            Text rHeading = CreateText(inner, "BattleSummaryHeading", headingText, 13, stripColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            rHeading.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            EnableBestFit(rHeading, 10, 13);
+
+            Text rDetail = CreateText(inner, "BattleSummaryBreakdown", breakdownText, 11, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            rDetail.gameObject.AddComponent<LayoutElement>().preferredHeight = 16f;
+            EnableBestFit(rDetail, 9, 11);
+
+            // Compact horizontal damage bars row for top 4 allies
+            RectTransform barRow = CreateRect(inner, "DamageBarsRow");
+            barRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
+            HorizontalLayoutGroup barLayout = barRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            barLayout.spacing = 8f;
+            barLayout.childControlWidth = true;
+            barLayout.childControlHeight = true;
+            barLayout.childForceExpandWidth = true;
+
+            int peak = 1;
+            for (int i = 0; i < lastBattleReport.AllyReports.Count; i++)
+            {
+                if (lastBattleReport.AllyReports[i].DamageDealt > peak)
+                    peak = lastBattleReport.AllyReports[i].DamageDealt;
+            }
+
+            int shown = Math.Min(4, lastBattleReport.AllyReports.Count);
+            for (int i = 0; i < shown; i++)
+            {
+                TrunkDuelUnitCombatReport unit = lastBattleReport.AllyReports[i];
+                RectTransform cell = CreateRect(barRow, "DmgUnit_" + i.ToString(CultureInfo.InvariantCulture));
+                cell.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
+                VerticalLayoutGroup cellLayout = cell.gameObject.AddComponent<VerticalLayoutGroup>();
+                cellLayout.padding = new RectOffset(6, 6, 3, 3);
+                cellLayout.spacing = 2f;
+                cellLayout.childControlWidth = true;
+                cellLayout.childControlHeight = true;
+                cellLayout.childForceExpandHeight = false;
+
+                string mvpPrefix = i == 0 && unit.DamageDealt > 0 ? "★ MVP " : "";
+                Text unitLabel = CreateText(cell, "Label",
+                    string.Format(CultureInfo.InvariantCulture, "{0}{1} · {2} dmg ({3:0.0}/s) · {4}K",
+                        mvpPrefix, unit.Name, unit.DamageDealt, unit.Dps, unit.Kills),
+                    11, i == 0 ? MythicRarityColor : theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
+                unitLabel.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+                EnableBestFit(unitLabel, 8, 11);
+
+                RectTransform track = CreateRect(cell, "Track");
+                track.gameObject.AddComponent<LayoutElement>().preferredHeight = 7f;
+                track.gameObject.AddComponent<Image>().color = theme.CanvasBackground.ToColor32();
+
+                RectTransform fill = CreateRect(track, "Fill");
+                float ratio = Mathf.Clamp01((float)unit.DamageDealt / peak);
+                fill.anchorMin = new Vector2(0f, 0f);
+                fill.anchorMax = new Vector2(Mathf.Max(0.04f, ratio), 1f);
+                fill.offsetMin = Vector2.zero;
+                fill.offsetMax = Vector2.zero;
+                fill.gameObject.AddComponent<Image>().color = i == 0 ? MythicRarityColor : unit.Survived ? VictoryColor : DefeatColor;
+            }
         }
 
         private IReadOnlyList<TrunkDuelStageSpec> GetDisplayedStages()
@@ -701,7 +867,7 @@ namespace Test.Client.TrunkDuel
             return list;
         }
 
-        private void BuildStageCard(RectTransform parent, TrunkDuelStageSpec stage, int deckPower)
+        private void BuildStageCard(RectTransform parent, TrunkDuelStageSpec stage)
         {
             bool unlocked = session.IsStageUnlocked(stage.StageNumber);
             int stars = session.GetBestStars(stage.StageNumber);
@@ -710,8 +876,8 @@ namespace Test.Client.TrunkDuel
             card.gameObject.AddComponent<Image>().color = unlocked ? theme.PanelSurface.ToColor32() : theme.Disabled.ToColor32();
 
             VerticalLayoutGroup layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(12, 12, 7, 7);
-            layout.spacing = 3f;
+            layout.padding = new RectOffset(10, 10, 5, 5);
+            layout.spacing = 2f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -723,33 +889,35 @@ namespace Test.Client.TrunkDuel
                 card,
                 "StageTitle",
                 string.Format(CultureInfo.InvariantCulture, "{0} · {1}{2}   {3}", stage.StageCode, stage.Name, bossTag, starDisplay),
-                16,
+                15,
                 stage.IsChapterBoss ? MythicRarityColor : theme.TextPrimary.ToColor32(),
                 FontStyle.Bold,
                 TextAnchor.MiddleLeft);
-            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            header.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            EnableBestFit(header, 11, 15);
 
-            string mechanicLine = string.IsNullOrEmpty(stage.BossMechanicName)
+            string mechanicLine = !stage.IsChapterBoss
                 ? string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Enemy {1}★ Formation ({2} units)", stage.FormationTheme, stage.EnemyStarTier, stage.EnemyHeroIds.Count)
                 : string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Boss: {1}", stage.FormationTheme, stage.BossMechanicName);
-            Text info = CreateText(card, "StageTheme", mechanicLine, 13, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
-            info.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            Text info = CreateText(card, "StageTheme", mechanicLine, 12, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+            info.gameObject.AddComponent<LayoutElement>().preferredHeight = 16f;
+            EnableBestFit(info, 10, 12);
 
-            Color32 powerColor = deckPower >= stage.RecommendedPower ? theme.Accent.ToColor32() : MythicRarityColor;
             Text powerLine = CreateText(
                 card,
                 "StagePower",
-                string.Format(CultureInfo.InvariantCulture, "Recommended Power: {0} (Your Deck: {1})  ·  Reward: +{2} Shards",
-                    stage.RecommendedPower, deckPower, stars == 0 ? stage.FirstClearShards : stage.RepeatClearShards),
-                12,
-                powerColor,
+                string.Format(CultureInfo.InvariantCulture, "Clear: +{0} Shards  ·  3★: 60% squad HP within {1}s",
+                    stars == 0 ? stage.FirstClearShards : stage.RepeatClearShards, stage.ThreeStarMaxDurationSeconds),
+                11,
+                theme.Accent.ToColor32(),
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            powerLine.gameObject.AddComponent<LayoutElement>().preferredHeight = 17f;
+            powerLine.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            EnableBestFit(powerLine, 9, 11);
 
             // Enemy squad portrait preview row
             RectTransform enemyRow = CreateRect(card, "EnemyPortraits");
-            enemyRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+            enemyRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
             HorizontalLayoutGroup enemyLayout = enemyRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             enemyLayout.spacing = 4f;
             enemyLayout.childControlWidth = false;
@@ -795,20 +963,42 @@ namespace Test.Client.TrunkDuel
             Button challengeBtn = CreateStyledButton(
                 card,
                 "Challenge " + stage.StageCode,
-                unlocked ? (stars > 0 ? "Replay Stage" : "Play / Battle Stage") : "Locked",
+                unlocked ? (stars > 0 ? "Prepare Rematch" : "Prepare Battle") : "Locked",
                 0f,
-                32f,
-                () => ExecuteStageChallenge(stage.StageNumber));
+                28f,
+                () => StartStageChallenge(stage.StageNumber));
             challengeBtn.interactable = unlocked;
         }
 
-        private void ExecuteStageChallenge(int stageNumber)
+        private void StartStageChallenge(int stageNumber)
+        {
+            if (loading)
+            {
+                return;
+            }
+
+            try
+            {
+                startBattle(stageNumber);
+                soundPlayer.PlayOneShot(SfxUiConfirm, 0.65f);
+            }
+            catch (InvalidOperationException error)
+            {
+                soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
+                statusFooterText.text = error.Message;
+            }
+        }
+
+        internal void CompleteBattle(TrunkDuelCampaignBattle battle)
         {
             try
             {
-                int deckPower = session.ComputeActiveDeckPower();
-                TrunkDuelStageClearResult result = session.SimulateStageEncounter(stageNumber);
+                TrunkDuelStageClearResult result = battle.Complete();
                 lastBattleResult = result;
+                lastBattleReport = battle.Report;
+                lastBattleBreakdown = string.Format(CultureInfo.InvariantCulture,
+                    "Allies alive {0}/{1} · Squad HP {2}% · Enemies alive {3} · {4}",
+                    battle.AlliesAlive, battle.AlliesDeployed, battle.AllyHealthPercent, battle.EnemiesAlive, FormatActiveBuild());
 
                 var unlockedHeroNames = new List<string>();
                 if (result.Victory)
@@ -845,16 +1035,13 @@ namespace Test.Client.TrunkDuel
                     string milestoneSuffix = milestones.Count > 0 ? "  ·  " + string.Join(" · ", milestones) : string.Empty;
                     lastBattleSummaryHeading = string.Format(
                         CultureInfo.InvariantCulture,
-                        "VICTORY · {0} {1}  |  {2} (Best {3}★)  ·  +{4} Shards  ·  Life {5}  ·  {6}s{7}",
+                        "VICTORY · {0} {1}  |  {2} (Best {3}★)  ·  +{4} Shards  ·  {5}s",
                         result.Stage.StageCode,
                         result.Stage.Name,
                         FormatStars(result.StarsEarned),
                         result.BestStars,
                         result.ShardsGranted,
-                        result.RemainingLife,
-                        result.BattleDurationSeconds,
-                        milestoneSuffix);
-                    lastBattleBreakdown = FormatSynergyAndRelicBreakdown();
+                        result.BattleDurationSeconds);
 
                     statusFooterText.text = string.Format(
                         CultureInfo.InvariantCulture,
@@ -870,18 +1057,14 @@ namespace Test.Client.TrunkDuel
                     soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
                     lastBattleSummaryHeading = string.Format(
                         CultureInfo.InvariantCulture,
-                        "DEFEAT · {0} {1}  |  Deck Power {2} vs Recommended {3}  ·  Promote heroes, tune synergies, or draft relics",
+                        "DEFEAT · {0} {1}  |  {2}s",
                         result.Stage.StageCode,
                         result.Stage.Name,
-                        deckPower,
-                        result.Stage.RecommendedPower);
-                    lastBattleBreakdown = FormatSynergyAndRelicBreakdown();
+                        result.BattleDurationSeconds);
                     statusFooterText.text = string.Format(
                         CultureInfo.InvariantCulture,
-                        "Defeat on {0}. Deck Power {1}/{2}. Upgrade heroes, tune synergies, or draft relics.",
-                        result.Stage.StageCode,
-                        deckPower,
-                        result.Stage.RecommendedPower);
+                        "Defeat on {0}. Move vanguards toward the center line, then protect your ranged heroes behind them.",
+                        result.Stage.StageCode);
                 }
 
                 if (session.Notifications.Active != null)
@@ -890,7 +1073,7 @@ namespace Test.Client.TrunkDuel
                 }
 
                 RequestPersist();
-                RefreshAll();
+                if (IsOpen) RefreshAll();
             }
             catch (Exception error)
             {
@@ -997,17 +1180,17 @@ namespace Test.Client.TrunkDuel
             row.childControlHeight = true;
             row.childForceExpandWidth = false;
 
-            // Left: 4x4 grid of 16 Heroes
+            // Left: 4x4 grid of 16 Heroes (widened spacing/fit so hero names never truncate)
             RectTransform gridHost = CreateRect(wrapper, "HeroGridHost");
             LayoutElement gridElem = gridHost.gameObject.AddComponent<LayoutElement>();
-            gridElem.preferredWidth = 768f;
+            gridElem.preferredWidth = 740f;
             gridElem.flexibleHeight = 1f;
 
             GridLayoutGroup grid = gridHost.gameObject.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 4;
-            grid.cellSize = new Vector2(186f, 110f);
-            grid.spacing = new Vector2(8f, 8f);
+            grid.cellSize = new Vector2(179f, 108f);
+            grid.spacing = new Vector2(8f, 6f);
 
             IReadOnlyList<TrunkDuelHeroSpec> heroes = TrunkDuelExtendedCatalog.Heroes;
             for (int i = 0; i < heroes.Count; i++)
@@ -1015,7 +1198,7 @@ namespace Test.Client.TrunkDuel
                 BuildHeroCard(gridHost, heroes[i]);
             }
 
-            // Right: Synergy & Selected Hero Inspector
+            // Right: Synergy & Selected Hero Inspector (360px wide, scrollable traits + full 2pc/4pc inspector)
             RectTransform sidebar = CreateRect(wrapper, "SynergySidebar");
             LayoutElement sideElem = sidebar.gameObject.AddComponent<LayoutElement>();
             sideElem.flexibleWidth = 1f;
@@ -1023,8 +1206,8 @@ namespace Test.Client.TrunkDuel
             sidebar.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
 
             VerticalLayoutGroup sideLayout = sidebar.gameObject.AddComponent<VerticalLayoutGroup>();
-            sideLayout.padding = new RectOffset(12, 12, 10, 10);
-            sideLayout.spacing = 6f;
+            sideLayout.padding = new RectOffset(10, 10, 8, 8);
+            sideLayout.spacing = 5f;
             sideLayout.childControlWidth = true;
             sideLayout.childControlHeight = true;
             sideLayout.childForceExpandWidth = true;
@@ -1034,13 +1217,17 @@ namespace Test.Client.TrunkDuel
                 sidebar,
                 "DeckHeader",
                 string.Format(CultureInfo.InvariantCulture, "Active Deck ({0}/6) · Power {1}", session.ActiveDeckHeroIds.Count, deckPower),
-                16,
+                15,
                 theme.Accent.ToColor32(),
                 FontStyle.Bold,
                 TextAnchor.MiddleLeft);
-            deckHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            deckHeader.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            EnableBestFit(deckHeader, 11, 15);
 
-            // Active Synergies Breakdown
+            // Scrollable 8-trait Synergy list (click or hover any trait for complete 2pc & 4pc bonuses)
+            RectTransform synScroll = CreateVerticalScrollView(sidebar, "SynergyScroll", 174f, out RectTransform synListContent);
+            synScroll.gameObject.AddComponent<Image>().color = theme.CanvasBackground.ToColor32();
+
             TrunkDuelSynergyEvaluation eval = session.ActiveSynergies;
             for (int i = 0; i < TrunkDuelExtendedCatalog.Synergies.Count; i++)
             {
@@ -1059,20 +1246,97 @@ namespace Test.Client.TrunkDuel
                     }
                 }
 
-                string line = triggered != null
-                    ? string.Format(CultureInfo.InvariantCulture, "● {0} ({1}/4) — {2}", def.Name, count, triggered.ActiveTier.Summary)
-                    : string.Format(CultureInfo.InvariantCulture, "○ {0} ({1}/2)", def.Name, count);
+                string tier2Summary = def.Tiers.Count > 0 ? def.Tiers[0].Summary : string.Empty;
+                string tier4Summary = def.Tiers.Count > 1 ? def.Tiers[1].Summary : string.Empty;
+                bool active2 = count >= 2;
+                bool active4 = count >= 4;
 
-                Text synText = CreateText(
-                    sidebar,
-                    "Syn_" + def.Id,
-                    line,
+                RectTransform rowRect = CreateRect(synListContent, "Syn_" + def.Id);
+                rowRect.gameObject.AddComponent<LayoutElement>().preferredHeight = 36f;
+                Image rowBg = rowRect.gameObject.AddComponent<Image>();
+                rowBg.color = string.Equals(inspectedSynergyId, def.Id, StringComparison.Ordinal)
+                    ? theme.AccentSelected.ToColor32()
+                    : triggered != null
+                        ? new Color32(34, 58, 49, 255)
+                        : theme.PanelSurface.ToColor32();
+                rowBg.raycastTarget = true;
+
+                Button rowBtn = rowRect.gameObject.AddComponent<Button>();
+                rowBtn.targetGraphic = rowBg;
+                rowBtn.transition = Selectable.Transition.None;
+                string capturedId = def.Id;
+                rowBtn.onClick.AddListener(() =>
+                {
+                    inspectedSynergyId = capturedId;
+                    UpdateRosterSynergyDetail(eval);
+                    RefreshAll();
+                });
+
+                EventTrigger trigger = rowRect.gameObject.AddComponent<EventTrigger>();
+                EventTrigger.Entry enter = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                enter.callback.AddListener(_ =>
+                {
+                    inspectedSynergyId = capturedId;
+                    UpdateRosterSynergyDetail(eval);
+                });
+                trigger.triggers.Add(enter);
+
+                VerticalLayoutGroup rLayout = rowRect.gameObject.AddComponent<VerticalLayoutGroup>();
+                rLayout.padding = new RectOffset(8, 8, 2, 2);
+                rLayout.spacing = 1f;
+                rLayout.childControlWidth = true;
+                rLayout.childControlHeight = true;
+                rLayout.childForceExpandHeight = false;
+
+                string dot = active4 ? "★" : active2 ? "●" : "○";
+                string nextTarget = active2 ? "4" : "2";
+                Text headLine = CreateText(
+                    rowRect,
+                    "Title",
+                    string.Format(CultureInfo.InvariantCulture, "{0} {1} ({2}/{3})", dot, def.Name, count, nextTarget),
                     12,
-                    triggered != null ? theme.Accent.ToColor32() : theme.TextMuted.ToColor32(),
-                    triggered != null ? FontStyle.Bold : FontStyle.Normal,
+                    active4 ? MythicRarityColor : active2 ? theme.Accent.ToColor32() : theme.TextPrimary.ToColor32(),
+                    FontStyle.Bold,
                     TextAnchor.MiddleLeft);
-                synText.gameObject.AddComponent<LayoutElement>().preferredHeight = triggered != null ? 30f : 18f;
+                headLine.gameObject.AddComponent<LayoutElement>().preferredHeight = 16f;
+                EnableBestFit(headLine, 9, 12);
+
+                string subLine = active4
+                    ? "(4) " + tier4Summary
+                    : active2
+                        ? "(2) " + tier2Summary + " | Next (4): " + tier4Summary
+                        : "(2) " + tier2Summary;
+                Text previewText = CreateText(
+                    rowRect,
+                    "Preview",
+                    subLine,
+                    10,
+                    active2 ? theme.TextPrimary.ToColor32() : theme.TextMuted.ToColor32(),
+                    FontStyle.Normal,
+                    TextAnchor.MiddleLeft);
+                previewText.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+                EnableBestFit(previewText, 8, 10);
             }
+
+            // Full 2-Piece & 4-Piece Synergy Detail Box
+            RectTransform synDetailBox = CreateRect(sidebar, "SynergyDetailBox");
+            synDetailBox.gameObject.AddComponent<LayoutElement>().preferredHeight = 96f;
+            synDetailBox.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
+            VerticalLayoutGroup detLayout = synDetailBox.gameObject.AddComponent<VerticalLayoutGroup>();
+            detLayout.padding = new RectOffset(8, 8, 5, 5);
+            detLayout.spacing = 3f;
+            detLayout.childControlWidth = true;
+            detLayout.childControlHeight = true;
+            detLayout.childForceExpandHeight = false;
+
+            rosterSynergyDetailTitle = CreateText(synDetailBox, "SynDetailTitle", "", 12, MythicRarityColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            rosterSynergyDetailTitle.gameObject.AddComponent<LayoutElement>().preferredHeight = 17f;
+            EnableBestFit(rosterSynergyDetailTitle, 9, 12);
+
+            rosterSynergyDetailBody = CreateText(synDetailBox, "SynDetailBody", "", 11, theme.TextPrimary.ToColor32(), FontStyle.Normal, TextAnchor.UpperLeft);
+            rosterSynergyDetailBody.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            EnableBestFit(rosterSynergyDetailBody, 9, 11);
+            UpdateRosterSynergyDetail(eval);
 
             // Selected hero promotion control
             if (TrunkDuelExtendedCatalog.TryGetHero(selectedHeroId, out TrunkDuelHeroSpec inspected))
@@ -1098,7 +1362,8 @@ namespace Test.Client.TrunkDuel
                     theme.TextPrimary.ToColor32(),
                     FontStyle.Normal,
                     TextAnchor.UpperLeft);
-                heroDetail.gameObject.AddComponent<LayoutElement>().preferredHeight = 62f;
+                heroDetail.gameObject.AddComponent<LayoutElement>().preferredHeight = 56f;
+                EnableBestFit(heroDetail, 9, 12);
 
                 Button promoteBtn = CreateStyledButton(
                     sidebar,
@@ -1109,9 +1374,14 @@ namespace Test.Client.TrunkDuel
                             ? "Max 3-Star Reached"
                             : "Promote Star (20 Shards)",
                     0f,
-                    34f,
+                    32f,
                     () =>
                     {
+                        if (loading)
+                        {
+                            return;
+                        }
+
                         if (session.TryPromoteHeroStar(inspected.Id, shardCost: 20))
                         {
                             soundPlayer.PlayOneShot(SfxShopBuy, 0.74f);
@@ -1125,8 +1395,42 @@ namespace Test.Client.TrunkDuel
                             statusFooterText.text = "Need 20 Shards to promote an unlocked hero below 3★.";
                         }
                     });
-                promoteBtn.interactable = unlocked && stars < TrunkDuelCampaignSession.MaxHeroStarLevel && session.Shards >= 20;
+                promoteBtn.interactable = !loading && unlocked && stars < TrunkDuelCampaignSession.MaxHeroStarLevel && session.Shards >= 20;
             }
+        }
+
+        private void UpdateRosterSynergyDetail(TrunkDuelSynergyEvaluation eval)
+        {
+            if (rosterSynergyDetailTitle == null || rosterSynergyDetailBody == null || eval == null)
+            {
+                return;
+            }
+
+            TrunkDuelSynergyDefinition def = TrunkDuelExtendedCatalog.Synergies[0];
+            for (int i = 0; i < TrunkDuelExtendedCatalog.Synergies.Count; i++)
+            {
+                if (string.Equals(TrunkDuelExtendedCatalog.Synergies[i].Id, inspectedSynergyId, StringComparison.Ordinal))
+                {
+                    def = TrunkDuelExtendedCatalog.Synergies[i];
+                    break;
+                }
+            }
+
+            int count = def.Scope == TrunkDuelSynergyScope.Faction
+                ? eval.FactionCounts[def.Faction.Value]
+                : eval.ClassCounts[def.HeroClass.Value];
+
+            string scopeText = def.Scope == TrunkDuelSynergyScope.Faction ? "Faction" : "Class";
+            rosterSynergyDetailTitle.text = string.Format(CultureInfo.InvariantCulture, "{0} ({1}) · {2} in Active Deck", def.Name, scopeText, count);
+
+            var lines = new List<string>(def.Tiers.Count);
+            for (int t = 0; t < def.Tiers.Count; t++)
+            {
+                TrunkDuelSynergyTier tier = def.Tiers[t];
+                string tag = count >= tier.RequiredCount ? "[ACTIVE]" : "[LOCKED]";
+                lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} {1}: {2}", tag, tier.Title, tier.Summary));
+            }
+            rosterSynergyDetailBody.text = string.Join("\n", lines);
         }
 
         private void BuildHeroCard(RectTransform parent, TrunkDuelHeroSpec hero)
@@ -1158,21 +1462,21 @@ namespace Test.Client.TrunkDuel
             button.colors = theme.ToButtonColorBlock();
             button.onClick.AddListener(() => OnHeroCardClicked(hero));
 
-            // Portrait container (left side 56x86)
+            // Portrait container (left side 50x84)
             RectTransform portraitBox = CreateRect(card, "Portrait");
             portraitBox.anchorMin = new Vector2(0f, 0.5f);
             portraitBox.anchorMax = new Vector2(0f, 0.5f);
             portraitBox.pivot = new Vector2(0f, 0.5f);
-            portraitBox.anchoredPosition = new Vector2(8f, 0f);
-            portraitBox.sizeDelta = new Vector2(56f, 88f);
+            portraitBox.anchoredPosition = new Vector2(6f, 0f);
+            portraitBox.sizeDelta = new Vector2(50f, 84f);
             PopulatePortraitBadge(portraitBox, hero, unlocked);
 
             // Right text block
             RectTransform textArea = CreateRect(card, "Info");
             textArea.anchorMin = new Vector2(0f, 0f);
             textArea.anchorMax = new Vector2(1f, 1f);
-            textArea.offsetMin = new Vector2(70f, 6f);
-            textArea.offsetMax = new Vector2(-6f, -6f);
+            textArea.offsetMin = new Vector2(62f, 5f);
+            textArea.offsetMax = new Vector2(-5f, -5f);
 
             VerticalLayoutGroup infoLayout = textArea.gameObject.AddComponent<VerticalLayoutGroup>();
             infoLayout.spacing = 2f;
@@ -1182,6 +1486,7 @@ namespace Test.Client.TrunkDuel
 
             Text nameText = CreateText(textArea, "Name", hero.Name, 13, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
             nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            EnableBestFit(nameText, 9, 13);
 
             Text traitText = CreateText(
                 textArea,
@@ -1191,17 +1496,19 @@ namespace Test.Client.TrunkDuel
                 GetFactionColor(hero.Faction),
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            traitText.gameObject.AddComponent<LayoutElement>().preferredHeight = 16f;
+            traitText.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            EnableBestFit(traitText, 8, 11);
 
             Text statsText = CreateText(
                 textArea,
                 "Stats",
-                string.Format(CultureInfo.InvariantCulture, "{0}  HP {1:0} · ATK {2:0}", FormatStars(stars), snap.EffectiveHealth, snap.EffectiveDamage),
+                string.Format(CultureInfo.InvariantCulture, "{0} HP {1:0} · ATK {2:0}", FormatStars(stars), snap.EffectiveHealth, snap.EffectiveDamage),
                 11,
                 theme.TextMuted.ToColor32(),
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            statsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 16f;
+            statsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            EnableBestFit(statsText, 8, 11);
 
             string stateLabel;
             Color32 stateColor;
@@ -1224,6 +1531,7 @@ namespace Test.Client.TrunkDuel
 
             Text stateText = CreateText(textArea, "State", stateLabel, 11, stateColor, FontStyle.Bold, TextAnchor.MiddleLeft);
             stateText.gameObject.AddComponent<LayoutElement>().preferredHeight = 32f;
+            EnableBestFit(stateText, 8, 11);
         }
 
         private void PopulatePortraitBadge(RectTransform portraitBox, TrunkDuelHeroSpec hero, bool unlocked)
@@ -1293,6 +1601,11 @@ namespace Test.Client.TrunkDuel
 
         private void OnHeroCardClicked(TrunkDuelHeroSpec hero)
         {
+            if (loading)
+            {
+                return;
+            }
+
             selectedHeroId = hero.Id;
             string reason;
             if (!session.IsHeroUnlocked(hero.Id))
@@ -1375,7 +1688,7 @@ namespace Test.Client.TrunkDuel
             RectTransform wrapper = CreateRect(contentContainer, "RelicsRoot");
             StretchFull(wrapper);
             VerticalLayoutGroup layout = wrapper.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.spacing = 12f;
+            layout.spacing = 10f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
@@ -1383,23 +1696,52 @@ namespace Test.Client.TrunkDuel
 
             // Action Bar
             RectTransform topBar = CreateRect(wrapper, "RelicActions");
-            topBar.gameObject.AddComponent<LayoutElement>().preferredHeight = 42f;
+            topBar.gameObject.AddComponent<LayoutElement>().preferredHeight = 40f;
             HorizontalLayoutGroup barLayout = topBar.gameObject.AddComponent<HorizontalLayoutGroup>();
             barLayout.spacing = 10f;
             barLayout.childControlWidth = true;
             barLayout.childControlHeight = true;
             barLayout.childForceExpandWidth = false;
 
-            CreateStyledButton(topBar, "RollDraft", "Roll 3-Choice Relic Draft", 220f, 38f, () =>
+            bool hasPending = session.HasPendingRelicDraft;
+            string rollCaption = hasPending
+                ? string.Format(CultureInfo.InvariantCulture, "Draft Pending (R{0}) · Pick 1 Below", session.DraftRound)
+                : "Roll 3-Choice Relic Draft";
+            Button rollBtn = CreateStyledButton(topBar, "RollDraft", rollCaption, 260f, 36f, () =>
             {
+                if (loading)
+                {
+                    return;
+                }
+
+                if (session.HasPendingRelicDraft)
+                {
+                    soundPlayer.PlayOneShot(SfxUiConfirm, 0.55f);
+                    statusFooterText.text = string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Deterministic draft for Seed {0} / Round {1} is already ready — pick 1 of the 3 relics below to advance.",
+                        session.DraftSeed,
+                        session.DraftRound);
+                    return;
+                }
+
                 soundPlayer.PlayOneShot(SfxShopReroll, 0.70f);
                 session.RollRelicDraftChoices(3);
                 statusFooterText.text = string.Format(CultureInfo.InvariantCulture, "Rolled deterministic 3-Choice Relic Draft (Seed {0}, Round {1}).", session.DraftSeed, session.DraftRound);
                 RefreshAll();
             });
-
-            CreateStyledButton(topBar, "ClearRunRelics", "Reset Equipped Relics", 190f, 38f, () =>
+            if (hasPending)
             {
+                rollBtn.GetComponent<Image>().color = PendingDraftHighlight;
+            }
+
+            CreateStyledButton(topBar, "ClearRunRelics", "Reset Equipped Relics", 184f, 36f, () =>
+            {
+                if (loading)
+                {
+                    return;
+                }
+
                 soundPlayer.PlayOneShot(SfxUiCancel, 0.60f);
                 session.ClearEquippedRelics();
                 statusFooterText.text = "Cleared equipped run relics.";
@@ -1411,15 +1753,16 @@ namespace Test.Client.TrunkDuel
                 topBar,
                 "Discovery",
                 string.Format(CultureInfo.InvariantCulture, "Discovered: {0} / 24 Relics  ·  Equipped This Run: {1}", session.OwnedRelicIds.Count, session.EquippedRelicIds.Count),
-                15,
+                14,
                 theme.Accent.ToColor32(),
                 FontStyle.Bold,
                 TextAnchor.MiddleRight);
             discovery.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            EnableBestFit(discovery, 11, 14);
 
             // 3-Choice Draft Row
             RectTransform draftRow = CreateRect(wrapper, "DraftChoices");
-            draftRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 200f;
+            draftRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 228f;
             HorizontalLayoutGroup draftLayout = draftRow.gameObject.AddComponent<HorizontalLayoutGroup>();
             draftLayout.spacing = 12f;
             draftLayout.childControlWidth = true;
@@ -1449,68 +1792,190 @@ namespace Test.Client.TrunkDuel
                 }
             }
 
-            // Equipped Relics Panel
+            // Scrollable Equipped Relics Panel (all equipped relics visible, no 6-item cap)
             RectTransform equippedPanel = CreateRect(wrapper, "EquippedRelics");
             equippedPanel.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
             equippedPanel.gameObject.AddComponent<Image>().color = theme.PanelElevated.ToColor32();
             VerticalLayoutGroup eqLayout = equippedPanel.gameObject.AddComponent<VerticalLayoutGroup>();
-            eqLayout.padding = new RectOffset(14, 14, 10, 10);
-            eqLayout.spacing = 6f;
+            eqLayout.padding = new RectOffset(12, 12, 8, 8);
+            eqLayout.spacing = 5f;
             eqLayout.childControlWidth = true;
             eqLayout.childControlHeight = true;
             eqLayout.childForceExpandHeight = false;
 
-            Text eqHeading = CreateText(equippedPanel, "EqTitle", "Active Run Relics (Applied via StatCollection & StatusEffectContainer)", 15, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
-            eqHeading.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            Text eqHeading = CreateText(
+                equippedPanel,
+                "EqTitle",
+                string.Format(CultureInfo.InvariantCulture, "Active Run Relics ({0} Equipped · Scrollable)", session.EquippedRelicIds.Count),
+                14,
+                theme.TextPrimary.ToColor32(),
+                FontStyle.Bold,
+                TextAnchor.MiddleLeft);
+            eqHeading.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
 
             if (session.EquippedRelicIds.Count == 0)
             {
-                Text none = CreateText(equippedPanel, "EqNone", "No relics equipped yet.", 14, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
-                none.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+                Text none = CreateText(equippedPanel, "EqNone", "No relics equipped yet.", 13, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
+                none.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
             }
             else
             {
-                int displayCount = Math.Min(6, session.EquippedRelicIds.Count);
-                for (int i = 0; i < displayCount; i++)
+                RectTransform scroll = CreateVerticalScrollView(equippedPanel, "EquippedRelicsScroll", 0f, out RectTransform scrollContent, flexibleHeight: true);
+                scroll.gameObject.AddComponent<Image>().color = theme.CanvasBackground.ToColor32();
+
+                for (int i = 0; i < session.EquippedRelicIds.Count; i++)
                 {
                     TrunkDuelRelicSpec relic = TrunkDuelExtendedCatalog.GetRelic(session.EquippedRelicIds[i]);
+                    RectTransform row = CreateRect(scrollContent, "EqRelic_" + relic.Key);
+                    row.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+                    HorizontalLayoutGroup rowLayout = row.gameObject.AddComponent<HorizontalLayoutGroup>();
+                    rowLayout.padding = new RectOffset(6, 6, 2, 2);
+                    rowLayout.spacing = 8f;
+                    rowLayout.childControlWidth = true;
+                    rowLayout.childControlHeight = true;
+                    rowLayout.childForceExpandWidth = false;
+
+                    RectTransform iconRect = CreateRect(row, "Icon");
+                    LayoutElement iconElem = iconRect.gameObject.AddComponent<LayoutElement>();
+                    iconElem.preferredWidth = 22f;
+                    iconElem.preferredHeight = 22f;
+                    Image iconImg = iconRect.gameObject.AddComponent<Image>();
+                    iconImg.raycastTarget = false;
+                    Sprite charm = LoadHeroPortrait(TrunkDuelExtendedCatalog.GetRelicIconResourceKey(relic));
+                    if (charm != null)
+                    {
+                        iconImg.sprite = charm;
+                        iconImg.preserveAspect = true;
+                        iconImg.color = Color.white;
+                    }
+                    else
+                    {
+                        iconImg.color = GetRarityColor(relic.Rarity);
+                    }
+
                     Text line = CreateText(
-                        equippedPanel,
-                        "EqRelic_" + relic.Key,
+                        row,
+                        "Text",
                         string.Format(CultureInfo.InvariantCulture, "[{0}] {1} — {2}", relic.Rarity, relic.Name, relic.Description),
-                        13,
+                        12,
                         GetRarityColor(relic.Rarity),
                         FontStyle.Normal,
                         TextAnchor.MiddleLeft);
-                    line.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+                    line.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+                    EnableBestFit(line, 10, 12);
                 }
             }
         }
 
         private void BuildRelicDraftCard(RectTransform parent, TrunkDuelRelicSpec relic)
         {
-            RectTransform card = CreateRect(parent, "Draft_" + relic.Key);
-            card.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
+            Color32 rarityColor = GetRarityColor(relic.Rarity);
 
-            VerticalLayoutGroup layout = card.gameObject.AddComponent<VerticalLayoutGroup>();
-            layout.padding = new RectOffset(14, 14, 12, 12);
-            layout.spacing = 8f;
+            // Outer rarity-colored border frame
+            RectTransform card = CreateRect(parent, "Draft_" + relic.Key);
+            card.gameObject.AddComponent<Image>().color = rarityColor;
+
+            // Inner card body inset by 3px to reveal crisp rarity frame
+            RectTransform body = CreateRect(card, "CardBody");
+            body.anchorMin = Vector2.zero;
+            body.anchorMax = Vector2.one;
+            body.offsetMin = new Vector2(3f, 3f);
+            body.offsetMax = new Vector2(-3f, -3f);
+            body.gameObject.AddComponent<Image>().color = theme.PanelSurface.ToColor32();
+
+            VerticalLayoutGroup layout = body.gameObject.AddComponent<VerticalLayoutGroup>();
+            layout.padding = new RectOffset(10, 10, 8, 10);
+            layout.spacing = 6f;
             layout.childControlWidth = true;
             layout.childControlHeight = true;
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            Text rarityText = CreateText(card, "Rarity", relic.Rarity.ToString().ToUpperInvariant(), 13, GetRarityColor(relic.Rarity), FontStyle.Bold, TextAnchor.MiddleLeft);
-            rarityText.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            // Top rarity ribbon
+            RectTransform ribbon = CreateRect(body, "RarityRibbon");
+            ribbon.gameObject.AddComponent<LayoutElement>().preferredHeight = 22f;
+            ribbon.gameObject.AddComponent<Image>().color = new Color32(
+                (byte)(rarityColor.r / 3),
+                (byte)(rarityColor.g / 3),
+                (byte)(rarityColor.b / 3),
+                255);
+            Text rarityText = CreateText(ribbon, "Rarity", relic.Rarity.ToString().ToUpperInvariant() + " RELIC", 12, rarityColor, FontStyle.Bold, TextAnchor.MiddleCenter);
+            StretchFull(rarityText.rectTransform);
 
-            Text nameText = CreateText(card, "RelicName", relic.Name, 18, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
-            nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 26f;
+            // Icon + Title + Power Delta row
+            RectTransform headerRow = CreateRect(body, "RelicHeader");
+            headerRow.gameObject.AddComponent<LayoutElement>().preferredHeight = 52f;
+            HorizontalLayoutGroup hLayout = headerRow.gameObject.AddComponent<HorizontalLayoutGroup>();
+            hLayout.spacing = 10f;
+            hLayout.childControlWidth = true;
+            hLayout.childControlHeight = true;
+            hLayout.childForceExpandWidth = false;
 
-            Text descText = CreateText(card, "RelicDesc", relic.Description, 14, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.UpperLeft);
-            descText.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            RectTransform iconFrame = CreateRect(headerRow, "IconFrame");
+            LayoutElement frameElem = iconFrame.gameObject.AddComponent<LayoutElement>();
+            frameElem.preferredWidth = 50f;
+            frameElem.preferredHeight = 50f;
+            iconFrame.gameObject.AddComponent<Image>().color = rarityColor;
 
-            CreateStyledButton(card, "Pick_" + relic.Key, "Draft Relic", 0f, 36f, () =>
+            RectTransform iconInner = CreateRect(iconFrame, "RelicIcon");
+            iconInner.anchorMin = Vector2.zero;
+            iconInner.anchorMax = Vector2.one;
+            iconInner.offsetMin = new Vector2(2f, 2f);
+            iconInner.offsetMax = new Vector2(-2f, -2f);
+            Image iconImg = iconInner.gameObject.AddComponent<Image>();
+            iconImg.raycastTarget = false;
+            Sprite charmSprite = LoadHeroPortrait(TrunkDuelExtendedCatalog.GetRelicIconResourceKey(relic));
+            if (charmSprite != null)
             {
+                iconImg.sprite = charmSprite;
+                iconImg.preserveAspect = true;
+                iconImg.color = Color.white;
+            }
+            else
+            {
+                iconImg.color = theme.PanelElevated.ToColor32();
+            }
+
+            RectTransform titleCol = CreateRect(headerRow, "TitleCol");
+            titleCol.gameObject.AddComponent<LayoutElement>().flexibleWidth = 1f;
+            VerticalLayoutGroup titleColLayout = titleCol.gameObject.AddComponent<VerticalLayoutGroup>();
+            titleColLayout.spacing = 2f;
+            titleColLayout.childControlWidth = true;
+            titleColLayout.childControlHeight = true;
+            titleColLayout.childForceExpandHeight = false;
+
+            Text nameText = CreateText(titleCol, "RelicName", relic.Name, 16, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
+            nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
+            EnableBestFit(nameText, 12, 16);
+
+            int powerDelta = session.PreviewRelicPowerDelta(relic.Id);
+            string deltaLabel = powerDelta >= 0
+                ? string.Format(CultureInfo.InvariantCulture, "+{0} Deck Power", powerDelta)
+                : string.Format(CultureInfo.InvariantCulture, "{0} Deck Power", powerDelta);
+            Text deltaText = CreateText(titleCol, "PowerDelta", deltaLabel, 13, VictoryColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            deltaText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
+            EnableBestFit(deltaText, 10, 13);
+
+            // Stat preview tag strip
+            string statTags = TrunkDuelCampaignSession.FormatRelicStatPreview(relic);
+            if (!string.IsNullOrEmpty(statTags))
+            {
+                Text statTagText = CreateText(body, "RelicStatTags", statTags, 12, rarityColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+                statTagText.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+                EnableBestFit(statTagText, 9, 12);
+            }
+
+            Text descText = CreateText(body, "RelicDesc", relic.Description, 13, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.UpperLeft);
+            descText.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
+            EnableBestFit(descText, 10, 13);
+
+            CreateStyledButton(body, "Pick_" + relic.Key, "Draft Relic", 0f, 34f, () =>
+            {
+                if (loading)
+                {
+                    return;
+                }
+
                 if (session.TryPickDraftRelic(relic.Id, out TrunkDuelRelicSpec picked))
                 {
                     soundPlayer.PlayOneShot(SfxShopBuy, 0.75f);
@@ -1519,6 +1984,63 @@ namespace Test.Client.TrunkDuel
                     RefreshAll();
                 }
             });
+        }
+
+        private RectTransform CreateVerticalScrollView(
+            RectTransform parent,
+            string name,
+            float preferredHeight,
+            out RectTransform content,
+            bool flexibleHeight = false)
+        {
+            RectTransform scrollRectTransform = CreateRect(parent, name);
+            LayoutElement elem = scrollRectTransform.gameObject.AddComponent<LayoutElement>();
+            if (flexibleHeight)
+            {
+                elem.flexibleHeight = 1f;
+            }
+            else
+            {
+                elem.preferredHeight = preferredHeight;
+            }
+
+            RectTransform viewport = CreateRect(scrollRectTransform, "Viewport");
+            StretchFull(viewport);
+            viewport.gameObject.AddComponent<RectMask2D>();
+
+            content = CreateRect(viewport, "Content");
+            content.anchorMin = new Vector2(0f, 1f);
+            content.anchorMax = new Vector2(1f, 1f);
+            content.pivot = new Vector2(0.5f, 1f);
+            content.anchoredPosition = Vector2.zero;
+            content.sizeDelta = Vector2.zero;
+
+            VerticalLayoutGroup vLayout = content.gameObject.AddComponent<VerticalLayoutGroup>();
+            vLayout.padding = new RectOffset(4, 4, 4, 4);
+            vLayout.spacing = 4f;
+            vLayout.childControlWidth = true;
+            vLayout.childControlHeight = true;
+            vLayout.childForceExpandWidth = true;
+            vLayout.childForceExpandHeight = false;
+
+            ContentSizeFitter fitter = content.gameObject.AddComponent<ContentSizeFitter>();
+            fitter.verticalFit = ContentSizeFitter.FitMode.PreferredSize;
+
+            ScrollRect scroll = scrollRectTransform.gameObject.AddComponent<ScrollRect>();
+            scroll.viewport = viewport;
+            scroll.content = content;
+            scroll.horizontal = false;
+            scroll.vertical = true;
+            scroll.movementType = ScrollRect.MovementType.Clamped;
+            scroll.scrollSensitivity = 24f;
+            return scrollRectTransform;
+        }
+
+        private static void EnableBestFit(Text text, int minSize, int maxSize)
+        {
+            text.resizeTextForBestFit = true;
+            text.resizeTextMinSize = minSize;
+            text.resizeTextMaxSize = maxSize;
         }
 
         private Button CreateStyledButton(

@@ -1,0 +1,104 @@
+using System.Collections.Generic;
+using System.IO;
+using Test.Application.TrunkDuel;
+using Test.Client.Combat;
+using Test.Domain.TrunkDuel;
+
+namespace Test.Client.TrunkDuel
+{
+    public sealed partial class TrunkDuelView
+    {
+        private TrunkDuelCampaignBattle campaignBattle;
+        private DuelSession suspendedPractice;
+        private double suspendedElapsed;
+        private int scoutedEnemySlot = -1;
+
+        internal string CampaignDataDirectory { get; set; }
+
+        private string GetCampaignSaveDirectory()
+        {
+            string path = CampaignDataDirectory ?? RainPassCamp.Argument("-trunk-duel-campaign-data");
+            return string.IsNullOrEmpty(path)
+                ? Path.Combine(UnityEngine.Application.persistentDataPath, "TrunkDuelCampaign")
+                : path;
+        }
+
+        private void StartCampaignBattle(int stageNumber)
+        {
+            DuelSession practice = suspendedPractice ?? Match;
+            TrunkDuelCampaignBattle next = campaignOverlay.CreateBattle(stageNumber, practice.Rules);
+            EnterCampaignBattle(next, keepScout: false);
+        }
+
+        private void EnterCampaignBattle(TrunkDuelCampaignBattle next, bool keepScout)
+        {
+            if (campaignBattle == null)
+            {
+                suspendedPractice = Match;
+                suspendedElapsed = elapsed;
+            }
+
+            campaignOverlay.SetOpen(false);
+            campaignBattle = next;
+            Match = next.Match;
+            elapsed = 0;
+            board.SetTitle($"{next.Stage.StageCode} · {next.Stage.Name}");
+            ResetCampaignBoardInput();
+            if (!keepScout) scoutedEnemySlot = -1;
+            Render();
+            FocusControl(board.ReadyButton.gameObject);
+        }
+
+        private void ReturnToCampaign()
+        {
+            Match = suspendedPractice;
+            elapsed = suspendedElapsed;
+            campaignBattle = null;
+            suspendedPractice = null;
+            scoutedEnemySlot = -1;
+            ResetCampaignBoardInput();
+            board.SetTitle("M001 Duel");
+            campaignOverlay.SetOpen(true);
+            Render();
+        }
+
+        private void ResetCampaignBoardInput()
+        {
+            ResetDrag();
+            selectedCell = -1;
+            ClearSellConfirm();
+            feedback = "";
+        }
+
+        private void ApplyCampaignPlacement(int source, int target)
+        {
+            IReadOnlyList<int> buffedAllies = DuelBoard.PreviewMerge(Match.Rules, Match.Player.Cells, source, target);
+            int nextStars = (Match.Player.Cells[target]?.Stars ?? 1) + 1;
+            if (Match.TryMerge(source, target))
+            {
+                board.TriggerMergeFx(target, nextStars, buffedAllies);
+                uiSound?.PlayOneShot(SfxSynergyUnlock, 0.78f);
+                return;
+            }
+            if (campaignBattle.TryReposition(source, target))
+                uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
+        }
+
+        private void ScoutEnemy(int slot)
+        {
+            if (campaignBattle == null || !CanPrepare || pointer.HasValue || Match.Opponent.Cells[slot] == null)
+                return;
+            scoutedEnemySlot = slot;
+            uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
+            Render();
+        }
+
+        private void RenderCampaignBattle()
+        {
+            if (Match.Phase == DuelPhase.Finished && campaignBattle.Result == null)
+                campaignOverlay.CompleteBattle(campaignBattle);
+
+            board.RenderCampaignControls(campaignBattle, campaignOverlay.FormatActiveBuild(), feedback, scoutedEnemySlot);
+        }
+    }
+}

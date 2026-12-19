@@ -40,20 +40,25 @@ namespace Test.Client.TrunkDuel
         private TrunkDuelCompetitivePanel competitivePanel;
         private TrunkDuelCampaignOverlay campaignOverlay;
         private UnityUiSoundPlayer uiSound;
+        private readonly Dictionary<string, Sprite> sharedSpriteCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
         private Action returnToHub;
         private Action<string> rememberDuelProfile;
         private bool leavingStandalone;
         private double elapsed;
         private bool mounted;
+        private int battleSpeedMultiplier = 1;
         private int dragSource = -1;
         private int dragTarget = -1;
         private int selectedCell = -1;
+        private bool sellConfirmArmed;
+        private int sellConfirmCell = -1;
         private int? pointer;
         private string feedback = "";
 
         internal bool Initialized { get; private set; }
         internal DuelSession Match { get; private set; }
         internal IReadOnlyList<int> PreviewedCells { get; private set; } = Array.Empty<int>();
+        internal int BattleSpeedMultiplier => battleSpeedMultiplier;
 
         protected override void ConfigureHost(GameHost host)
         {
@@ -102,8 +107,10 @@ namespace Test.Client.TrunkDuel
             var rules = await DuelCatalog.LoadAsync(configuration.Value.bytes, heroCollectionCatalog, token);
             token.ThrowIfCancellationRequested();
             Match = new DuelSession(rules, Seed);
+            uiSound = new UnityUiSoundPlayer(transform);
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
-                BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing);
+                BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing, ScoutEnemy,
+                CycleBattleSpeed, uiSound, sharedSpriteCache);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
@@ -114,10 +121,11 @@ namespace Test.Client.TrunkDuel
             CreateOnlineControls(context.LifetimeToken);
             InstallSupplementalControls();
             InstallTutorialControls();
-            uiSound = new UnityUiSoundPlayer(transform);
             campaignOverlay = new TrunkDuelCampaignOverlay(
                 board.SupplementalRoot,
-                () => !mounted || OnlineActive || ProgressionOpen || tutorial != null || realmRun != null);
+                () => !mounted || OnlineActive || ProgressionOpen || tutorial != null || realmRun != null ||
+                    trialActive || campaignBattle != null,
+                GetCampaignSaveDirectory, StartCampaignBattle, FocusControl, uiSound, sharedSpriteCache);
         }
 
         protected override void Update()
@@ -126,7 +134,9 @@ namespace Test.Client.TrunkDuel
             PollMatchmaking();
             PollOnline();
             PollCoop();
-            campaignOverlay?.Tick(Time.unscaledDeltaTime);
+            float dt = Time.unscaledDeltaTime;
+            board?.Tick(dt);
+            campaignOverlay?.Tick(dt);
             if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {
@@ -153,7 +163,9 @@ namespace Test.Client.TrunkDuel
         {
             if (AdvanceTutorial(deltaSeconds)) return;
             if (!mounted || OnlineActive || ProgressionOpen || (campaignOverlay != null && campaignOverlay.IsOpen) || Match.Phase == DuelPhase.Finished) return;
-            elapsed += deltaSeconds;
+            if (campaignBattle != null && Match.Phase == DuelPhase.Preparing) return;
+            double speedScale = Match.Phase == DuelPhase.Fighting ? battleSpeedMultiplier : 1d;
+            elapsed += deltaSeconds * speedScale;
             if (elapsed < SecondsPerTick) return;
             DuelPhase previously = Match.Phase;
             int previousRound = Match.Round;
@@ -166,26 +178,46 @@ namespace Test.Client.TrunkDuel
             if (Match.Phase != previously)
             {
                 ResetDrag();
+                ClearSellConfirm();
                 feedback = "";
                 if (Match.Phase == DuelPhase.Finished)
                 {
-                    uiSound?.PlayOneShot(Match.Winner == 0 ? SfxVictoryFanfare : SfxUiCancel, Match.Winner == 0 ? 0.80f : 0.60f);
-                    input.SetSelectedGameObject(board.RestartButton.gameObject);
+                    if (campaignBattle == null)
+                    {
+                        uiSound?.PlayOneShot(Match.Winner == 0 ? SfxVictoryFanfare : SfxUiCancel, Match.Winner == 0 ? 0.80f : 0.60f);
+                        input.SetSelectedGameObject(board.RestartButton.gameObject);
+                    }
+                    else input.SetSelectedGameObject(Match.Winner == 0 ? board.LeaveButton.gameObject : board.RestartButton.gameObject);
                 }
             }
-            if (Match.Round != previousRound) selectedCell = -1;
+            if (Match.Round != previousRound)
+            {
+                selectedCell = -1;
+                ClearSellConfirm();
+            }
+            Render();
+        }
+
+        private void CycleBattleSpeed()
+        {
+            if (!mounted || OnlineActive) return;
+            battleSpeedMultiplier = battleSpeedMultiplier >= 3 ? 1 : battleSpeedMultiplier + 1;
+            uiSound?.PlayOneShot(SfxUiConfirm, 0.55f);
             Render();
         }
 
         private void Summon()
         {
             if (!CanPrepare) return;
+            int summonedSlot = FindFirstEmptyCell(PlayerCells);
             if (ApplyTutorial(new DuelCommand(DuelCommandKind.Summon)))
             {
+                if (feedback.Length == 0 && summonedSlot >= 0) board.TriggerCellSummonFx(summonedSlot);
                 uiSound?.PlayOneShot(feedback.Length == 0 ? SfxShopBuy : SfxUiCancel, 0.72f);
                 return;
             }
             ResetDrag();
+            ClearSellConfirm();
             feedback = "";
             if (OnlineActive)
             {
@@ -200,6 +232,7 @@ namespace Test.Client.TrunkDuel
             }
             else
             {
+                if (summonedSlot >= 0) board.TriggerCellSummonFx(summonedSlot);
                 uiSound?.PlayOneShot(SfxShopBuy, 0.72f);
             }
             Render();
@@ -225,12 +258,20 @@ namespace Test.Client.TrunkDuel
             ResetDrag();
             feedback = "";
             Render();
+            if (campaignBattle?.Result != null)
+                FocusControl(campaignBattle.Result.Victory ? board.LeaveButton.gameObject : board.RestartButton.gameObject);
         }
 
         private void Restart()
         {
             if (!mounted || OnlineActive) return;
             uiSound?.PlayOneShot(SfxUiConfirm, 0.65f);
+            if (campaignBattle != null)
+            {
+                if (campaignBattle.Result == null) StartCampaignBattle(campaignBattle.Stage.StageNumber);
+                else EnterCampaignBattle(campaignBattle.Retry(), keepScout: true);
+                return;
+            }
             if (RestartTutorial()) return;
             if (RestartRealm()) return;
             bool handled = false;
@@ -250,13 +291,19 @@ namespace Test.Client.TrunkDuel
             if (tutorial != null && !tutorial.CanApply(DuelCommandKind.Merge)) return;
             if (!CanPrepare || pointer.HasValue || PlayerCells[source] == null) return;
             selectedCell = -1;
+            ClearSellConfirm();
             pointer = data.pointerId;
             dragSource = source;
             feedback = "";
+            board.SetDragGhost(PlayerCells[source], data.position);
             Render();
         }
 
-        private void Drag(PointerEventData data) => EnterCell(board.CellAt(data.position), data);
+        private void Drag(PointerEventData data)
+        {
+            board.UpdateDragGhost(data.position);
+            EnterCell(board.CellAt(data.position), data);
+        }
 
         private void EnterCell(int target, PointerEventData data)
         {
@@ -274,26 +321,38 @@ namespace Test.Client.TrunkDuel
             ResetDrag();
             if (CanPrepare && target >= 0 && target != source)
             {
-                if (!DuelBoard.CanMerge(Match.Rules, PlayerCells, source, target))
+                if (campaignBattle != null)
+                {
+                    ApplyCampaignPlacement(source, target);
+                }
+                else if (!DuelBoard.CanMerge(Match.Rules, PlayerCells, source, target))
                 {
                     feedback = "Merge heroes of the same type and star level.";
                     uiSound?.PlayOneShot(SfxUiCancel, 0.55f);
                 }
-                else if (OnlineActive)
-                {
-                    uiSound?.PlayOneShot(SfxSynergyUnlock, 0.78f);
-                    SubmitOnline("merge", source, target);
-                }
-                else if (ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, target)))
-                {
-                    uiSound?.PlayOneShot(feedback.Length == 0 ? SfxSynergyUnlock : SfxUiCancel, 0.78f);
-                }
                 else
                 {
-                    bool merged = realmRun != null
-                        ? realmRun.Apply(new DuelCommand(DuelCommandKind.Merge, source, target))
-                        : Match.TryMerge(source, target);
-                    uiSound?.PlayOneShot(merged ? SfxSynergyUnlock : SfxUiCancel, 0.78f);
+                    IReadOnlyList<int> buffedAllies = DuelBoard.PreviewMerge(Match.Rules, PlayerCells, source, target);
+                    int nextStars = (PlayerCells[target]?.Stars ?? 1) + 1;
+                    if (OnlineActive)
+                    {
+                        board.TriggerMergeFx(target, nextStars, buffedAllies);
+                        uiSound?.PlayOneShot(SfxSynergyUnlock, 0.78f);
+                        SubmitOnline("merge", source, target);
+                    }
+                    else if (ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, target)))
+                    {
+                        if (feedback.Length == 0) board.TriggerMergeFx(target, nextStars, buffedAllies);
+                        uiSound?.PlayOneShot(feedback.Length == 0 ? SfxSynergyUnlock : SfxUiCancel, 0.78f);
+                    }
+                    else
+                    {
+                        bool merged = realmRun != null
+                            ? realmRun.Apply(new DuelCommand(DuelCommandKind.Merge, source, target))
+                            : Match.TryMerge(source, target);
+                        if (merged) board.TriggerMergeFx(target, nextStars, buffedAllies);
+                        uiSound?.PlayOneShot(merged ? SfxSynergyUnlock : SfxUiCancel, 0.78f);
+                    }
                 }
             }
             Render();
@@ -304,21 +363,53 @@ namespace Test.Client.TrunkDuel
             pointer = null;
             dragSource = dragTarget = -1;
             PreviewedCells = Array.Empty<int>();
+            board?.ClearDragGhost();
+        }
+
+        private void ClearSellConfirm()
+        {
+            sellConfirmArmed = false;
+            sellConfirmCell = -1;
+        }
+
+        private static bool RequiresSellConfirmation(DuelPiece piece) =>
+            piece != null && (piece.Stars >= 2 || piece.Level >= 2);
+
+        private static int FindFirstEmptyCell(IReadOnlyList<DuelPiece> cells)
+        {
+            if (cells == null) return -1;
+            for (int i = 0; i < cells.Count; i++)
+                if (cells[i] == null) return i;
+            return -1;
         }
 
         private void SelectHero(int cell)
         {
-            if (!CanPrepare || ProgressionOpen || pointer.HasValue || PlayerCells[cell] == null) return;
+            if (!CanPrepare || ProgressionOpen || pointer.HasValue) return;
+            if (campaignBattle != null && selectedCell >= 0 && selectedCell != cell)
+            {
+                ApplyCampaignPlacement(selectedCell, cell);
+                selectedCell = -1;
+                ClearSellConfirm();
+                Render();
+                return;
+            }
+            if (PlayerCells[cell] == null) return;
             if (tutorial != null && tutorial.CanApply(DuelCommandKind.Merge) && selectedCell >= 0 &&
                 DuelBoard.CanMerge(Match.Rules, PlayerCells, selectedCell, cell))
             {
                 int source = selectedCell;
+                IReadOnlyList<int> buffedAllies = DuelBoard.PreviewMerge(Match.Rules, PlayerCells, source, cell);
+                int nextStars = (PlayerCells[cell]?.Stars ?? 1) + 1;
                 selectedCell = -1;
+                ClearSellConfirm();
                 ApplyTutorial(new DuelCommand(DuelCommandKind.Merge, source, cell));
+                if (feedback.Length == 0) board.TriggerMergeFx(cell, nextStars, buffedAllies);
                 uiSound?.PlayOneShot(feedback.Length == 0 ? SfxSynergyUnlock : SfxUiCancel, 0.78f);
                 return;
             }
             selectedCell = selectedCell == cell ? -1 : cell;
+            ClearSellConfirm();
             uiSound?.PlayOneShot(selectedCell >= 0 ? SfxUiConfirm : SfxUiCancel, 0.50f);
             feedback = "";
             Render();
@@ -328,6 +419,18 @@ namespace Test.Client.TrunkDuel
         {
             if (!CanPrepare || ProgressionOpen || selectedCell < 0 || PlayerCells[selectedCell] == null) return;
             int slot = selectedCell;
+            DuelPiece piece = PlayerCells[slot];
+            if (RequiresSellConfirmation(piece) && (!sellConfirmArmed || sellConfirmCell != slot))
+            {
+                sellConfirmArmed = true;
+                sellConfirmCell = slot;
+                feedback = $"Click Sell again to confirm selling {piece.Stars}★ Lv {piece.Level} hero (+{DuelBoard.SellFood(piece)} food).";
+                uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
+                Render();
+                return;
+            }
+
+            ClearSellConfirm();
             if (ApplyTutorial(new DuelCommand(DuelCommandKind.Sell, slot)))
             {
                 uiSound?.PlayOneShot(feedback.Length == 0 ? SfxShopBuy : SfxUiCancel, 0.65f);
@@ -396,24 +499,33 @@ namespace Test.Client.TrunkDuel
             if (selectedCell >= 0 && (match.Phase != DuelPhase.Preparing || seat.Ready || seat.Cells[selectedCell] == null))
             {
                 selectedCell = -1;
+                ClearSellConfirm();
                 if (match.Phase == DuelPhase.Preparing && !seat.Ready && input.currentSelectedGameObject == board.SellButton.gameObject)
                     input.SetSelectedGameObject(board.SummonButton.gameObject);
             }
+            if (sellConfirmArmed && sellConfirmCell != selectedCell) ClearSellConfirm();
+            board.SetSpeedMultiplier(battleSpeedMultiplier, visible: !OnlineActive);
             board.Render(match, seatIndex, dragSource, dragTarget, selectedCell, PreviewedCells,
                 TutorialFeedback() ?? FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive,
-                showPreparation: !OnlineActive || state != null);
+                showPreparation: !OnlineActive || state != null, allowReposition: campaignBattle != null,
+                scoutedEnemySlot: scoutedEnemySlot, sellConfirmArmed: sellConfirmArmed);
             board.SetCompetitiveResult(
                 TrunkDuelCompetitivePanel.FormatMatchResult(state, isQueuedRoom, OnlineConnectionInterrupted),
                 TrunkDuelCompetitivePanel.FormatMatchProgress(state, isQueuedRoom));
             RenderOnlineControls();
             RenderTutorialControls();
             campaignOverlay?.SyncButtonVisibility(mounted && !OnlineActive && !ProgressionOpen && tutorial == null && realmRun == null);
-            if (realmRun != null)
+            if (campaignBattle != null) RenderCampaignBattle();
+            else
             {
-                board.RenderRealmControls();
-                UpdateRealmResult();
+                board.HideCampaignPanels();
+                if (realmRun != null)
+                {
+                    board.RenderRealmControls();
+                    UpdateRealmResult();
+                }
+                else if (!OnlineActive) OnOfflineMatchChanged();
             }
-            else if (!OnlineActive) OnOfflineMatchChanged();
         }
 
         partial void InstallSupplementalControls();
@@ -424,6 +536,11 @@ namespace Test.Client.TrunkDuel
         private void Leave()
         {
             if (!mounted) return;
+            if (campaignBattle != null)
+            {
+                ReturnToCampaign();
+                return;
+            }
             if (realmRun != null)
             {
                 ShowRealmChapters();
@@ -431,11 +548,13 @@ namespace Test.Client.TrunkDuel
             }
             if (returnToHub != null)
             {
+                uiSound?.ReleaseSources();
                 returnToHub();
                 return;
             }
             if (leavingStandalone) return;
             leavingStandalone = true;
+            uiSound?.ReleaseSources();
             _ = ReturnFromStandaloneAsync();
         }
 
@@ -476,6 +595,8 @@ namespace Test.Client.TrunkDuel
             public override Task PauseAsync(GameContext context, CancellationToken token)
             {
                 owner.ResetDrag();
+                owner.ClearSellConfirm();
+                owner.uiSound?.ReleaseSources();
                 return Task.CompletedTask;
             }
             public override async Task StopAsync(GameContext context, CancellationToken token)
@@ -483,11 +604,14 @@ namespace Test.Client.TrunkDuel
                 owner.mounted = false;
                 owner.Initialized = false;
                 owner.ResetDrag();
+                owner.ClearSellConfirm();
+                owner.uiSound?.ReleaseSources();
                 if (owner.input != null) owner.input.enabled = false;
                 owner.board?.Show(false);
                 await owner.StopTutorialAsync();
                 await owner.ReleaseCoopSeatAsync(owner.coopState);
                 owner.StopSupplementalControls();
+                if (owner.campaignOverlay != null) await owner.campaignOverlay.FlushPersistenceAsync();
                 owner.DisposeOverlayAndAudio();
                 await owner.StopOnlineAsync();
                 owner.Match = null;

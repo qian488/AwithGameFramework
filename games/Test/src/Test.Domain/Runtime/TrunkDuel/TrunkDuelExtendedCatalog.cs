@@ -656,6 +656,41 @@ namespace Test.Domain.TrunkDuel
             return relic;
         }
 
+        public static string GetRelicIconResourceKey(TrunkDuelRelicSpec relic)
+        {
+            if (relic == null)
+            {
+                return "Art/Generated/Charms/hearthstone_ward";
+            }
+
+            string primaryStat = null;
+            if (relic.StatBonuses.Count > 0)
+            {
+                primaryStat = relic.StatBonuses[0].StatKey;
+            }
+            else if (relic.BattleStartStatus != null && relic.BattleStartStatus.ModifiersPerStack.Count > 0)
+            {
+                primaryStat = relic.BattleStartStatus.ModifiersPerStack[0].StatKey;
+            }
+
+            switch (primaryStat)
+            {
+                case TrunkDuelStatKeys.MaxHealth:
+                    return "Art/Generated/Charms/hearthstone_ward";
+                case TrunkDuelStatKeys.Armor:
+                    return "Art/Generated/Charms/iron_deflect_seal";
+                case TrunkDuelStatKeys.AttackDamage:
+                case TrunkDuelStatKeys.CritChance:
+                    return "Art/Generated/Charms/posture_breaker_crest";
+                case TrunkDuelStatKeys.AttackSpeed:
+                case TrunkDuelStatKeys.SkillPower:
+                case TrunkDuelStatKeys.AttackRange:
+                    return "Art/Generated/Charms/stormdraw_quiver";
+                default:
+                    return "Art/Generated/Charms/hearthstone_ward";
+            }
+        }
+
         public static TrunkDuelStageSpec GetStage(int stageNumber)
         {
             if (stageNumber <= 0)
