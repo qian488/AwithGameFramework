@@ -90,6 +90,7 @@ namespace BBads.UI
         private Text shopRecommendationText;
         private Text synergiesSummaryText;
         private Text statsSummaryText;
+        private Button claimWelcomeCrateButton;
         private Button refreshShopButton;
         private Text refreshShopLabel;
         private Button expandBagButton;
@@ -682,7 +683,7 @@ namespace BBads.UI
             postStageBannerRect.anchorMin = new Vector2(0.5f, 1f);
             postStageBannerRect.anchorMax = new Vector2(0.5f, 1f);
             postStageBannerRect.pivot = new Vector2(0.5f, 1f);
-            postStageBannerRect.sizeDelta = new Vector2(450f, 90f);
+            postStageBannerRect.sizeDelta = new Vector2(500f, 116f);
             postStageBannerRect.anchoredPosition = new Vector2(0f, -168f);
 
             postStageBackground = postStageBanner.GetComponent<Image>();
@@ -703,11 +704,11 @@ namespace BBads.UI
             AddLayoutElement(postStageTitleText.gameObject, preferredHeight: 24f);
 
             postStageBodyText = CreateText(postStageBannerRect, "PostStageBody", string.Empty,
-                Math.Max(12, Theme.CaptionFontSize - 1), TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
+                Math.Max(11, Theme.CaptionFontSize - 2), TextAnchor.MiddleCenter, Theme.TextPrimary.ToColor());
             postStageBodyText.raycastTarget = false;
-            AddLayoutElement(postStageBodyText.gameObject, preferredHeight: 20f);
+            AddLayoutElement(postStageBodyText.gameObject, preferredHeight: 36f);
 
-            postStageActionButton = CreateButton(postStageBannerRect, "PostStageShopBtn", "Open Intermission Shop",
+            postStageActionButton = CreateButton(postStageBannerRect, "PostStageActionBtn", "Open Shop / Next",
                 OnPostStageActionClicked, out postStageActionLabel);
             AddLayoutElement(postStageActionButton.gameObject, preferredHeight: 28f);
 
@@ -754,7 +755,7 @@ namespace BBads.UI
 
             if (postStageBannerRect != null)
             {
-                postStageBannerRect.sizeDelta = new Vector2(portrait ? 410f : 450f, 92f);
+                postStageBannerRect.sizeDelta = new Vector2(portrait ? 420f : 500f, 116f);
                 postStageBannerRect.anchoredPosition = new Vector2(0f, portrait ? -262f : -168f);
             }
 
@@ -991,13 +992,29 @@ namespace BBads.UI
             AddLayoutElement(shopRecommendationText.gameObject, preferredHeight: 20f);
 
             RectTransform actionsRow = CreateHorizontalRow(box, "ShopActionsRow", 32f, 8f);
+            int actionFontSize = Math.Max(11, Theme.CaptionFontSize - 2);
+
+            claimWelcomeCrateButton = CreateButton(actionsRow, "ClaimWelcomeCrateBtn", "Claim Free Starter", OnClaimWelcomeCrateClicked, out Text claimLabel);
+            claimLabel.fontSize = actionFontSize;
+            claimLabel.color = new Color(1f, 0.97f, 0.85f, 1f);
+            ColorBlock claimColors = claimWelcomeCrateButton.colors;
+            claimColors.normalColor = new Color(0.76f, 0.56f, 0.14f, 1f);
+            claimColors.highlightedColor = new Color(0.88f, 0.68f, 0.22f, 1f);
+            claimColors.pressedColor = new Color(0.62f, 0.44f, 0.10f, 1f);
+            claimColors.selectedColor = new Color(0.82f, 0.62f, 0.18f, 1f);
+            claimWelcomeCrateButton.colors = claimColors;
+            AddLayoutElement(claimWelcomeCrateButton.gameObject, flexibleWidth: 1.15f, preferredHeight: 30f);
+
             refreshShopButton = CreateButton(actionsRow, "RefreshShopBtn", "Refresh", OnRefreshShopClicked, out refreshShopLabel);
+            refreshShopLabel.fontSize = actionFontSize;
             AddLayoutElement(refreshShopButton.gameObject, flexibleWidth: 1f, preferredHeight: 30f);
 
             expandBagButton = CreateButton(actionsRow, "ExpandBagBtn", "Expand Bag", OnExpandBagClicked, out expandBagLabel);
+            expandBagLabel.fontSize = actionFontSize;
             AddLayoutElement(expandBagButton.gameObject, flexibleWidth: 1f, preferredHeight: 30f);
 
-            autoMergeButton = CreateButton(actionsRow, "AutoMergeBtn", "Auto-Merge Items", OnAutoMergeClicked, out _);
+            autoMergeButton = CreateButton(actionsRow, "AutoMergeBtn", "Auto-Merge Items", OnAutoMergeClicked, out Text autoMergeLabel);
+            autoMergeLabel.fontSize = actionFontSize;
             AddLayoutElement(autoMergeButton.gameObject, flexibleWidth: 1f, preferredHeight: 30f);
         }
 
@@ -1006,8 +1023,9 @@ namespace BBads.UI
             RectTransform row = CreateHorizontalRow(parent, "SynergiesAndStatsRow", 110f, 8f);
 
             RectTransform synBox = CreatePanelSection(row, "SynergiesBox", 108f);
-            AddLayoutElement(synBox.gameObject, flexibleWidth: 1.25f, preferredHeight: 108f);
+            AddLayoutElement(synBox.gameObject, flexibleWidth: 1.35f, preferredHeight: 108f);
             synergiesSummaryText = CreateText(synBox, "SynergiesText", string.Empty, 11, TextAnchor.UpperLeft, Theme.TextPrimary.ToColor());
+            synergiesSummaryText.supportRichText = true;
             synergiesSummaryText.lineSpacing = 0.95f;
             StretchFull(synergiesSummaryText.rectTransform, 10f, 6f);
 
@@ -1300,18 +1318,21 @@ namespace BBads.UI
                 if (syn.ActiveCount <= 0)
                     continue;
                 if (shown > 0)
-                    uiTextBuilder.Append("  |  ");
-                string shortName = GetShortSynergyName(syn.Synergy);
-                int nextGoal = syn.ActiveCount < 2 ? 2 : (syn.ActiveCount < 4 ? 4 : 6);
+                    uiTextBuilder.Append("  ");
                 if (syn.IsActive)
                 {
                     uiTextBuilder.AppendFormat(CultureInfo.InvariantCulture,
-                        "<color=#FFE066>{0} {1}/{2}</color>", shortName, syn.ActiveCount, nextGoal);
+                        "<color={0}>[{1} {2}pc]</color>",
+                        GetSynergyColorHex(syn.Synergy),
+                        GetSynergyPillCode(syn.Synergy),
+                        syn.ActiveTier);
                 }
                 else
                 {
                     uiTextBuilder.AppendFormat(CultureInfo.InvariantCulture,
-                        "<color=#A8B8CC>{0} {1}/{2}</color>", shortName, syn.ActiveCount, nextGoal);
+                        "<color=#9AA8B8>{0} {1}/2</color>",
+                        GetShortSynergyName(syn.Synergy),
+                        syn.ActiveCount);
                 }
                 shown++;
             }
@@ -1343,6 +1364,32 @@ namespace BBads.UI
                 case BBadsSynergyTag.StormVolley: return "Storm";
                 case BBadsSynergyTag.AlchemistVenom: return "Venom";
                 default: return tag.ToString();
+            }
+        }
+
+        private static string GetSynergyPillCode(BBadsSynergyTag tag)
+        {
+            switch (tag)
+            {
+                case BBadsSynergyTag.TideCharge: return "TIDE";
+                case BBadsSynergyTag.FelineSwarm: return "FELINE";
+                case BBadsSynergyTag.IronBastion: return "BASTION";
+                case BBadsSynergyTag.StormVolley: return "STORM";
+                case BBadsSynergyTag.AlchemistVenom: return "VENOM";
+                default: return tag.ToString().ToUpperInvariant();
+            }
+        }
+
+        private static string GetSynergyColorHex(BBadsSynergyTag tag)
+        {
+            switch (tag)
+            {
+                case BBadsSynergyTag.TideCharge: return "#5CE1FF";
+                case BBadsSynergyTag.FelineSwarm: return "#FFAA5C";
+                case BBadsSynergyTag.IronBastion: return "#B8C8DC";
+                case BBadsSynergyTag.StormVolley: return "#FFE066";
+                case BBadsSynergyTag.AlchemistVenom: return "#7DFF8A";
+                default: return "#FFE066";
             }
         }
 
@@ -1426,6 +1473,16 @@ namespace BBads.UI
                     card.LockLabel.text = offer.IsLocked ? "Unlock" : "Lock";
                     card.LockButton.interactable = true;
                 }
+            }
+
+            if (claimWelcomeCrateButton != null)
+            {
+                bool showWelcomeCrate = inShop && !Session.HasClaimedWelcomeCrate;
+                if (claimWelcomeCrateButton.gameObject.activeSelf != showWelcomeCrate)
+                {
+                    claimWelcomeCrateButton.gameObject.SetActive(showWelcomeCrate);
+                }
+                claimWelcomeCrateButton.interactable = showWelcomeCrate;
             }
 
             if (refreshShopButton != null && refreshShopLabel != null)
@@ -1562,21 +1619,34 @@ namespace BBads.UI
         {
             if (synergiesSummaryText != null)
             {
-                var sb = new StringBuilder();
+                var sb = new StringBuilder(256);
                 sb.AppendLine("Active Synergies (2 / 4 / 6-Piece):");
                 IReadOnlyList<BBadsSynergyBonus> synergies = Session.ActiveSynergies;
                 for (int i = 0; i < synergies.Count; i++)
                 {
                     BBadsSynergyBonus syn = synergies[i];
-                    string badge = syn.IsActive
-                        ? string.Format(CultureInfo.InvariantCulture, "[{0}pc ACTIVE]", syn.ActiveTier)
-                        : "[0pc]";
-                    sb.AppendFormat(
-                        CultureInfo.InvariantCulture,
-                        "- {0}: {1} {2}\n",
-                        BBadsCampaignRules.GetSynergyDisplayName(syn.Synergy),
-                        syn.ActiveCount,
-                        badge);
+                    string summary = BBadsCampaignRules.FormatSynergyBonusSummary(syn);
+                    if (syn.IsActive)
+                    {
+                        string colorHex = GetSynergyColorHex(syn.Synergy);
+                        sb.AppendFormat(
+                            CultureInfo.InvariantCulture,
+                            "- <color={0}>{1}</color>: {2} <color={0}>[{3}pc]</color> ({4})\n",
+                            colorHex,
+                            BBadsCampaignRules.GetSynergyDisplayName(syn.Synergy),
+                            syn.ActiveCount,
+                            syn.ActiveTier,
+                            summary);
+                    }
+                    else
+                    {
+                        sb.AppendFormat(
+                            CultureInfo.InvariantCulture,
+                            "- {0}: {1} [0pc] <color=#95A5B8>({2})</color>\n",
+                            BBadsCampaignRules.GetSynergyDisplayName(syn.Synergy),
+                            syn.ActiveCount,
+                            summary);
+                    }
                 }
                 synergiesSummaryText.text = sb.ToString().TrimEnd();
             }
@@ -1795,6 +1865,30 @@ namespace BBads.UI
             RefreshView();
         }
 
+        private void OnClaimWelcomeCrateClicked()
+        {
+            if (!CanChangeCampaign)
+                return;
+
+            int previousSynergyTierSum = SumActiveSynergyTiers();
+            bool claimed = Session.TryClaimWelcomeCrate(out _, out _);
+            if (claimed)
+            {
+                TriggerAutoSave();
+                PlaySound(UiConfirmAudioKey);
+                if (SumActiveSynergyTiers() > previousSynergyTierSum)
+                {
+                    PlaySound(SynergyUnlockAudioKey);
+                }
+            }
+            else
+            {
+                PlaySound(UiCancelAudioKey);
+            }
+
+            RefreshView();
+        }
+
         private void OnRefreshShopClicked()
         {
             if (!CanChangeCampaign)
@@ -1975,11 +2069,17 @@ namespace BBads.UI
             SelectedStageNumber = Session.CurrentStageNumber;
             allowToastWhileCollapsed = true;
             PlaySound(VictoryFanfareAudioKey);
+            BBadsStageDefinition nextStage = BBadsCampaignRules.GetStage(Session.CurrentStageNumber);
             ShowPostStageBanner(
                 victory: true,
-                title: string.Format(CultureInfo.InvariantCulture, "STAGE CLEARED!  {0}/{1}★  +{2}g", stars, clearedStage.MaxStars, goldEarned),
-                body: string.Format(CultureInfo.InvariantCulture, "Next: Stage {0} · Opening Intermission Shop...", Session.CurrentStageNumber),
-                buttonCaption: "Open Intermission Shop");
+                title: string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{0} Cleared! {1} · +{2}g",
+                    FormatStageLabel(clearedStage),
+                    FormatStarsBadge(stars, clearedStage.MaxStars),
+                    goldEarned),
+                body: string.Format(CultureInfo.InvariantCulture, "Next: {0}", nextStage.StageTitle),
+                buttonCaption: "Open Shop / Next");
             pendingAutoOpenDelay = 1.35f;
             RefreshView();
             TriggerAutoSave();
@@ -2001,12 +2101,36 @@ namespace BBads.UI
             PlaySound(UiCancelAudioKey);
             ShowPostStageBanner(
                 victory: false,
-                title: string.Format(CultureInfo.InvariantCulture, "BASE FALLEN — {0}", failedStage.StageTitle),
-                body: string.Format(CultureInfo.InvariantCulture, "Spend {0}★ on Talents and start a fresh run.", Session.AvailableStars),
-                buttonCaption: "Open Campaign & Talents");
+                title: string.Format(CultureInfo.InvariantCulture, "Base Fallen at {0}", FormatStageLabel(failedStage)),
+                body: string.Format(CultureInfo.InvariantCulture, "Tip: {0}", BBadsCampaignRules.GetStageCounterHint(failedStage)),
+                buttonCaption: "Open Shop / Next");
             pendingAutoOpenDelay = 1.35f;
             RefreshView();
             TriggerAutoSave();
+        }
+
+        private static string FormatStageLabel(BBadsStageDefinition stage)
+        {
+            if (stage == null)
+            {
+                return "Stage 1-1";
+            }
+
+            if (stage.IsEndless)
+            {
+                int endlessWave = Math.Max(1, stage.StageNumber - BBadsCampaignRules.CampaignStageCount);
+                return string.Format(CultureInfo.InvariantCulture, "Endless {0}", endlessWave);
+            }
+
+            int stageInChapter = ((stage.StageNumber - 1) % BBadsCampaignRules.StagesPerChapter) + 1;
+            return string.Format(CultureInfo.InvariantCulture, "Stage {0}-{1}", stage.Chapter, stageInChapter);
+        }
+
+        private static string FormatStarsBadge(int stars, int maxStars)
+        {
+            int clampedMax = Math.Max(1, maxStars);
+            int clampedStars = Math.Clamp(stars, 0, clampedMax);
+            return new string('★', clampedStars) + new string('☆', clampedMax - clampedStars);
         }
 
         private void UnbindLiveBattleEvents()

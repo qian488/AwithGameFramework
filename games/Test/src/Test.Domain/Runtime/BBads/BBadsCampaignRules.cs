@@ -912,6 +912,59 @@ namespace Test.Domain.BBads
             }
         }
 
+        public static string FormatSynergyBonusSummary(BBadsSynergyBonus bonus)
+        {
+            if (bonus == null)
+            {
+                return string.Empty;
+            }
+
+            if (bonus.IsActive)
+            {
+                return FormatSynergyStatParts(bonus);
+            }
+
+            BBadsSynergyBonus preview = BuildSynergyBonus(bonus.Synergy, 2, 2, 1f);
+            string previewStats = FormatSynergyStatParts(preview);
+            return string.IsNullOrEmpty(previewStats) ? string.Empty : "2pc: " + previewStats;
+        }
+
+        private static string FormatSynergyStatParts(BBadsSynergyBonus bonus)
+        {
+            var parts = new List<string>(5);
+            if (bonus.AttackPercentBonus > 0f)
+            {
+                int pct = (int)Math.Round(bonus.AttackPercentBonus * 100f, MidpointRounding.AwayFromZero);
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "+{0}% ATK", pct));
+            }
+
+            if (bonus.HealthPercentBonus > 0f)
+            {
+                int pct = (int)Math.Round(bonus.HealthPercentBonus * 100f, MidpointRounding.AwayFromZero);
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "+{0}% HP", pct));
+            }
+
+            if (bonus.ChargeRatePercentBonus > 0f)
+            {
+                int pct = (int)Math.Round(bonus.ChargeRatePercentBonus * 100f, MidpointRounding.AwayFromZero);
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "+{0}% Chg", pct));
+            }
+
+            if (bonus.ArmorFlatBonus > 0f)
+            {
+                int armor = (int)Math.Round(bonus.ArmorFlatBonus, MidpointRounding.AwayFromZero);
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "+{0} ARM", armor));
+            }
+
+            if (bonus.GoldBonusPercent > 0f)
+            {
+                int pct = (int)Math.Round(bonus.GoldBonusPercent * 100f, MidpointRounding.AwayFromZero);
+                parts.Add(string.Format(CultureInfo.InvariantCulture, "+{0}% Gold", pct));
+            }
+
+            return string.Join("/", parts);
+        }
+
         public static string GetHazardDisplayName(BBadsHazardKind hazard)
         {
             switch (hazard)

@@ -450,5 +450,100 @@ namespace Test.Application.Tests
             Assert.That(deployHint, Is.EqualTo("Ready to Deploy!"));
             Assert.That(deploySlot, Is.EqualTo(-1));
         }
+
+        [Test]
+        public async Task WelcomeCrateClaimsOnceBoostsTideChargeAndPersistsAcrossReload()
+        {
+            BBadsCampaignSession session = await BBadsCampaignSession.LoadAsync(tempSaveDirectory);
+            session.StartRun(startStage: 1, seed: 3030u);
+
+            // Fresh run baseline remains untouched until the player opts into the starter crate.
+            Assert.That(session.HasClaimedWelcomeCrate, Is.False);
+            Assert.That(session.Inventory.Count, Is.EqualTo(0));
+            BBadsCombatStatsSnapshot baseline = session.GetEffectiveCombatSnapshot();
+            Assert.That(baseline.AttackPower, Is.EqualTo(20f).Within(0.01f));
+            Assert.That(baseline.BaseHullMax, Is.EqualTo(100f).Within(0.01f));
+            Assert.That(baseline.ChargeRate, Is.EqualTo(1.0f).Within(0.01f));
+
+            // Claim starter crate once -> grants Tier 1 fish_tide into active bag and boosts Tide Charge count.
+            Assert.That(session.TryClaimWelcomeCrate(out BBadsOwnedItem granted, out string message), Is.True);
+            Assert.That(session.HasClaimedWelcomeCrate, Is.True);
+            Assert.That(granted, Is.Not.Null);
+            Assert.That(granted.ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(granted.EvolutionTier, Is.EqualTo(1));
+            Assert.That(granted.InReserve, Is.False);
+            Assert.That(message, Is.EqualTo("Starter Crate Claimed: Tide Fish!"));
+            Assert.That(session.Inventory.Count, Is.EqualTo(1));
+            Assert.That(session.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveCount, Is.EqualTo(1));
+            Assert.That(session.ChargeRate, Is.GreaterThan(baseline.ChargeRate));
+
+            // Cannot double-claim within the same run.
+            Assert.That(session.TryClaimWelcomeCrate(out BBadsOwnedItem duplicate, out _), Is.False);
+            Assert.That(duplicate, Is.Null);
+            Assert.That(session.Inventory.Count, Is.EqualTo(1));
+
+            // Save and reload checkpoint -> claimed state & granted fish persist cleanly.
+            await session.SaveAsync("Welcome crate checkpoint");
+            BBadsCampaignSession reloaded = await BBadsCampaignSession.LoadAsync(tempSaveDirectory);
+            Assert.That(reloaded.HasClaimedWelcomeCrate, Is.True);
+            Assert.That(reloaded.Inventory.Count, Is.EqualTo(1));
+            Assert.That(reloaded.Inventory[0].ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(reloaded.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveCount, Is.EqualTo(1));
+            Assert.That(reloaded.TryClaimWelcomeCrate(out _, out _), Is.False);
+
+            // Starting a fresh run resets HasClaimedWelcomeCrate and falls back to reserve when the active bag is full.
+            reloaded.StartRun(startStage: 1, seed: 3031u);
+            Assert.That(reloaded.HasClaimedWelcomeCrate, Is.False);
+            for (int i = 0; i < reloaded.BagCapacity; i++)
+            {
+                Assert.That(reloaded.TryGrantBonusItem("cat_stray", toReserve: false, out _, out _), Is.True);
+            }
+            Assert.That(reloaded.UsedBagSlots, Is.EqualTo(reloaded.BagCapacity));
+            Assert.That(reloaded.TryClaimWelcomeCrate(out BBadsOwnedItem reserveFish, out string reserveMsg), Is.True);
+            Assert.That(reserveFish.ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(reserveFish.InReserve, Is.True);
+            Assert.That(reserveMsg, Is.EqualTo("Starter Crate Claimed: Tide Fish!"));
+            Assert.That(reloaded.HasClaimedWelcomeCrate, Is.True);
+        }
+
+        [Test]
+        public void FormatSynergyBonusSummaryCoversActiveAndInactiveSynergies()
+        {
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(null), Is.EqualTo(string.Empty));
+
+            // Inactive synergies show concise 2pc previews.
+            IReadOnlyList<BBadsSynergyBonus> emptySynergies = BBadsCampaignRules.EvaluateSynergies(Array.Empty<BBadsOwnedItem>());
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(emptySynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge)),
+                Is.EqualTo("2pc: +4% HP/+14% Chg"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(emptySynergies.Single(s => s.Synergy == BBadsSynergyTag.FelineSwarm)),
+                Is.EqualTo("2pc: +10% ATK/+8% Chg"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(emptySynergies.Single(s => s.Synergy == BBadsSynergyTag.IronBastion)),
+                Is.EqualTo("2pc: +14% HP/+5 ARM"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(emptySynergies.Single(s => s.Synergy == BBadsSynergyTag.StormVolley)),
+                Is.EqualTo("2pc: +16% ATK"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(emptySynergies.Single(s => s.Synergy == BBadsSynergyTag.AlchemistVenom)),
+                Is.EqualTo("2pc: +8% ATK/+10% Gold"));
+
+            // Active 2pc synergy omits preview prefix and reflects live bonus values.
+            var twoTide = new List<BBadsOwnedItem>
+            {
+                new BBadsOwnedItem(1, "fish_tide", 1, false),
+                new BBadsOwnedItem(2, "fish_koi", 1, false)
+            };
+            BBadsSynergyBonus activeTide2 = BBadsCampaignRules.EvaluateSynergies(twoTide)
+                .Single(s => s.Synergy == BBadsSynergyTag.TideCharge);
+            Assert.That(activeTide2.IsActive, Is.True);
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(activeTide2), Is.EqualTo("+4% HP/+14% Chg"));
+
+            // Active custom bonuses format individual and combined stat summaries cleanly.
+            var customChg = new BBadsSynergyBonus(BBadsSynergyTag.TideCharge, 4, 4, 0f, 0f, 0.35f, 0f, 0f, "synergy_tide_surge");
+            var customAtk = new BBadsSynergyBonus(BBadsSynergyTag.StormVolley, 2, 2, 0.18f, 0f, 0f, 0f, 0f, "synergy_storm_overcharge");
+            var customArm = new BBadsSynergyBonus(BBadsSynergyTag.IronBastion, 4, 4, 0f, 0f, 0f, 12f, 0f, "synergy_iron_bulwark");
+            var customDual = new BBadsSynergyBonus(BBadsSynergyTag.FelineSwarm, 4, 4, 0.20f, 0.15f, 0f, 0f, 0f, "synergy_feline_frenzy");
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customChg), Is.EqualTo("+35% Chg"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customAtk), Is.EqualTo("+18% ATK"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customArm), Is.EqualTo("+12 ARM"));
+            Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customDual), Is.EqualTo("+20% ATK/+15% HP"));
+        }
     }
 }

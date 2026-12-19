@@ -102,6 +102,7 @@ namespace Test.Application.BBads
         public int RollCounter { get; set; }
         public int RefreshCountThisIntermission { get; set; }
         public bool InIntermission { get; set; }
+        public bool HasClaimedWelcomeCrate { get; set; }
         public List<BBadsOwnedItemData> Inventory { get; set; } = new List<BBadsOwnedItemData>();
         public List<BBadsShopOfferData> ShopOffers { get; set; } = new List<BBadsShopOfferData>();
     }
@@ -135,6 +136,7 @@ namespace Test.Application.BBads
         private const string FrenzySwarmEffectId = "hazard_frenzy_swarm";
         private const string VenomSporeEffectId = "hazard_venom_spore";
         private const string ThunderStormEffectId = "hazard_thunder_storm";
+        private const string WelcomeCrateItemId = "fish_tide";
         public const float BaselineUnitAttackPower = 20f;
         public const float BaselineUnitMaxHealth = 100f;
 
@@ -174,6 +176,7 @@ namespace Test.Application.BBads
 
         public bool HasActiveRun { get; private set; }
         public bool InIntermission { get; private set; }
+        public bool HasClaimedWelcomeCrate { get; private set; }
         public uint RunSeed { get; private set; } = 1001u;
         public int CurrentStageNumber { get; private set; } = 1;
         public BBadsStageDefinition CurrentStage => BBadsCampaignRules.GetStage(CurrentStageNumber);
@@ -310,6 +313,7 @@ namespace Test.Application.BBads
 
             HasActiveRun = true;
             InIntermission = true;
+            HasClaimedWelcomeCrate = false;
             RunSeed = seed;
             CurrentStageNumber = startStage;
             BagExpansionCount = 0;
@@ -455,6 +459,55 @@ namespace Test.Application.BBads
             inventory.Add(grantedItem);
             RecalculateStats(announceSynergyChanges: true);
             reason = string.Empty;
+            return true;
+        }
+
+        public bool TryClaimWelcomeCrate(out BBadsOwnedItem grantedItem, out string message)
+        {
+            grantedItem = null;
+            if (!HasActiveRun || !InIntermission)
+            {
+                message = "Starter crate is only available during an active run intermission.";
+                return false;
+            }
+
+            if (HasClaimedWelcomeCrate)
+            {
+                message = "Starter crate has already been claimed this run.";
+                return false;
+            }
+
+            BBadsShopItemDefinition definition = BBadsCampaignRules.GetShopItem(WelcomeCrateItemId);
+            bool fitsInBag = UsedBagSlots + definition.SlotSize <= BagCapacity;
+            bool toReserve = !fitsInBag;
+            if (toReserve && UsedReserveSlots >= BBadsCampaignRules.ReserveCapacity)
+            {
+                message = "No free backpack or reserve slots for Starter Crate.";
+                Notifications.Enqueue(new NotificationMessage(
+                    "Backpack Full",
+                    message,
+                    NotificationSeverity.Warning,
+                    2.0,
+                    "welcome_crate_full"));
+                return false;
+            }
+
+            if (!TryGrantBonusItem(WelcomeCrateItemId, toReserve, out grantedItem, out string grantReason))
+            {
+                message = grantReason;
+                return false;
+            }
+
+            HasClaimedWelcomeCrate = true;
+            message = "Starter Crate Claimed: Tide Fish!";
+            Notifications.Enqueue(new NotificationMessage(
+                message,
+                toReserve
+                    ? "Free Tier 1 Tide Sardine placed in reserve."
+                    : "Free Tier 1 Tide Sardine added to your backpack.",
+                NotificationSeverity.Success,
+                2.6,
+                "welcome_crate_claimed"));
             return true;
         }
 
@@ -805,6 +858,7 @@ namespace Test.Application.BBads
             HullCurrent = 0f;
             HasActiveRun = false;
             InIntermission = false;
+            HasClaimedWelcomeCrate = false;
             shop = null;
 
             Notifications.Enqueue(new NotificationMessage(
@@ -1222,6 +1276,7 @@ namespace Test.Application.BBads
                 HasActiveRun = true;
                 // A checkpoint stores the loadout and economy, while the scene owns the live battle.
                 InIntermission = true;
+                HasClaimedWelcomeCrate = cp.HasClaimedWelcomeCrate;
                 RunSeed = cp.Seed == 0 ? 1001u : cp.Seed;
                 CurrentStageNumber = Math.Clamp(cp.CurrentStage, 1, Math.Max(1, HighestUnlockedStage));
                 Gold = Math.Max(0, cp.Gold);
@@ -1271,6 +1326,7 @@ namespace Test.Application.BBads
             {
                 HasActiveRun = false;
                 InIntermission = false;
+                HasClaimedWelcomeCrate = false;
                 CurrentStageNumber = Math.Min(HighestUnlockedStage, BBadsCampaignRules.CampaignStageCount);
                 HullCurrent = HullMax;
                 shop = null;
@@ -1311,7 +1367,8 @@ namespace Test.Application.BBads
                     NextInstanceId = nextInstanceId,
                     RollCounter = shop != null ? shop.RollCounter : 1,
                     RefreshCountThisIntermission = shop != null ? shop.RefreshCountThisIntermission : 0,
-                    InIntermission = true
+                    InIntermission = true,
+                    HasClaimedWelcomeCrate = HasClaimedWelcomeCrate
                 };
 
                 for (int i = 0; i < inventory.Count; i++)

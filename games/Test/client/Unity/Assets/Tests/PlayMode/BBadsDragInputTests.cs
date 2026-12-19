@@ -595,6 +595,55 @@ namespace Test.Client.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator WelcomeCrateButtonClaimsStarterFishHidesItselfAndLeaksZeroAudioSources()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            Assert.That(hud, Is.Not.Null);
+            Assert.That(hud.Session.HasClaimedWelcomeCrate, Is.False);
+            Assert.That(hud.Session.Inventory, Is.Empty);
+
+            hud.SetOverlayOpen(true);
+            yield return null;
+
+            Button claimButton = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "ClaimWelcomeCrateBtn");
+            Assert.That(claimButton.gameObject.activeInHierarchy, Is.True,
+                "ClaimWelcomeCrateBtn should be visible on a fresh run during intermission.");
+            Assert.That(claimButton.interactable, Is.True);
+
+            Text synergiesText = hud.GetComponentsInChildren<Text>(true)
+                .Single(label => label.name == "SynergiesText");
+            Assert.That(synergiesText.text, Does.Contain("2pc:"));
+
+            Button postStageActionButton = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "PostStageActionBtn");
+            Assert.That(ReadButtonLabel(postStageActionButton), Is.EqualTo("Open Shop / Next"));
+
+            claimButton.onClick.Invoke();
+            yield return null;
+
+            Assert.That(hud.Session.HasClaimedWelcomeCrate, Is.True);
+            Assert.That(hud.Session.Inventory, Has.Count.EqualTo(1));
+            Assert.That(hud.Session.Inventory[0].ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(hud.Session.Inventory[0].EvolutionTier, Is.EqualTo(1));
+            Assert.That(hud.Session.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveCount,
+                Is.EqualTo(1));
+            Assert.That(claimButton.gameObject.activeSelf, Is.False,
+                "ClaimWelcomeCrateBtn should hide itself immediately after claiming.");
+
+            Assert.That(hud.DeploySelectedStage(), Is.True);
+            Assert.That(hud.LiveGrantedItemCount, Is.EqualTo(1));
+            bool fishGrantedLive = backpack.Model.Items.Values.Any(item => item.Definition.id == "Fish1")
+                || backpack.TrayItems.Any(item => item.Definition.id == "Fish1");
+            Assert.That(fishGrantedLive, Is.True, "Claimed starter fish should deploy into the live backpack.");
+
+            yield return SceneManager.LoadSceneAsync(BBadsSceneActions.ExitScene, LoadSceneMode.Single);
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "BBads welcome crate claim and teardown must leak zero AudioSource instances.");
+        }
+
         void SetFocus(bool focused)
         {
             presenter.SendMessage("OnApplicationFocus", focused, SendMessageOptions.DontRequireReceiver);
