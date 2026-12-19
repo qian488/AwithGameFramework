@@ -7,7 +7,7 @@ using AwithGameFrame.Extensions.Presentation;
 
 namespace Test.Application.Showcase
 {
-    public enum ShowcaseRoute { Effects, RainPass, BBads, Tournament, RainPassCoop, RainPassExpedition, TrunkDuel }
+    public enum ShowcaseRoute { Effects, RainPass, BBads, Tournament, RainPassCoop, RainPassExpedition, TrunkDuel, RainPassAdventure }
     public enum ShowcasePhase { Lobby, Loading, Playing, Returning, LoadFailed, ReturnFailed }
 
     /// <summary>Coordinates one lobby and the currently requested playable route on the host thread.</summary>
@@ -28,7 +28,7 @@ namespace Test.Application.Showcase
         }
 
         public ShowcasePhase Phase { get; private set; }
-        public ShowcaseRoute Selected { get; private set; }
+        public ShowcaseRoute Selected { get; private set; } = ShowcaseRoute.RainPassAdventure;
         public Exception Failure { get; private set; }
         public Task StartAsync() => navigation.ReplaceAsync(lobby);
         public Task StopAsync() => navigation.StopAsync();

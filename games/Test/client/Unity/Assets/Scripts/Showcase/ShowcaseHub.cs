@@ -45,6 +45,10 @@ namespace Test.Client.Showcase
         private Exception displayedFailure;
 
         internal ShowcasePhase Phase => navigation.Phase;
+        internal ShowcaseRoute? ActivePlaytestRoute => navigation.Phase == ShowcasePhase.Playing &&
+            !transitions.IsTransitioning && !retryQuickMatch && !retryTutorial &&
+            navigation.Selected is ShowcaseRoute.RainPassAdventure or ShowcaseRoute.BBads or ShowcaseRoute.TrunkDuel
+                ? navigation.Selected : (ShowcaseRoute?)null;
         internal ShowcaseHubView View => view;
         internal PvpClientShowcase Tournament => pvp;
         internal RainPassRaid Raid => raid;
@@ -121,7 +125,7 @@ namespace Test.Client.Showcase
             if (stopped) return;
             if (Phase == ShowcasePhase.Playing)
             {
-                await RunTransitionAsync($"Entering {route}", async (_, _) =>
+                await RunTransitionAsync($"Entering {ShowcaseHubView.Title(route)}", async (_, _) =>
                 {
                     view.SuspendLobbyInput();
                     sceneSession.CommitInput();
@@ -226,7 +230,7 @@ namespace Test.Client.Showcase
                 ShowcaseRoute.Effects => EffectsScene,
                 ShowcaseRoute.RainPass => CampScene,
                 ShowcaseRoute.BBads => BBadsSceneActions.BattleScene,
-                ShowcaseRoute.Tournament => CombatShowcase.ScenePath,
+                ShowcaseRoute.Tournament or ShowcaseRoute.RainPassAdventure => CombatShowcase.ScenePath,
                 ShowcaseRoute.RainPassCoop => RainPassRaid.ScenePath,
                 ShowcaseRoute.RainPassExpedition => RainPassRaid.ExpeditionScenePath,
                 ShowcaseRoute.TrunkDuel => TrunkDuelView.ScenePath,
@@ -236,7 +240,7 @@ namespace Test.Client.Showcase
             {
                 await sceneSession.LoadAsync(loadingPath, token);
                 camp = route == ShowcaseRoute.RainPass ? FindInScene<RainPassCamp>(candidate) : null;
-                combat = route == ShowcaseRoute.Tournament ? FindInScene<CombatShowcase>(candidate) : null;
+                combat = route is ShowcaseRoute.Tournament or ShowcaseRoute.RainPassAdventure ? FindInScene<CombatShowcase>(candidate) : null;
                 raid = route is ShowcaseRoute.RainPassCoop or ShowcaseRoute.RainPassExpedition ? FindInScene<RainPassRaid>(candidate) : null;
                 duel = route == ShowcaseRoute.TrunkDuel ? FindInScene<TrunkDuelView>(candidate) : null;
                 if (BeforeInitialize != null) await BeforeInitialize(route, token);
@@ -260,6 +264,12 @@ namespace Test.Client.Showcase
                 case ShowcaseRoute.RainPass:
                     Require(camp);
                     await GameplaySceneSession.WaitUntilReadyAsync(() => camp.CampInitialized, camp, token);
+                    break;
+                case ShowcaseRoute.RainPassAdventure:
+                    Require(combat);
+                    await GameplaySceneSession.WaitUntilReadyAsync(() => combat.AdventureReady || combat.AdventureLoadFailed, combat, token);
+                    combat.AttachAdventureToHub(RequestReturn);
+                    if (!combat.StartAdventure()) throw new InvalidOperationException("Could not start Rain Pass Adventure.");
                     break;
                 case ShowcaseRoute.BBads:
                     var data = Require(FindInScene<CsvRuntimeData>(candidate));

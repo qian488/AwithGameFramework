@@ -26,8 +26,9 @@ namespace Test.Client.Combat
         private string laneCapture;
         private bool splitSeries;
         private bool repeatLane;
-        private int readyVersion;
+        private int lastReadyRound;
         private string lastActiveRound;
+        private PvpTournamentState awaitingReady;
         private PvpTournamentState finishedTournament;
         private ShowcaseHub showcaseHub;
 
@@ -209,6 +210,17 @@ namespace Test.Client.Combat
             return value;
         }
 
+        private void Update()
+        {
+            if (awaitingReady == null || awaitingReady.RoundNumber == lastReadyRound) return;
+            var ready = client.TournamentLobby?.Ready;
+            if (ready == null || !ready.isActiveAndEnabled || !ready.IsInteractable()) return;
+
+            lastReadyRound = awaitingReady.RoundNumber;
+            ready.onClick.Invoke();
+            report.nativeReady++;
+        }
+
         public void RecordJoin(PvpJoinResponse join)
         {
             report.matchId = join.MatchId;
@@ -238,17 +250,8 @@ namespace Test.Client.Combat
             if (!report.tournamentStages.Contains(observed)) report.tournamentStages.Add(observed);
             if (finished) finishedTournament = state;
             if (state.Phase == PvpTournament.StorageError) RecordFailure("Tournament storage failed.");
-            if (state.Phase != PvpTournament.AwaitingReady || state.ConnectedMask != 3 ||
-                state.TournamentVersion == readyVersion) return;
-            readyVersion = state.TournamentVersion;
-            var ready = client.TournamentLobby?.Ready;
-            if (ready == null || !ready.isActiveAndEnabled || !ready.IsInteractable())
-            {
-                RecordFailure("The native lobby did not expose the ready action.");
-                return;
-            }
-            ready.onClick.Invoke();
-            report.nativeReady++;
+            // The first room event can arrive before the native lobby finishes changing pages.
+            awaitingReady = state.Phase == PvpTournament.AwaitingReady && state.ConnectedMask == 3 ? state : null;
         }
 
         public void RecordSnapshot(PvpSnapshotMessage snapshot, PlayerSnapshot[] players, int localSimulationTick)

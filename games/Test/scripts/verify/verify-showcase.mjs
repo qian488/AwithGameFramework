@@ -11,6 +11,7 @@ if (!server || !player || !reportPath)
 const output = resolve(reportPath);
 await mkdir(output, { recursive: false });
 const save = join(output, 'contract-data');
+const adventureSave = join(output, 'adventure-data');
 
 async function run(executable, args, deadline) {
     const child = spawn(executable, args, { windowsHide: true, stdio: 'inherit' });
@@ -30,12 +31,13 @@ try {
     const soloReport = join(output, 'solo.json');
     jobs.solo = await run(resolve(player), [
         '-batchmode', '-force-d3d11', '-screen-fullscreen', '0', '-screen-width', '1280', '-screen-height', '720',
-        '-logFile', join(output, 'solo.log'), '-contract-data', save, '-showcase-smoke', soloReport, '-showcase-capture', 'yes'
+        '-logFile', join(output, 'solo.log'), '-contract-data', save, '-adventure-data', adventureSave,
+        '-showcase-smoke', soloReport, '-showcase-capture', 'yes'
     ], 180000);
     if (jobs.solo) {
         const report = JSON.parse(await readFile(soloReport, 'utf8'));
         jobs.solo = report.passed && report.batchMode && report.cycles === 3 &&
-            report.cancelledAndReplaced && report.retriedInitialization && report.returnedWithDamagedSave;
+            report.cancelledAndReplaced && report.retriedInitialization && report.returnedWithDamagedSave && report.enteredAdventureFromGamepad;
         if (jobs.solo) {
             for (const resolution of ['1280x720', '1920x1080'])
                 for (const state of ['lobby', 'loading', 'error']) {
@@ -52,6 +54,7 @@ try {
     }
 } finally {
     await rm(save, { recursive: true, force: true });
+    await rm(adventureSave, { recursive: true, force: true });
     await writeFile(join(output, 'report.json'), JSON.stringify(jobs, null, 2));
 }
 if (Object.values(jobs).some(passed => !passed)) process.exitCode = 1;

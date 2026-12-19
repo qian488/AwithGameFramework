@@ -1,12 +1,15 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
+using BBads.Combat;
 using BBads.Data;
 using Test.Application.Combat;
 using Test.Application.Showcase;
 using Test.Client.BBads;
 using Test.Client.Combat;
+using Test.Client.TrunkDuel;
 using UnityEngine;
 using UnityEngine.EventSystems;
 using UnityEngine.InputSystem;
@@ -36,26 +39,33 @@ namespace Test.Client.Showcase
                 var hub = await ReadyAsync();
                 var view = hub.View;
                 var cards = view.Cards;
+                var effectsCard = cards[(int)ShowcaseRoute.Effects];
+                var contractCard = cards[(int)ShowcaseRoute.RainPass];
+                var bbadsCard = cards[(int)ShowcaseRoute.BBads];
+                var duelCard = cards[(int)ShowcaseRoute.TrunkDuel];
+                var adventureCard = cards[(int)ShowcaseRoute.RainPassAdventure];
                 if (capture) Capture(hub, output, "lobby");
-                Need(EventSystem.current.currentSelectedGameObject == cards[0].gameObject, "Initial focus");
+                Need(EventSystem.current.currentSelectedGameObject == adventureCard.gameObject, "Initial focus on Rain Pass Adventure");
                 keyboard = InputSystem.AddDevice<Keyboard>();
                 pad = InputSystem.AddDevice<Gamepad>();
                 await Pulse(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(Key.RightArrow));
-                Need(EventSystem.current.currentSelectedGameObject == cards[1].gameObject, "Keyboard navigation");
+                Need(EventSystem.current.currentSelectedGameObject == bbadsCard.gameObject, "Keyboard navigation to BBads");
+                await Pulse(keyboard, new UnityEngine.InputSystem.LowLevel.KeyboardState(Key.RightArrow));
+                Need(EventSystem.current.currentSelectedGameObject == duelCard.gameObject, "Keyboard navigation to M001");
                 await Pulse(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.DpadLeft));
-                Need(EventSystem.current.currentSelectedGameObject == cards[0].gameObject, "Gamepad navigation");
+                Need(EventSystem.current.currentSelectedGameObject == bbadsCard.gameObject, "Gamepad navigation to BBads");
+                await Pulse(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.DpadLeft));
+                Need(EventSystem.current.currentSelectedGameObject == adventureCard.gameObject, "Gamepad navigation to Rain Pass Adventure");
                 await Pulse(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.South));
-                await Playing(hub);
-                Need(ShowcaseHub.FindInScene<EffectShowcase>(SceneManager.GetActiveScene())?.Current != null, "Particle preview");
-                await Pulse(pad, new UnityEngine.InputSystem.LowLevel.GamepadState().WithButton(UnityEngine.InputSystem.LowLevel.GamepadButton.East));
-                await Returned(hub, ShowcaseRoute.Effects);
+                await ReturnFromAdventure(hub);
+                report.enteredAdventureFromGamepad = true;
                 InputSystem.RemoveDevice(keyboard);
                 keyboard = null;
 
-                Click(cards[0]);
-                cards[0].onClick.Invoke();
+                Click(effectsCard);
+                effectsCard.onClick.Invoke();
                 Click(view.Cancel);
-                Click(cards[2]);
+                Click(bbadsCard);
                 await Playing(hub);
                 Need(ShowcaseHub.FindInScene<CsvRuntimeData>(SceneManager.GetActiveScene())?.Units != null &&
                     SceneManager.sceneCount == 2, "Cancelled native load must not leave a scene");
@@ -70,7 +80,7 @@ namespace Test.Client.Showcase
                     token.ThrowIfCancellationRequested();
                     throw new InvalidOperationException("Injected initialization failure after native load.");
                 };
-                Click(cards[0]);
+                Click(effectsCard);
                 await WaitAsync(() => hub.OwnedSceneCount == 1, "Native load before initialization");
                 if (capture) Capture(hub, output, "loading");
                 release.SetResult(true);
@@ -87,7 +97,7 @@ namespace Test.Client.Showcase
 
                 for (int round = 0; round < 3; round++)
                 {
-                    Click(cards[0]);
+                    Click(effectsCard);
                     await Playing(hub);
                     var effect = ShowcaseHub.FindInScene<EffectShowcase>(SceneManager.GetActiveScene());
                     Need(effect != null && effect.Count == 9 && effect.Current != null, "Effect library state");
@@ -95,7 +105,7 @@ namespace Test.Client.Showcase
                     Click(view.Back);
                     await Returned(hub, ShowcaseRoute.Effects);
 
-                    Click(cards[1]);
+                    Click(contractCard);
                     await Playing(hub);
                     var camp = ShowcaseHub.FindInScene<RainPassCamp>(SceneManager.GetActiveScene());
                     Click(ButtonInCamp(camp, "Accept contract"));
@@ -108,7 +118,39 @@ namespace Test.Client.Showcase
                     Click(view.Back);
                     await Returned(hub, ShowcaseRoute.RainPass);
 
-                    Click(cards[2]);
+                    Click(adventureCard);
+                    if (capture && round == 0)
+                    {
+                        await Playing(hub);
+                        var advScene = SceneManager.GetActiveScene();
+                        var adventure = ShowcaseHub.FindInScene<CombatShowcase>(advScene);
+                        Need(adventure != null && adventure.AdventureReady && !adventure.IsTrialSelection &&
+                            adventure.ActiveMapId.HasValue, "Rain Pass Adventure opens the playable region from the lobby");
+                        await Task.Delay(180);
+                        CaptureActiveScene(output, "rainpass-combat");
+                        var drawerToggle = ButtonInScene(advScene, "Campfire Drawer Toggle");
+                        if (drawerToggle != null && drawerToggle.isActiveAndEnabled && drawerToggle.IsInteractable())
+                        {
+                            Click(drawerToggle);
+                            await Task.Delay(120);
+                            CaptureActiveScene(output, "rainpass-campfire");
+                            Click(drawerToggle);
+                            await Task.Delay(80);
+                        }
+                        if (!adventure.CanLeaveAdventure) adventure.Run.TogglePause();
+                        Button advBack = null;
+                        await WaitAsync(() => adventure.CanLeaveAdventure &&
+                            (advBack = ButtonInScene(advScene, "Rain Pass Adventure Back"))?.isActiveAndEnabled == true,
+                            "Rain Pass Adventure pause and return control");
+                        Click(advBack);
+                        await Returned(hub, ShowcaseRoute.RainPassAdventure);
+                    }
+                    else
+                    {
+                        await ReturnFromAdventure(hub);
+                    }
+
+                    Click(bbadsCard);
                     await Playing(hub);
                     int firstBattle = SceneManager.GetActiveScene().handle;
                     if (round == 0)
@@ -118,8 +160,50 @@ namespace Test.Client.Showcase
                             SceneManager.GetActiveScene().handle != firstBattle, "BBads restarted in hub");
                     }
                     Need(ShowcaseHub.FindInScene<CsvRuntimeData>(SceneManager.GetActiveScene())?.Units != null, "BBads loaded");
+                    if (capture && round == 0)
+                    {
+                        await Task.Delay(260);
+                        CaptureActiveScene(output, "bbads-battle");
+                        var bbadsBootstrap = UnityEngine.Object.FindObjectOfType<BattleDemoBootstrap>();
+                        if (bbadsBootstrap?.CampaignHud != null)
+                        {
+                            bbadsBootstrap.CampaignHud.SetOverlayOpen(true);
+                            await Task.Delay(150);
+                            CaptureActiveScene(output, "bbads-shop");
+                            bbadsBootstrap.CampaignHud.SetOverlayOpen(false);
+                            await Task.Delay(80);
+                        }
+                    }
                     Click(BattleButton("BBads Exit"));
                     await Returned(hub, ShowcaseRoute.BBads);
+
+                    Click(duelCard);
+                    await Playing(hub);
+                    var duelScene = SceneManager.GetActiveScene();
+                    Need(ShowcaseHub.FindInScene<TrunkDuelView>(duelScene)?.Initialized == true, "M001 practice loaded");
+                    if (capture && round == 0)
+                    {
+                        var summonBtn = ButtonInScene(duelScene, "Summon");
+                        for (int s = 0; s < 2 && summonBtn != null && summonBtn.isActiveAndEnabled && summonBtn.IsInteractable(); s++)
+                        {
+                            Click(summonBtn);
+                            await Task.Delay(80);
+                        }
+                        await Task.Delay(120);
+                        CaptureActiveScene(output, "m001-board");
+                        var campaignToggle = ButtonInScene(duelScene, "M001 Campaign Roster Toggle");
+                        if (campaignToggle != null && campaignToggle.isActiveAndEnabled && campaignToggle.IsInteractable())
+                        {
+                            Click(campaignToggle);
+                            await Task.Delay(220);
+                            CaptureActiveScene(output, "m001-campaign");
+                            Click(campaignToggle);
+                            await Task.Delay(80);
+                        }
+                    }
+                    Click(ButtonInScene(duelScene, "Return to Showcase"));
+                    await Returned(hub, ShowcaseRoute.TrunkDuel);
+
                     var unload = Resources.UnloadUnusedAssets();
                     await WaitAsync(() => unload.isDone, "Unused asset sweep");
                     report.assetCounts[round] = RuntimeAssets();
@@ -135,7 +219,7 @@ namespace Test.Client.Showcase
                     Directory.CreateDirectory(saveDirectory);
                     string brokenSlot = Path.Combine(saveDirectory, "slot-1.save");
                     using (var file = File.Open(brokenSlot, FileMode.CreateNew)) file.WriteByte(0);
-                    Click(cards[1]);
+                    Click(contractCard);
                     await Playing(hub);
                     var camp = ShowcaseHub.FindInScene<RainPassCamp>(SceneManager.GetActiveScene());
                     Need(camp.Phase == ContractPhase.Opening, "Rain Pass reported the damaged save.");
@@ -153,6 +237,22 @@ namespace Test.Client.Showcase
                 File.WriteAllText(output, JsonUtility.ToJson(report, true));
                 UnityEngine.Application.Quit(report.passed ? 0 : 1);
             }
+        }
+
+        internal static async Task ReturnFromAdventure(ShowcaseHub hub)
+        {
+            await Playing(hub);
+            var scene = SceneManager.GetActiveScene();
+            var adventure = ShowcaseHub.FindInScene<CombatShowcase>(scene);
+            Need(adventure != null && adventure.AdventureReady && !adventure.IsTrialSelection &&
+                adventure.ActiveMapId.HasValue, "Rain Pass Adventure opens the playable region from the lobby");
+            if (!adventure.CanLeaveAdventure) adventure.Run.TogglePause();
+            Button back = null;
+            await WaitAsync(() => adventure.CanLeaveAdventure &&
+                (back = ButtonInScene(scene, "Rain Pass Adventure Back"))?.isActiveAndEnabled == true,
+                "Rain Pass Adventure pause and return control");
+            Click(back);
+            await Returned(hub, ShowcaseRoute.RainPassAdventure);
         }
 
         private static async Task Pulse<T>(InputDevice device, T state)
@@ -196,8 +296,10 @@ namespace Test.Client.Showcase
         private static Button BattleButton(string name) => UnityEngine.Object.FindObjectsOfType<Button>()
             .SingleOrDefault(button => button.name == name);
 
-        private static Button ButtonInCamp(RainPassCamp camp, string name) =>
-            camp.gameObject.scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Button>(true))
+        private static Button ButtonInCamp(RainPassCamp camp, string name) => ButtonInScene(camp.gameObject.scene, name);
+
+        private static Button ButtonInScene(Scene scene, string name) =>
+            scene.GetRootGameObjects().SelectMany(root => root.GetComponentsInChildren<Button>(true))
                 .SingleOrDefault(button => button.name == name);
 
         internal static void Click(Button button)
@@ -228,6 +330,99 @@ namespace Test.Client.Showcase
             materials = Resources.FindObjectsOfTypeAll<Material>().Length,
             clips = Resources.FindObjectsOfTypeAll<AudioClip>().Length
         };
+
+        private static void CaptureActiveScene(string path, string state)
+        {
+            const int width = 1280;
+            const int height = 720;
+            var target = RenderTexture.GetTemporary(width, height, 24);
+            var image = new Texture2D(width, height, TextureFormat.RGB24, false);
+            var uiCamera = new GameObject("Demo evidence UI camera").AddComponent<Camera>();
+            uiCamera.enabled = false;
+            uiCamera.transform.position = new Vector3(0f, 0f, -10000f);
+            uiCamera.transform.rotation = Quaternion.identity;
+            uiCamera.orthographic = true;
+            uiCamera.nearClipPlane = 0.1f;
+            uiCamera.farClipPlane = 2f;
+            uiCamera.clearFlags = CameraClearFlags.Depth;
+            uiCamera.cullingMask = ~0;
+            uiCamera.depth = 1000f;
+            var previous = RenderTexture.active;
+            try
+            {
+                RenderTexture.active = target;
+                GL.Clear(true, true, new Color(0.05f, 0.08f, 0.12f, 1f));
+
+                var sceneCameras = UnityEngine.Object.FindObjectsOfType<Camera>()
+                    .Where(cam => cam != null && cam != uiCamera && cam.isActiveAndEnabled && cam.targetTexture == null)
+                    .OrderBy(cam => cam.depth)
+                    .ToArray();
+                foreach (var cam in sceneCameras)
+                {
+                    var prevTarget = cam.targetTexture;
+                    try
+                    {
+                        cam.targetTexture = target;
+                        cam.Render();
+                    }
+                    finally
+                    {
+                        cam.targetTexture = prevTarget;
+                    }
+                }
+
+                var overlayCanvases = UnityEngine.Object.FindObjectsOfType<Canvas>()
+                    .Where(c => c != null && c.isActiveAndEnabled && c.isRootCanvas && c.renderMode == RenderMode.ScreenSpaceOverlay)
+                    .OrderBy(c => c.sortingOrder)
+                    .ToArray();
+                uiCamera.targetTexture = target;
+                foreach (var canvas in overlayCanvases)
+                {
+                    var prevMode = canvas.renderMode;
+                    var prevCam = canvas.worldCamera;
+                    var prevPlane = canvas.planeDistance;
+                    try
+                    {
+                        canvas.renderMode = RenderMode.ScreenSpaceCamera;
+                        canvas.worldCamera = uiCamera;
+                        canvas.planeDistance = 1f;
+                        Canvas.ForceUpdateCanvases();
+                        uiCamera.Render();
+                    }
+                    finally
+                    {
+                        canvas.renderMode = prevMode;
+                        canvas.worldCamera = prevCam;
+                        canvas.planeDistance = prevPlane;
+                    }
+                }
+                Canvas.ForceUpdateCanvases();
+
+                RenderTexture.active = target;
+                image.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                image.Apply();
+                var pixels = image.GetPixels32();
+                int magenta = 0;
+                int nonBlack = 0;
+                for (int i = 0; i < pixels.Length; i++)
+                {
+                    var p = pixels[i];
+                    if (p.r > 235 && p.g < 30 && p.b > 235) magenta++;
+                    if (p.r > 18 || p.g > 18 || p.b > 18) nonBlack++;
+                }
+                Need(nonBlack > 500, $"Captured frame '{state}' was unexpectedly blank.");
+                Need(magenta < pixels.Length / 200, $"Captured frame '{state}' contained magenta shader pixels ({magenta}).");
+                File.WriteAllBytes(Path.Combine(Path.GetDirectoryName(path), $"{state}-{width}x{height}.png"), image.EncodeToPNG());
+            }
+            finally
+            {
+                RenderTexture.active = previous;
+                uiCamera.targetTexture = null;
+                RenderTexture.ReleaseTemporary(target);
+                UnityEngine.Object.Destroy(image);
+                UnityEngine.Object.Destroy(uiCamera.gameObject);
+            }
+        }
 
         private static void Capture(ShowcaseHub hub, string path, string state)
         {
@@ -293,7 +488,7 @@ namespace Test.Client.Showcase
         private sealed class Report
         {
             public string version, error;
-            public bool batchMode, passed, cancelledAndReplaced, retriedInitialization, returnedWithDamagedSave;
+            public bool batchMode, passed, cancelledAndReplaced, retriedInitialization, returnedWithDamagedSave, enteredAdventureFromGamepad;
             public int cycles;
             public AssetCounts[] assetCounts = new AssetCounts[3];
         }
