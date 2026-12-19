@@ -53,7 +53,7 @@ powershell -File tools/game.ps1 run-server -Name Test
 
 ## 演示场景
 
-- `Assets/Scenes/ShowcaseHub.unity` 是 Windows Player 的默认入口。大厅可试玩特效库、雨夜委托、BBads 单机、双玩法擂台赛、Rain Pass 双人讨伐和双人远征，返回时焦点回到入口卡片。 [大厅验证](design/showcase-hub/verification.md) · [双人讨伐](design/rain-pass-local-coop/verification.md) · [双人远征](design/coop-expedition/verification.md)
+- `Assets/Scenes/ShowcaseHub.unity` 是 Windows Player 的默认入口。首排为 **Rain Pass Adventure**、**BBads Battle** 和 **M001 Duel**。雨夜委托、双人路线、特效库与联机入口也在大厅，返回时焦点回到入口卡片。 [精品 Demo 试玩与验收](design/boutique-demo.md) · [大厅验证](design/showcase-hub/verification.md)
 - `Assets/Scenes/EffectShowcase.unity` 用于比较九个预设。进入 Play Mode 后，在 Game 窗口左侧切换效果。天气、火焰和星光会持续发射，闪电与爆发结束后可点 `Replay` 重播。
 - `Assets/Scenes/SampleScene.unity` 用于验证 `GameHost`。场景中的星环实例关闭了 `Play On Enable`，由宿主控制首播和每 3 秒重播。
 - `Assets/Scenes/CombatShowcase.unity` 包含雨夜试炼和原版 Rain Pass。打开后点击 Play，或使用 `Tools > Test > Rain Pass > Open and Play`。

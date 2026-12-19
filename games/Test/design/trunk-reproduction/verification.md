@@ -24,6 +24,26 @@ powershell -File tools/verify-game-unity.ps1 -Name Test -EditorPath $unityEditor
 
 首版使用 4×3 棋盘、三种自建英雄、十字扩散、固定种子以及程序化 uGUI。对局界面沿用 Unity 自带字体，棋盘和英雄标记由 Test 客户端运行时绘制。英雄和时限可以从 [配置源](../../configuration/Data/TrunkDuel.json) 调整。
 
+## 精品战役实景
+
+阵容规划与逐步战斗参考了 TFTactics 的交互式 Team Builder，以及 Tacticians Academy 对双边摆位、寻路、自动攻击和可读战斗时间轴的拆分。M001 的备战直接显示本关敌阵，战报来自同一场棋盘战斗的实际状态。 [TFTactics Team Builder](https://tftactics.gg/team-builder/) · [Tacticians Academy](https://github.com/tacticians-academy/teamfight-simulator)
+
+1. 从 **ShowcaseHub → M001 Duel → Campaign & Roster** 打开战役。新档在 **1-1 Outpost Scouts → Prepare Battle** 进入备战。棋盘左侧是当前六人阵容，右侧是三名守军。
+2. 用鼠标点选右侧敌格，或用键盘／手柄移动焦点后确认。查看职业、星级、开战生命、攻击、射程和护甲。首领关还会显示生效条件。将近战放在中线前，远程留在后方。可拖动或点选两个己方格交换位置，空格可直接移入。同英雄、同星级相遇时使用既有合成与邻格等级提升规则。初始食物够召唤两次，点击 **Ready** 开战。
+3. 看英雄走位、攻击和血条变化。战役带入当前羁绊和遗物提供的属性及限时开场增益。章节首领的特殊规则会影响护甲、最大生命、攻速或技能伤害。
+4. 在终局核对双方存活、剩余队伍生命比例、用时、星级和碎片。如果敌方仍有单位存活，会显示剩余生命最多的敌人。用 **Retry** 或 **Rematch** 回到同一关，核对上一场的站位、合成、剩余食物和敌人侦察选择。可继续调整，也可在备战中用 **Reset** 恢复初始阵容。
+5. 胜利后生命比例至少 30% 可得两星，至少 60% 且在关卡目标时间内可得三星。点 **Back to Campaign**，检查战报、下一关解锁和本关可重玩状态。进入 1-2 后在备战点 **Back to Campaign**，1-3 仍锁定。退出并重新进入 M001，1-1 保留最佳星级，1-2 仍可选择。
+
+Windows Player 可使用 `-trunk-duel-campaign-data <目录>` 为新手或中期试玩指定独立的存档目录。
+
+中期策略复跑可用默认六人队，每关召唤两次，1-4 胜利后选择 **Runic Chalk**。2-4 **Heartwood Sovereign** 沿用默认站位会败北，剩下两名敌人。点 **Retry**，只把 **Vespera Shroud** 从左侧第 2 排第 1 格移到第 3 排第 4 格，再开战即可获胜。内部固定步复跑剩余队伍生命 31%，敌方全灭。 [回归用例](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs)
+
+专项 Unity 回归为 `Test.Client.Tests.TrunkDuelTests.CampaignDeploysOnTheLiveBoardAndSavesAfterVictory`。领域与应用路径从同一真实棋盘结果结算，覆盖锁定关、提前退出、重复结算、失败不发奖及重开读回。 [PlayMode](../../client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs) · [.NET](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs)
+
+2026-12-19 用 .NET 从新档打通 16 关和无尽第 17 层。每关召唤两次，章节首领胜利后领取一个遗物。第 8、12、15、16 关首战失败后，各升星一名队员并重试通过。每场自动战斗用时按固定步计算，首关为 3 秒。
+
+同日用 Unity 2022.3.16f1 运行全量 PlayMode 57/57，战役专项通过大厅进出、棋盘拖放、通关、放弃未开战的 1-2 并重开读档。证据位于 `artifacts/game-unity/Test/20261219-101648-cfc7c6fa/PlayMode.xml`。Test.Server.Tests 34/34 通过，排位回放的规则序列化与 `075eafa` 基线逐字节相同。证据位于 `artifacts/trunk-campaign-balance`。
+
 ## 本机双人、档案与 PvE 试炼
 
 启动服务端和手动试玩步骤见 [工作区入口](../../README.md#m001-对局与试炼) 和 [服务端配置](../../server/Test.Server/README.md#m001-本机双人)。后台构建包含试玩大厅和 M001 场景。`$server` 指向本次 `game.ps1 build -Name Test` 生成的 `Test.Server.dll`，`$player` 指向本次 Windows Player，`$report` 是一个待创建的证据目录。

@@ -2,6 +2,43 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## Test 精品 Demo 深度打磨与全链路实测（2026-12-19）
+
+- **改造清单与三路并行打磨全部落地**（见 [精品 Demo 打磨计划](../../games/Test/design/boutique-polish-plan.md)）：
+  - **Rain Pass（3D 动作弹反冒险）**：新增 `StrikeKind`（Normal/Heavy/Combo）与刀尖甜点闪光、甜点区进度刻度、起手金属音与连弹音高递增、`deflect_clang.wav` 叠加与破势冲击环；顿帧期间同步冻结角色姿势与刀光、震屏与方向冲击后置在 Follow-Lerp 之后、10 采样渐变弧形刀光与零分配受击闪白；防穿墙非对称阻尼镜头、平滑锁定与多目标切锁、菱形瞄准框与庭院小怪微型血条；6 区域氛围/地标与进场横幅、6 位 Boss 三阶段招式/演出对齐、`[E]` 招式视觉与音效；修复 Campfire 抽屉 28px 文本重叠并加固跨切图混音与音频清理。
+  - **BBads（2D 背包构筑塔防）**：默认隐藏 `CombatBehaviorPanel`（按 `F1` 呼出）消除左上角遮挡，完善波间自动进店引导、打开商店自动暂停战斗时钟与横竖屏安全布局；拖拽预览置于物品下层并新增吸附半透明幽灵轮廓、扩容格脉冲提示、托盘合体高亮与非法落点抖动反馈；新增 `FishChargedCat` 结对事件、鱼→猫连线与充能脉冲光球、猫卡离散充能点与无鱼警示；接入悬停/点击完整信息卡（DPS/射程/AoE、鱼充能值、进化差值、词缀双色对比）；补齐池化伤害跳字、召唤环爆发、基地受击震动与限频音效（`BBadsBattleAudio`），将战役攻防护甲与 5 种词缀接入实景单位并修复商店 5 羁绊完整显示，缓存 SkeletonData/Sprite 并解除 24 格视图池上限。
+  - **M001 TrunkDuel（策略合成自走棋）**：在保持排位回放序列化与确定性结算逐字节兼容前提下，新增只读 `DuelCombatEvent` 与每单位累计战报、`1x / 2x / 3x` 战斗倍速、棋子平滑位移/前冲/远程弹道/暴击与技能飘字/平滑扣血条；新增全盘可合成脉冲高亮、拖拽幽灵、升星与邻格 `+1 LV` 特效及 4★ 显示修复；新增主战场实时 4×4 羁绊侧栏与完整 2/4 档位详情、稀有度边框/图标/战力增量三选一遗物卡、可诊断战后每单位伤害条；修复全部 7 处已核实 UI 重叠/裁切，实现高星二段出售确认并统一单一零泄漏音频与立绘缓存。
+  - **ShowcaseHub 统一门面**：首排精品卡片升级品类/体量徽章、动态焦点高光条、分区分割线与键鼠手柄指引，并在 `-showcase-capture yes` 扩展全路线 D3D11 合成截图与洋红像素自动断言。
+- **`.NET` 与质量门禁 100% 通过**：
+  - `Test.Domain.Tests` **96/96**（纯 BCL，`AWITH001–004` 0 错误）、`Test.Application.Tests` **222/222**、`Test.Server.Tests` **34/34**。
+  - `tools/verify.ps1 -CheckFormat` **0 警告 0 错误**（`dotnet format` 通过、文档 180 篇 / 874 处本地目标、Domain 纯度与 Unity 元数据全过、框架/工具 **643/643**、模板 **14/14**、Headless 通过）。
+  - `tools/verify-suites.ps1 -CheckFormat` **0 警告 0 错误**（`Simulation` 6/6、`Server.Cluster` 6/6）。
+- **Unity 2022.3.16f1 编辑器测试与 Release Windows64 Player 实机冒烟 100% 通过**：
+  - 本地 `games/Test/client/Unity` 已执行 `tools/game.ps1 build -Name Test` 与 `sync -Name Test`。
+  - `tools/verify-game-unity.ps1 -Name Test -RunTests -ReleasePlayer`（`ShowcaseHub` + 全部 8 个玩法场景）：EditMode **16/16**、PlayMode **65/65**（含 `BoutiqueDemoSoakTests` 及本轮三路新增 PlayMode 回归用例）全部通过，构建产物位于 `artifacts/game-unity/Test/20261219-142957-04002b4a/Player/Test.exe`。
+  - `verify-showcase.mjs`（`-showcase-smoke` + `-showcase-capture yes` + 双端擂台 PvP）：`solo`、`showcase`、`showcase-forfeit` 全通过（退出码 `0`）；3 轮跨场景 Soak 资源计数全程持平零泄漏（`meshes=4 / materials=15 / clips=0`），报告与 11 张 D3D11 截图位于 `artifacts/game-unity/Test/20261219-142957-04002b4a/Showcase/`。逐张目检确认 ShowcaseHub（720p/1080p/loading/error）、Rain Pass 实战、BBads 实景与商店、M001 棋盘与战役覆盖层均无洋红 Shader、无文字重叠截断、无死锁按钮、层级清晰。
+  - `games/Test/scripts/verify/verify-rain-pass.ps1`（`CombatShowcase` Release Windows64 Player）：退出码 `0`、`passed=true`、`result=Victory`、`bowVerified=true`（`deflects=12`、`finishes=5`，Cedar Grove / Salt Causeway / Ember Foundry / Cedar Sentinel 四条路线全胜，报告位于 `artifacts/game-unity/Test/20261219-143455-179fe340/RainPassSmoke/result.json`）。
+- **待人工试玩验收项**：实体键鼠/Xbox 手柄连续 ≥ 2 小时有效游玩手感、中后期数值曲线与完整通关留痕（启动入口见 [精品 Demo 试玩与验收](../../games/Test/design/boutique-demo.md#人工试玩留痕)）。
+
+## Test 精品 Demo 持续打磨首轮（2026-12-19）
+
+- Rain Pass 首章增加可跳过的无伤练习。Unity 以虚拟手柄正常输入实测格挡或弹反、闪避、进入三人庭院与重开。 [Rain Pass 首章练习](../../games/Test/design/rain-pass-adventure/verification.md)
+- BBads 从第 6 关验证霜雾改变鱼的实际充能节奏，按战斗钟到期，暂停时停止计时。另用隔离档验证结算后立即重开、退出与重进，读回星级、第二关和库存。 [BBads 验收](../../games/Test/design/bbads-integration/verification.md)
+- M001 在备战选中敌人显示实战属性，重试沿用站位、食物和召唤序列。2-4 的 .NET 实战回归验证只调整 Vespera Shroud 站位即可从败转胜。 [M001 战役实景](../../games/Test/design/trunk-reproduction/verification.md#精品战役实景)
+- Unity 2022.3.16f1 EditMode 16/16、PlayMode 61/61，通过前台计时逻辑、真实场景输入和恢复用例。Windows64 Release 的 `solo`、`showcase` 与 `showcase-forfeit` 均通过，报告及 Player 位于 `artifacts/game-unity/Test/20261219-130032-695cae5c`。
+- `tools/verify.ps1 -CheckFormat -CollectCoverage` 通过。Test.Domain 96/96、Application 216/216、Server 34/34，结果位于 `artifacts/TestResults/boutique-polish-*.trx`。本地 Test Unity 工程已通过 `game.ps1 sync -Name Test` 更新。
+- 后续人工试玩按持续目标记录。`-boutique-playtest` 可选记录前台路线访问时长，人工记录还需扣除闲置和非战役操作。 [持续打磨目标和记录入口](../../games/Test/design/boutique-demo.md#持续打磨目标)
+
+## Test 三条精品 Demo 试玩推进（2026-12-19）
+
+- Rain Pass 从大厅直达战役。Unity 用预置的第三章存档验证恢复盐路、实战击败 Boss、通过结算进入第四章、重开保留新地区及只写入一次奖励。六章使用三套地图，第一、四、六章有独立 Boss 招式，来袭提示读取实际前摇。 [试玩路径与调研](../../games/Test/design/boutique-demo.md)
+- BBads 用实际背包拖放验证合法格、拒绝落点、合并和鱼猫充能。商店购入可投放到托盘。Unity 实测首关三波共四名敌人，次关三波共五名敌人且应用更高属性，基地撑过时间轴后结算。 [BBads 验收](../../games/Test/design/bbads-integration/verification.md#战役首两关验收)
+- M001 的战役备战使用实际棋盘，胜负与星级由终局决定。Unity 从大厅进入 1-1，调整站位、通关、放弃下一场并重开读档。独立的 .NET 实战打通战役 16 关与无尽第 17 层，排位回放规则序列化与 `075eafa` 基线逐字节一致。 [M001 验收](../../games/Test/design/trunk-reproduction/verification.md#精品战役实景)
+- `tools/verify.ps1 -CheckFormat -CollectCoverage` 通过，框架和工具 643/643、模板 14/14，四个核心包覆盖率达标。Test.Domain 96/96、Application 212/212、Server 34/34。Unity 2022.3.16f1 的 EditMode 16/16 和 PlayMode 57/57 全通过，报告及 Release Windows64 Player 位于 `artifacts/game-unity/Test/20261219-102618-7bb20d52`。
+- Release Player 实测大厅三轮进出、键盘导航、虚拟手柄进入 Rain Pass Adventure、取消加载、故障重试及旧委托损坏存档返回。每轮清理后网格 4、材质 14、音频剪辑 0，计数持平。截图覆盖 1280×720 和 1920×1080 的大厅、加载和错误画面，证据位于本次验证目录的 `Showcase/`。
+- 12 月 18 日基线和本轮首个 Player 都复现了擂台冒烟探针提前检查 Ready 按钮的故障。探针改为等待原生按钮可用后，两个 Release Player 完成擂台赛并验证另一场中途弃权。`Showcase/report.json` 的 `solo`、`showcase`、`showcase-forfeit` 均通过。
+- 两小时完整人工试玩、实体设备手感和后期关卡平衡仍待验收。
+
 ## 精品 Demo 交付审查版：三线实景深度打通、零泄漏音效与 Release Player 实测（2026-12-18）
 
 - **框架新增适配（同步 `main`）**：[UnityUiSoundPlayer.cs](../../adapters/unity/Runtime/Features/Audio/UnityUiSoundPlayer.cs)（懒创建、支持 2D 一发音效与环境循环、提供 `ReleaseSources()` / `Dispose()` 确保场景返回零 `AudioSource` 残留）。

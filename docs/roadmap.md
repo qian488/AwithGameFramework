@@ -80,7 +80,8 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [x] Data 的程序化资产 manifest 已接入 Test Rain Pass 的实际烘焙。旧清单可读，重烘焙保留 GUID，验证可区分参数过期和烘焙后的手工编辑。
 - [x] 产品级转场协调/主题令牌基座与 3D 空间/淡变音频基座：`SceneTransitionCoordinator` + `UnityTransitionOverlay`、`UiThemeTokens`、`AudioService` 3D 空间定位（`ISpatialAudioVoice` / `SpatialAudioSettings`）与单轨 BGM 交叉淡变（`CrossfadeAsync` / `FadeVolume`）已落地并接入 `games/Test` Rain Pass 垂直切片及 Release Windows Player。
 - [x] 全量玩法与表现通用基础设施（Phase 0）：`StatCollection`（属性与修饰器）、`StatusEffectContainer`（状态效果/叠层/标签驱散/属性同步）、`CooldownTracker`、`NotificationQueue`（去重提示队列）、`SafeAreaRules` + `UnitySafeAreaFitter`、`FrameBudgetMonitor` + `UnityPerformanceOverlay`（`F4` 实时帧率/P95/P99/堆/AudioSource 监控）、`UnityPrefabPool` 与 `UnityFeedbackRig` 已落地并完成 Unity 2022.3.16f1 实测。
-- [x] 三条精品 Demo 路线（`BBads` / `Rain Pass` / `M001 TrunkDuel`）已全面打通“外围成长/构筑 ↔ 实景战斗”闭环：统一复用 Phase 0 基座与 `UnityUiSoundPlayer` 零泄漏音效，加载 AI 统一风格 2D 精灵（16 英雄立绘 + 4 护符徽章 + 章节徽章）与 8 份标准 `.wav` 音效，通过跨场景 Soak 零泄漏校验与 Release Windows64 Player 实机冒烟（`meshes=4 / materials=13 / clips=0` 三轮零增长）。
+- [x] 三条精品 Demo 路线（`BBads` / `Rain Pass` / `M001 TrunkDuel`）已全面打通“外围成长/构筑 ↔ 实景战斗”闭环并完成深度手感与反馈打磨（Rain Pass 弹反前摇分级/真实顿帧/多段刀光/防穿墙镜头/6 区域与三阶段 Boss；BBads 拖拽吸附幽灵/相邻充能脉冲/悬停详情/池化伤害跳字/5 词缀实接与限频音效；M001 1x–3x 战斗倍速与演出/实时 4×4 羁绊条/稀有度三选一遗物卡/单位战报与全量 UI 重叠修复；ShowcaseHub 门面与全路线 D3D11 视觉目检），通过 EditMode 16/16 + PlayMode 65/65、跨场景 3 轮 Soak 零泄漏（`meshes=4 / materials=15 / clips=0`）与 `verify-rain-pass.ps1` Release Player 实机冒烟。
+- [ ] `dev` 持续开展三条 Demo 的实体键鼠/手柄 ≥ 2 小时完整人工试玩留痕、后期关卡数值微调与玩家体验复盘。 [持续目标和验收](../games/Test/design/boutique-demo.md#持续打磨目标) · [本轮打磨清单](../games/Test/design/boutique-polish-plan.md)
 - [ ] 后续演进：3D 角色模型与骨骼动画美术替换、Addressables 真机远端 CDN 热更压测与移动端/WebGL 实机调优。
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。

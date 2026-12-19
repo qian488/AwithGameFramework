@@ -36,6 +36,34 @@ $out = 'artifacts/bbads-audit'
 
 Android 用同一验证脚本的 `-PlayerTarget Android` 构建 APK。Android 目标下的 ASTC 导入格式已在独立夹具验证。临时准备 Unity 2022.3.16f1 的 OpenJDK、SDK 和 NDK 后，构建通过 Unity 前置检查并进入 Gradle，Gradle 组装失败且没有生成 APK。真机触控、GPU 实际纹理格式和移动画质仍待验收。
 
+## 手动摆放验收
+
+从 `ShowcaseHub` 进入 **BBads Battle**，打开 **Campaign / Shop**，将 **Shop Items: Auto** 切为 **Shop Items: Tray**。购买一件道具后点 **Deploy Stage**，战场下方托盘可直接拖出刚买的道具。自动摆放遇到空间不足时也会把购入道具交到托盘。
+
+- 拖到空格预览道具将占用的格子。拖到同类同级道具上时，可见合并后的大小和等级。
+- 把鱼或猫移到异类道具的相邻边。蓝色标记显示哪些道具接入充能，说明同时显示连接数量。对角线和同一单位的多条共用边按实际充能规则计算。
+- 将道具拖到冲突位置，确认有红色预览和文字提示，松开后核对道具仍在原处。拖动期间切出窗口，确认占格和充能标记消失。
+
+PlayMode 的 `BBadsDragInputTests` 使用战斗场景的 EventSystem 执行放置、拒绝、合并和失焦，还检查商店购买从部署到托盘的流程。设计参考选取背包摆放对实际效果的反馈。 [Backpack Battles](https://store.steampowered.com/app/2427700/Backpack_Battles/) · [Backpack Hero](https://store.steampowered.com/app/1970580/Backpack_Hero/) · [GitHub 社区放置求解器](https://github.com/ottoblep/backpack-battles-solver)
+
+## 战役首两关验收
+
+从 **Campaign / Shop → Deploy Stage** 开始第一关。前 12 秒可整理首批鱼猫，随后开始刷敌。第一关三波分别出 1、1、2 个敌人，第二关为 1、2、2 个，并提升敌军生命和伤害。存活至最后一波结束获得星级，回到商店可以进入下一关。部署下一关时使用该关的波次和难度；初次打开 `BBadsBattle` 时的自由演示继续读取原 CSV。
+
+波次复用 CSV 阵型和现有时间轴，根据关卡预算分配单位数，Boss 关在最后一波投入指定单位。PlayMode 回归验证第一关的实景召唤与生存结算，以及第二关的实际刷怪和敌军属性。后续关卡难度、末波首领提示和词缀仍需逐关验收。
+
+## 霜雾与构筑
+
+进入第 6 关 **Frozen Breakwater** 前，在 **Campaign / Shop** 查看 Frost Mist 提示。开战前 45 个战斗秒，鱼的周期速度降低 6.25 个百分点。未加成的 1 级鱼由每 2.60 秒一次变为每 2.77 秒一次。拖动鱼时看牌面上的实际周期，靠近猫时查看充能连线。可给关键猫再接一条相邻鱼，或从商店选带 Tide Charge 的装备补偿充能。风暴关的开场鱼充能加速也使用同一周期。
+
+对照暂停前后，确认鱼的进度和霜雾计时冻结。战斗时间届满后，HUD 会显示 Frost Mist cleared，鱼以当前构筑倍率继续累积进度。PlayMode 回归验证真实鱼周期、暂停和到期恢复，应用层检查潮汐羁绊叠加及到期后保留。
+
+## 本机续玩
+
+从大厅进入 **BBads Battle**，在 **Campaign / Shop** 购买物品，部署并完成一关。看到保存状态后立即点场景上方的 **Restart**，确认商店展示刚解锁的下一关且保留星级、金币和战役库存。也可直接点 **Exit** 返回大厅再进来。进行中离场时，下次从同一关的备战阶段重新部署，战场上的临时摆位、波次和单位从头开始。
+
+Windows Player 默认使用 `Application.persistentDataPath/BBadsCampaign`，传 `-bbads-campaign-data <目录>` 可用独立进度。购买、刷新或锁定、扩容、合成、天赋、部署和结算都会保存。读取失败时可在面板点 **Retry load**，存档写入失败可点 **Retry save**。PlayMode 的 `BBadsHostTransitionTests` 使用单独临时档，验证结算后立即重开与战斗中立即退出的两个路径。
+
 ## 证据
 
 | 项目 | 已验证内容 |
