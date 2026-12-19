@@ -514,6 +514,87 @@ namespace Test.Client.Tests
                 "BBads battle audio and HUD must not leak AudioSource instances on scene teardown.");
         }
 
+        [UnityTest]
+        public IEnumerator BattleSpeedToggleAcceleratesClockRespectsPauseResetsOnRestartAndLeaksZeroAudioSources()
+        {
+            int previousRate = Time.captureFramerate;
+            Time.captureFramerate = 60;
+            try
+            {
+                BBadsBattleClock clock = backpack.Clock;
+                Assert.That(clock, Is.Not.Null);
+                Assert.That(clock.TimeScale, Is.EqualTo(1f).Within(0.001f));
+
+                // Verify clamping to [1f, 2f].
+                clock.SetTimeScale(5f);
+                Assert.That(clock.TimeScale, Is.EqualTo(2f).Within(0.001f));
+                clock.SetTimeScale(0.25f);
+                Assert.That(clock.TimeScale, Is.EqualTo(1f).Within(0.001f));
+
+                Button speedButton = Object.FindObjectsOfType<Button>(true)
+                    .Single(button => button.name == BBadsSceneActions.SpeedButton);
+                Assert.That(ReadButtonLabel(speedButton), Is.EqualTo("1x"));
+
+                yield return null;
+                float baseStep = (float)clock.Host.Clock.ScaledDeltaTime;
+                Assert.That(baseStep, Is.GreaterThan(0f));
+                Assert.That(clock.Delta, Is.EqualTo(baseStep).Within(0.0005f));
+
+                // Toggle 1x -> 2x via scene button.
+                speedButton.onClick.Invoke();
+                Assert.That(clock.TimeScale, Is.EqualTo(2f).Within(0.001f));
+                Assert.That(ReadButtonLabel(speedButton), Is.EqualTo("2x"));
+
+                yield return null;
+                float stepAt2x = (float)clock.Host.Clock.ScaledDeltaTime;
+                Assert.That(stepAt2x, Is.GreaterThan(0f));
+                Assert.That(clock.Delta, Is.EqualTo(stepAt2x * 2f).Within(0.0005f));
+
+                // Pause while at 2x must still freeze Delta == 0f.
+                clock.SetPlaybackSpeed(0f);
+                yield return null;
+                Assert.That(clock.IsPaused, Is.True);
+                Assert.That(clock.TimeScale, Is.EqualTo(2f).Within(0.001f));
+                Assert.That(clock.Delta, Is.EqualTo(0f));
+
+                // Resume restores 2x delta without double-multiplying.
+                clock.SetPlaybackSpeed(1f);
+                yield return null;
+                Assert.That(clock.IsPaused, Is.False);
+                Assert.That(clock.Delta, Is.EqualTo((float)clock.Host.Clock.ScaledDeltaTime * 2f).Within(0.0005f));
+
+                // Toggle 2x -> 1x via scene button.
+                speedButton.onClick.Invoke();
+                Assert.That(clock.TimeScale, Is.EqualTo(1f).Within(0.001f));
+                Assert.That(ReadButtonLabel(speedButton), Is.EqualTo("1x"));
+
+                yield return null;
+                Assert.That(clock.Delta, Is.EqualTo((float)clock.Host.Clock.ScaledDeltaTime).Within(0.0005f));
+
+                // Switch back to 2x and verify battle restart resets speed to 1x.
+                speedButton.onClick.Invoke();
+                Assert.That(clock.TimeScale, Is.EqualTo(2f).Within(0.001f));
+                Assert.That(BBadsSceneActions.TryRestart(), Is.True);
+                yield return Await(() => !BBadsSceneActions.IsTransitioning, "battle restart completes", 15f);
+
+                BBadsBattleClock restartedClock = Object.FindFirstObjectByType<BBadsBattleClock>();
+                Assert.That(restartedClock, Is.Not.Null);
+                Assert.That(restartedClock.TimeScale, Is.EqualTo(1f).Within(0.001f));
+                Button restartedSpeedButton = Object.FindObjectsOfType<Button>(true)
+                    .Single(button => button.name == BBadsSceneActions.SpeedButton);
+                Assert.That(ReadButtonLabel(restartedSpeedButton), Is.EqualTo("1x"));
+
+                yield return SceneManager.LoadSceneAsync(BBadsSceneActions.ExitScene, LoadSceneMode.Single);
+                yield return null;
+                Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                    "BBads speed toggle and battle teardown must leak zero AudioSource instances.");
+            }
+            finally
+            {
+                Time.captureFramerate = previousRate;
+            }
+        }
+
         void SetFocus(bool focused)
         {
             presenter.SendMessage("OnApplicationFocus", focused, SendMessageOptions.DontRequireReceiver);
@@ -591,6 +672,20 @@ namespace Test.Client.Tests
             inputModule.Process();
             mouse.Down = false;
             mouse.Up = false;
+        }
+
+        static string ReadButtonLabel(Button button)
+        {
+            Text uiText = button.GetComponentInChildren<Text>(true);
+            if (uiText != null) return uiText.text;
+            foreach (Component c in button.GetComponentsInChildren<Component>(true))
+            {
+                if (c == null) continue;
+                PropertyInfo prop = c.GetType().GetProperty("text", BindingFlags.Instance | BindingFlags.Public);
+                if (prop != null && prop.PropertyType == typeof(string))
+                    return prop.GetValue(c) as string;
+            }
+            return null;
         }
 
         static IEnumerator Await(Func<bool> condition, string description, float timeout = 3f)

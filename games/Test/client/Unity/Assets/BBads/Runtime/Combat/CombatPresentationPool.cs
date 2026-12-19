@@ -16,6 +16,8 @@ namespace BBads.Combat
         [SerializeField] Transform hitEffectRoot;
         [SerializeField, Min(0)] int projectilePrewarmCount = 12;
         [SerializeField, Min(0)] int hitEffectPrewarmCount = 12;
+        [SerializeField, Min(0)] int damagePopupPrewarmCount = 6;
+        [SerializeField, Min(0)] int summonBurstPrewarmCount = 4;
         readonly List<CombatProjectile> projectiles = new List<CombatProjectile>();
         readonly List<CombatHitEffectView> hitEffects = new List<CombatHitEffectView>();
         readonly List<FloatingDamagePopup> damagePopups = new List<FloatingDamagePopup>();
@@ -55,6 +57,14 @@ namespace BBads.Combat
                 CreateProjectile();
             for (int i = 0; i < hitEffectPrewarmCount; i++)
                 CreateHitEffect();
+            for (int i = 0; i < damagePopupPrewarmCount; i++)
+                CreateDamagePopup();
+            if (summonBurstPrewarmCount > 0)
+            {
+                ResolveRingSprite();
+                for (int i = 0; i < summonBurstPrewarmCount; i++)
+                    CreateSummonBurst();
+            }
         }
 
         public bool LaunchProjectile(
@@ -286,6 +296,7 @@ namespace BBads.Combat
             var go = new GameObject($"DamagePopup_{damagePopups.Count:00}");
             go.transform.SetParent(popupRoot, false);
             FloatingDamagePopup popup = go.AddComponent<FloatingDamagePopup>();
+            popup.PrewarmLabel();
             damagePopups.Add(popup);
             go.SetActive(false);
             return popup;
@@ -656,7 +667,7 @@ namespace BBads.Combat
             if (skeletonAnimation != null && clock != null)
             {
                 skeletonAnimation.UnscaledTime = true;
-                skeletonAnimation.timeScale = clock.PlaybackSpeed;
+                skeletonAnimation.timeScale = clock.EffectivePlaybackSpeed;
             }
             remaining -= owner.Delta;
             if (remaining <= 0f)
@@ -666,6 +677,8 @@ namespace BBads.Combat
 
     public sealed class FloatingDamagePopup : MonoBehaviour
     {
+        static Font cachedPopupFont;
+
         CombatPresentationPool owner;
         TextMesh labelText;
         Color baseColor = Color.white;
@@ -675,15 +688,18 @@ namespace BBads.Combat
         float duration = 0.58f;
         float baseScale = 1f;
 
+        internal void PrewarmLabel() => EnsureLabel();
+
         void EnsureLabel()
         {
             if (labelText != null)
                 return;
 
             labelText = gameObject.AddComponent<TextMesh>();
-            Font builtinFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
-            if (builtinFont != null)
-                labelText.font = builtinFont;
+            if (cachedPopupFont == null)
+                cachedPopupFont = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            if (cachedPopupFont != null)
+                labelText.font = cachedPopupFont;
             labelText.anchor = TextAnchor.MiddleCenter;
             labelText.alignment = TextAlignment.Center;
             labelText.fontStyle = FontStyle.Bold;
@@ -692,8 +708,8 @@ namespace BBads.Combat
             MeshRenderer renderer = labelText.GetComponent<MeshRenderer>();
             if (renderer != null)
             {
-                if (builtinFont != null && builtinFont.material != null)
-                    renderer.sharedMaterial = builtinFont.material;
+                if (cachedPopupFont != null && cachedPopupFont.material != null)
+                    renderer.sharedMaterial = cachedPopupFont.material;
                 renderer.sortingLayerName = "ui";
                 renderer.sortingOrder = 260000;
             }

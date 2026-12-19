@@ -9,6 +9,7 @@ using AwithGameFrame.Extensions.Scenes;
 using AwithGameFrame.Unity.Hosting;
 using AwithGameFrame.Unity.Scenes;
 using BBads.Audio;
+using BBads.Combat;
 using BBads.UI;
 using TMPro;
 using UnityEngine;
@@ -27,6 +28,7 @@ namespace Test.Client.BBads
         public const string ExitScene = "Assets/Scenes/SampleScene.unity";
         internal const string RestartButton = "BBads Restart";
         internal const string ExitButton = "BBads Exit";
+        internal const string SpeedButton = "BBads Speed";
         internal const string EnterButton = "Open BBads";
 
         static readonly Dictionary<int, NavigationSession> ownedScenes = new Dictionary<int, NavigationSession>();
@@ -85,6 +87,8 @@ namespace Test.Client.BBads
             BBadsBattleAudio audio = FindInScene<BBadsBattleAudio>(scene);
             try
             {
+                if (restart)
+                    ResetBattleSpeed(scene);
                 audio?.ReleaseSources();
                 if (campaign != null)
                     await campaign.PrepareToLeaveAsync();
@@ -282,6 +286,43 @@ namespace Test.Client.BBads
             AddButton(hud, waveText, frame, RestartButton, "Restart", -302f, () => TryRestart());
             Button exit = AddButton(hud, waveText, frame, ExitButton, "Exit", 302f, () => TryExit());
             exit.interactable = HostedBattleAction != null || UnityEngine.Application.CanStreamedLevelBeLoaded(ExitScene);
+
+            TMP_Text speedLabel = null;
+            Button speed = AddButton(hud, waveText, frame, SpeedButton, "1x", 466f, () => ToggleBattleSpeed(scene, speedLabel), width: 112f);
+            speedLabel = speed.GetComponentInChildren<TMP_Text>();
+            SyncSpeedLabel(scene, speedLabel);
+        }
+
+        static void ToggleBattleSpeed(Scene scene, TMP_Text label)
+        {
+            BBadsBattleClock clock = FindInScene<BBadsBattleClock>(scene);
+            if (clock == null)
+                return;
+            float nextScale = clock.TimeScale >= 1.5f ? 1f : 2f;
+            clock.SetTimeScale(nextScale);
+            if (label != null)
+                label.text = nextScale >= 1.5f ? "2x" : "1x";
+        }
+
+        static void ResetBattleSpeed(Scene scene)
+        {
+            BBadsBattleClock clock = FindInScene<BBadsBattleClock>(scene);
+            clock?.SetTimeScale(1f);
+
+            var wave = FindInScene<global::BBads.UI.TimeWavePresenter>(scene);
+            var hud = wave != null ? wave.transform.parent as RectTransform : null;
+            Transform speedTransform = hud != null ? hud.Find(SpeedButton) : null;
+            TMP_Text speedLabel = speedTransform != null ? speedTransform.GetComponentInChildren<TMP_Text>() : null;
+            if (speedLabel != null)
+                speedLabel.text = "1x";
+        }
+
+        static void SyncSpeedLabel(Scene scene, TMP_Text label)
+        {
+            if (label == null)
+                return;
+            BBadsBattleClock clock = FindInScene<BBadsBattleClock>(scene);
+            label.text = clock != null && clock.TimeScale >= 1.5f ? "2x" : "1x";
         }
 
         static void InstallEntryButton(Scene scene)
@@ -312,14 +353,14 @@ namespace Test.Client.BBads
         }
 
         static Button AddButton(RectTransform hud, TMP_Text style, Image frame, string name, string caption,
-            float x, UnityAction click)
+            float x, UnityAction click, float width = 200f)
         {
             var buttonObject = new GameObject(name, typeof(RectTransform), typeof(Image), typeof(Button));
             buttonObject.layer = hud.gameObject.layer;
             var rect = (RectTransform)buttonObject.transform;
             rect.SetParent(hud, false);
             rect.anchorMin = rect.anchorMax = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(200f, 54f);
+            rect.sizeDelta = new Vector2(width, 54f);
             rect.anchoredPosition = new Vector2(x, frame != null ? frame.rectTransform.anchoredPosition.y : 0f);
 
             var background = buttonObject.GetComponent<Image>();

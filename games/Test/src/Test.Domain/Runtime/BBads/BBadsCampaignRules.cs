@@ -933,6 +933,44 @@ namespace Test.Domain.BBads
             }
         }
 
+        public static string GetStageCounterHint(BBadsStageDefinition stage)
+        {
+            if (stage == null)
+            {
+                return string.Empty;
+            }
+
+            string hazardHint;
+            switch (stage.Hazard)
+            {
+                case BBadsHazardKind.None:
+                    hazardHint = "Clear Skies: No hazard — invest in economy, merges, or a 2pc synergy.";
+                    break;
+                case BBadsHazardKind.FrostMist:
+                    hazardHint = "Frost Mist slows Fish charge — build Tide Charge or pair extra Fish.";
+                    break;
+                case BBadsHazardKind.IronFortification:
+                    hazardHint = "Iron Fortification dampens ATK — stack Storm Volley or Tier 2 merges.";
+                    break;
+                case BBadsHazardKind.FrenzySwarm:
+                    hazardHint = "Frenzy Swarm shreds Armor — reinforce with Iron Bastion & AoE cats.";
+                    break;
+                case BBadsHazardKind.VenomSpore:
+                    hazardHint = "Venom Spore saps ATK & HP — counter with Iron Bastion & Venom.";
+                    break;
+                case BBadsHazardKind.ThunderStorm:
+                    hazardHint = "Thunder Storm surges Charge, cuts HP — add Iron Bastion & rush cats.";
+                    break;
+                default:
+                    hazardHint = "Prepare your strongest synergies and merges before deploying.";
+                    break;
+            }
+
+            return stage.IsBossStage
+                ? hazardHint + " Boss wave: bring Tier 2+ merges & high Hull."
+                : hazardHint;
+        }
+
         private static BBadsSynergyBonus BuildSynergyBonus(BBadsSynergyTag tag, int count, int tier, float masteryScale)
         {
             if (tier == 0)

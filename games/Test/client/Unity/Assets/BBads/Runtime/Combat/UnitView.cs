@@ -258,7 +258,7 @@ namespace BBads.Combat
             if (spineAnimation != null && clock != null)
             {
                 spineAnimation.UnscaledTime = true;
-                spineAnimation.timeScale = clock.PlaybackSpeed;
+                spineAnimation.timeScale = clock.EffectivePlaybackSpeed;
             }
             float deltaTime = clock != null ? clock.Delta : Time.deltaTime;
             if (hitFlashRemaining > 0f)

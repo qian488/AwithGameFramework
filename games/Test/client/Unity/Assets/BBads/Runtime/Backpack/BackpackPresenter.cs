@@ -79,6 +79,7 @@ namespace BBads.Backpack
         BackpackDragInput dragInput;
         bool applicationFocused = true;
         bool bound;
+        bool gridStructureDirty = true;
 
         sealed class ChargeLinkVisual
         {
@@ -310,12 +311,14 @@ namespace BBads.Backpack
 
         void HandleGridChanged(BackpackItemInstance _)
         {
+            gridStructureDirty = true;
             SyncGridItems();
             RefreshDropPreview();
         }
 
         void HandleGridLayoutChanged()
         {
+            gridStructureDirty = true;
             SyncGridCells();
             RefreshDropPreview();
         }
@@ -425,6 +428,7 @@ namespace BBads.Backpack
         {
             if (controller == null)
                 return;
+            gridStructureDirty = true;
             SyncGridCells();
             SyncGridItems();
             SyncTray();
@@ -483,12 +487,17 @@ namespace BBads.Backpack
             if (controller == null || gridItemRoot == null)
                 return;
             BackpackGridModel model = controller.Model;
+            bool structureChanged = gridStructureDirty;
             removeIds.Clear();
             foreach (int id in gridItemViews.Keys)
                 if (!model.Items.ContainsKey(id))
                     removeIds.Add(id);
-            for (int i = 0; i < removeIds.Count; i++)
-                Release(gridItemViews, removeIds[i]);
+            if (removeIds.Count > 0)
+            {
+                structureChanged = true;
+                for (int i = 0; i < removeIds.Count; i++)
+                    Release(gridItemViews, removeIds[i]);
+            }
 
             foreach (KeyValuePair<int, BackpackItemInstance> pair in model.Items)
             {
@@ -500,16 +509,28 @@ namespace BBads.Backpack
                         continue;
                     view.SetTargetPosition(Vector2.zero, true);
                     gridItemViews[pair.Key] = view;
+                    structureChanged = true;
                 }
                 view.BindInteraction(this, ItemViewOrigin.Grid, pair.Key);
                 view.SetTargetPosition(ItemToLocal(item, model));
                 view.SetCooldown(item.CooldownRemaining, item.Definition != null ? item.Definition.cooldown : 0f);
                 view.SetActivation(item.ActivationProgress, item.Definition != null ? item.Definition.fishCost : 0f);
-                bool unlinkedCat = item.Definition != null && item.Definition.type == ItemType.Cat &&
-                                   !controller.HasAdjacentActiveFish(item);
-                view.SetUnlinkedWarning(unlinkedCat);
             }
-            EnsureOverlayLayerOrder();
+
+            if (structureChanged)
+            {
+                foreach (KeyValuePair<int, BackpackItemInstance> pair in model.Items)
+                {
+                    if (!gridItemViews.TryGetValue(pair.Key, out ItemView view) || view == null)
+                        continue;
+                    BackpackItemInstance item = pair.Value;
+                    bool unlinkedCat = item.Definition != null && item.Definition.type == ItemType.Cat &&
+                                       !controller.HasAdjacentActiveFish(item);
+                    view.SetUnlinkedWarning(unlinkedCat);
+                }
+                EnsureOverlayLayerOrder();
+                gridStructureDirty = false;
+            }
         }
 
         void SyncTray()
@@ -517,6 +538,8 @@ namespace BBads.Backpack
             if (controller == null || trayRoot == null)
                 return;
             IReadOnlyList<BackpackTrayItem> items = controller.TrayItems;
+            if (items.Count == 0 && trayItemViews.Count == 0)
+                return;
             removeIds.Clear();
             foreach (int id in trayItemViews.Keys)
             {
@@ -1076,15 +1099,29 @@ namespace BBads.Backpack
         {
             if (gridItemRoot == null)
                 return;
+            int sibling = 0;
             if (slotUnlockOutlineLayer != null)
-                slotUnlockOutlineLayer.SetSiblingIndex(0);
+            {
+                if (slotUnlockOutlineLayer.GetSiblingIndex() != sibling)
+                    slotUnlockOutlineLayer.SetSiblingIndex(sibling);
+                sibling++;
+            }
             if (dropPreviewLayer != null)
-                dropPreviewLayer.SetSiblingIndex(1);
+            {
+                if (dropPreviewLayer.GetSiblingIndex() != sibling)
+                    dropPreviewLayer.SetSiblingIndex(sibling);
+                sibling++;
+            }
             if (dropGhostLayer != null)
-                dropGhostLayer.SetSiblingIndex(2);
-            if (chargeLinkLayer != null)
+            {
+                if (dropGhostLayer.GetSiblingIndex() != sibling)
+                    dropGhostLayer.SetSiblingIndex(sibling);
+            }
+            int lastIndex = gridItemRoot.childCount - 1;
+            if (chargeLinkLayer != null && chargeLinkLayer.GetSiblingIndex() != lastIndex)
                 chargeLinkLayer.SetAsLastSibling();
-            if (draggedView != null && draggedView.RectTransform.parent == gridItemRoot)
+            if (draggedView != null && draggedView.RectTransform.parent == gridItemRoot &&
+                draggedView.RectTransform.GetSiblingIndex() != gridItemRoot.childCount - 1)
                 draggedView.RectTransform.SetAsLastSibling();
         }
 

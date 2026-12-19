@@ -352,5 +352,103 @@ namespace Test.Application.Tests
                 BBadsHazardKind.ThunderStorm
             }));
         }
+
+        [Test]
+        public void GetStageCounterHintCoversAllSixHazardsAndBossStages()
+        {
+            Assert.That(BBadsCampaignRules.GetStageCounterHint(null), Is.EqualTo(string.Empty));
+
+            var expectedStages = new[]
+            {
+                (Hazard: BBadsHazardKind.None, Stage: BBadsCampaignRules.GetStage(1), Keyword: "Clear Skies"),
+                (Hazard: BBadsHazardKind.FrostMist, Stage: BBadsCampaignRules.GetStage(6), Keyword: "Tide Charge"),
+                (Hazard: BBadsHazardKind.IronFortification, Stage: BBadsCampaignRules.GetStage(4), Keyword: "Storm Volley"),
+                (Hazard: BBadsHazardKind.FrenzySwarm, Stage: BBadsCampaignRules.GetStage(3), Keyword: "Iron Bastion"),
+                (Hazard: BBadsHazardKind.VenomSpore, Stage: BBadsCampaignRules.GetStage(8), Keyword: "Venom"),
+                (Hazard: BBadsHazardKind.ThunderStorm, Stage: BBadsCampaignRules.GetStage(11), Keyword: "Thunder Storm")
+            };
+
+            var hints = new HashSet<string>(StringComparer.Ordinal);
+            for (int i = 0; i < expectedStages.Length; i++)
+            {
+                var entry = expectedStages[i];
+                Assert.That(entry.Stage.Hazard, Is.EqualTo(entry.Hazard));
+                Assert.That(entry.Stage.IsBossStage, Is.False);
+
+                string hint = BBadsCampaignRules.GetStageCounterHint(entry.Stage);
+                Assert.That(hint, Is.Not.Null.And.Not.Empty);
+                Assert.That(hint, Does.Not.Contain("\n"));
+                Assert.That(hint, Does.Contain(entry.Keyword));
+                hints.Add(hint);
+            }
+
+            Assert.That(hints.Count, Is.EqualTo(expectedStages.Length), "Each hazard kind should have a distinct counter hint.");
+
+            BBadsStageDefinition bossStage = BBadsCampaignRules.GetStage(10);
+            Assert.That(bossStage.IsBossStage, Is.True);
+            string bossHint = BBadsCampaignRules.GetStageCounterHint(bossStage);
+            Assert.That(bossHint, Does.Contain("Frost Mist"));
+            Assert.That(bossHint, Does.Contain("Boss"));
+            Assert.That(bossHint, Does.Not.Contain("\n"));
+        }
+
+        [Test]
+        public void EvaluateShopRecommendationCoversMergeReadySynergyBreakpointDuplicateOfferAndFallback()
+        {
+            // 1. Fresh run with empty inventory recommends expanding bag or buying an affordable offer.
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(startStage: 1, seed: 2026u);
+            string initialHint = session.EvaluateShopRecommendation(out int initialSlot);
+            Assert.That(initialHint, Does.StartWith("Expand Bag (+2) or buy "));
+            Assert.That(initialSlot, Is.GreaterThanOrEqualTo(0));
+            Assert.That(initialSlot, Is.LessThan(BBadsCampaignRules.ShopSlotCount));
+
+            // 2. Duplicate-offer Tier 2 merge case: own 1 copy in reserve (0 active synergies so breakpoint does not preempt).
+            BBadsShopOffer offer0 = session.Shop.Offers[0];
+            BBadsShopItemDefinition def0 = BBadsCampaignRules.GetShopItem(offer0.ItemId);
+            Assert.That(session.TryGrantBonusItem(offer0.ItemId, toReserve: true, out _, out _), Is.True);
+            string duplicateHint = session.EvaluateShopRecommendation(out int duplicateSlot);
+            Assert.That(duplicateHint, Is.EqualTo("Buy " + def0.DisplayName + " for a Tier 2 merge!"));
+            Assert.That(duplicateSlot, Is.EqualTo(offer0.SlotIndex));
+
+            // 3. Synergy-breakpoint case: move item into active bag so owning 1 active piece lets shop complete 2pc!
+            Assert.That(session.TryMoveItemBetweenBagAndReserve(session.Inventory[0].InstanceId, toReserve: false, out _), Is.True);
+            string synergyHint = session.EvaluateShopRecommendation(out int synergySlot);
+            Assert.That(synergyHint, Does.StartWith("Buy "));
+            Assert.That(synergyHint, Does.Contain(" to unlock "));
+            Assert.That(synergyHint, Does.Contain("2pc!"));
+            Assert.That(synergySlot, Is.GreaterThanOrEqualTo(0));
+            Assert.That(synergySlot, Is.LessThan(BBadsCampaignRules.ShopSlotCount));
+
+            // 4. Merge-ready case: grant a second copy of the same Tier 1 item -> Priority 1 overrides shop offers.
+            Assert.That(session.TryGrantBonusItem(offer0.ItemId, toReserve: true, out _, out _), Is.True);
+            string mergeHint = session.EvaluateShopRecommendation(out int mergeSlot);
+            Assert.That(mergeHint, Is.EqualTo("Merge Ready! Click Auto-Merge"));
+            Assert.That(mergeSlot, Is.EqualTo(-1));
+
+            // 5. Fallback when broke after merging & spending all gold -> Ready to Deploy!
+            Assert.That(session.AutoMergeAll(), Is.EqualTo(1));
+            int safety = 0;
+            while (safety++ < 24)
+            {
+                bool spent = false;
+                for (int i = 0; i < session.Shop.Offers.Count; i++)
+                {
+                    if (session.TryBuyOffer(i, toReserve: false, out _, out _))
+                    {
+                        spent = true;
+                        break;
+                    }
+                }
+                if (!spent && !session.TryExpandBag(out _) && !session.TryRefreshShop(out _))
+                {
+                    break;
+                }
+            }
+            session.AutoMergeAll();
+            string deployHint = session.EvaluateShopRecommendation(out int deploySlot);
+            Assert.That(deployHint, Is.EqualTo("Ready to Deploy!"));
+            Assert.That(deploySlot, Is.EqualTo(-1));
+        }
     }
 }

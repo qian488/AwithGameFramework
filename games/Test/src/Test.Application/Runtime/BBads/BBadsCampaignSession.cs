@@ -927,6 +927,219 @@ namespace Test.Application.BBads
             return new BBadsUnitCombatModifiers(attackMultiplier, healthMultiplier, armor, chargeRate);
         }
 
+        public string EvaluateShopRecommendation(out int recommendedOfferSlot)
+        {
+            recommendedOfferSlot = -1;
+            if (!HasActiveRun || !InIntermission)
+            {
+                return "Ready to Deploy!";
+            }
+
+            // Priority 1: Mergeable duplicates already owned.
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                BBadsOwnedItem first = inventory[i];
+                if (first.EvolutionTier >= BBadsCampaignRules.MaxEvolutionTier)
+                {
+                    continue;
+                }
+
+                for (int j = i + 1; j < inventory.Count; j++)
+                {
+                    if (BBadsCampaignRules.CanMergeEvolution(first, inventory[j]))
+                    {
+                        return "Merge Ready! Click Auto-Merge";
+                    }
+                }
+            }
+
+            if (shop == null || shop.Offers == null || shop.Offers.Count == 0)
+            {
+                return "Ready to Deploy!";
+            }
+
+            int usedBagSlots = UsedBagSlots;
+            int bagCapacity = BagCapacity;
+
+            // Priority 2: Shop offer that completes a 2 / 4 / 6 synergy breakpoint.
+            int bestSynergySlot = -1;
+            int bestSynergyTier = 0;
+            BBadsSynergyTag bestSynergyTag = default;
+            BBadsShopItemDefinition bestSynergyDef = null;
+
+            for (int i = 0; i < shop.Offers.Count; i++)
+            {
+                BBadsShopOffer offer = shop.Offers[i];
+                if (offer == null || offer.IsPurchased || Gold < offer.Cost)
+                {
+                    continue;
+                }
+
+                if (!BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition def))
+                {
+                    continue;
+                }
+
+                if (usedBagSlots + def.SlotSize > bagCapacity)
+                {
+                    continue;
+                }
+
+                ConsiderSynergyBreakpoint(offer.SlotIndex, def, def.PrimarySynergy,
+                    ref bestSynergySlot, ref bestSynergyTier, ref bestSynergyTag, ref bestSynergyDef);
+                if (def.SecondarySynergy.HasValue && def.SecondarySynergy.Value != def.PrimarySynergy)
+                {
+                    ConsiderSynergyBreakpoint(offer.SlotIndex, def, def.SecondarySynergy.Value,
+                        ref bestSynergySlot, ref bestSynergyTier, ref bestSynergyTag, ref bestSynergyDef);
+                }
+            }
+
+            if (bestSynergySlot >= 0 && bestSynergyDef != null)
+            {
+                recommendedOfferSlot = bestSynergySlot;
+                return string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Buy {0} to unlock {1} {2}pc!",
+                    bestSynergyDef.DisplayName,
+                    BBadsCampaignRules.GetSynergyDisplayName(bestSynergyTag),
+                    bestSynergyTier);
+            }
+
+            // Priority 3: Shop offer matching an owned Tier 1 item for a Tier 2 merge.
+            for (int i = 0; i < shop.Offers.Count; i++)
+            {
+                BBadsShopOffer offer = shop.Offers[i];
+                if (offer == null || offer.IsPurchased || Gold < offer.Cost)
+                {
+                    continue;
+                }
+
+                if (!BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition def))
+                {
+                    continue;
+                }
+
+                if (usedBagSlots + def.SlotSize > bagCapacity)
+                {
+                    continue;
+                }
+
+                if (HasOwnedTierOneCopy(def.Id))
+                {
+                    recommendedOfferSlot = offer.SlotIndex;
+                    return string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Buy {0} for a Tier 2 merge!",
+                        def.DisplayName);
+                }
+            }
+
+            // Priority 4: Expand bag or pick best affordable offer, otherwise ready to deploy.
+            int bestBuySlot = -1;
+            int bestBuyRarity = -1;
+            BBadsShopItemDefinition bestBuyDef = null;
+
+            for (int i = 0; i < shop.Offers.Count; i++)
+            {
+                BBadsShopOffer offer = shop.Offers[i];
+                if (offer == null || offer.IsPurchased || Gold < offer.Cost)
+                {
+                    continue;
+                }
+
+                if (!BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition def))
+                {
+                    continue;
+                }
+
+                if (usedBagSlots + def.SlotSize > bagCapacity)
+                {
+                    continue;
+                }
+
+                if (def.Rarity > bestBuyRarity)
+                {
+                    bestBuyRarity = def.Rarity;
+                    bestBuySlot = offer.SlotIndex;
+                    bestBuyDef = def;
+                }
+            }
+
+            int expandCost = GetCurrentExpandBagCost();
+            bool canExpand = expandCost >= 0 && Gold >= expandCost;
+
+            if (canExpand && bestBuyDef != null)
+            {
+                recommendedOfferSlot = bestBuySlot;
+                return string.Format(CultureInfo.InvariantCulture, "Expand Bag (+2) or buy {0}", bestBuyDef.DisplayName);
+            }
+
+            if (bestBuyDef != null)
+            {
+                recommendedOfferSlot = bestBuySlot;
+                return string.Format(CultureInfo.InvariantCulture, "Buy {0} or Ready to Deploy!", bestBuyDef.DisplayName);
+            }
+
+            if (canExpand)
+            {
+                return "Expand Bag (+2) or Ready to Deploy!";
+            }
+
+            return "Ready to Deploy!";
+        }
+
+        private void ConsiderSynergyBreakpoint(
+            int slotIndex,
+            BBadsShopItemDefinition def,
+            BBadsSynergyTag tag,
+            ref int bestSlot,
+            ref int bestTier,
+            ref BBadsSynergyTag bestTag,
+            ref BBadsShopItemDefinition bestDef)
+        {
+            int currentCount = GetActiveSynergyCount(tag);
+            int nextCount = currentCount + 1;
+            if (nextCount != 2 && nextCount != 4 && nextCount != 6)
+            {
+                return;
+            }
+
+            if (nextCount > bestTier)
+            {
+                bestTier = nextCount;
+                bestSlot = slotIndex;
+                bestTag = tag;
+                bestDef = def;
+            }
+        }
+
+        private int GetActiveSynergyCount(BBadsSynergyTag tag)
+        {
+            for (int i = 0; i < activeSynergies.Count; i++)
+            {
+                if (activeSynergies[i].Synergy == tag)
+                {
+                    return activeSynergies[i].ActiveCount;
+                }
+            }
+
+            return 0;
+        }
+
+        private bool HasOwnedTierOneCopy(string itemId)
+        {
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                BBadsOwnedItem owned = inventory[i];
+                if (owned.EvolutionTier == 1 && string.Equals(owned.ItemId, itemId, StringComparison.OrdinalIgnoreCase))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static BBadsHazardKind ResolveHazardKind(string effectId) => effectId switch
         {
             FrostMistEffectId => BBadsHazardKind.FrostMist,
