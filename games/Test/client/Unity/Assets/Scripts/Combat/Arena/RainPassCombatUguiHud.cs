@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Gameplay.Effects;
 using AwithGameFrame.Unity.Audio;
@@ -43,19 +44,26 @@ namespace Test.Client.Combat
         private readonly Action onEncounterPrimary;
         private readonly Action onLeaveAdventure;
         private readonly Action onSkipDefensePractice;
+        private readonly Func<bool> canShortcutToBoss;
+        private readonly Action onShortcutToBoss;
         private readonly Font font;
         private readonly UnityUiSoundPlayer uiSound;
         private readonly Dictionary<string, Sprite> charmIconCache = new Dictionary<string, Sprite>(StringComparer.Ordinal);
+        private readonly StringBuilder challengeBadgeBuilder = new StringBuilder(64);
 
         private GameObject canvasRoot;
         private GameObject ownedEventSystem;
         private RectTransform safeAreaRoot;
 
         // Top-Left Region Header
+        private RectTransform regionHeaderPanel;
         private Text regionTitleText;
         private Text regionSubtitleText;
         private Text objectiveText;
         private Text progressMetaText;
+        private GameObject challengeBadgeRoot;
+        private Image challengeBadgeBg;
+        private Text challengeBadgeText;
 
         // Top-Center Boss / Target Multi-Phase Bar
         private GameObject bossPanel;
@@ -128,6 +136,8 @@ namespace Test.Client.Combat
         private GameObject encounterMenuRoot;
         private Text encounterTitle;
         private Text encounterDetail;
+        private GameObject encounterPerformanceRoot;
+        private Text encounterPerformanceText;
         private Text encounterSaveStatus;
         private Button encounterPrimary;
         private Text encounterPrimaryLabel;
@@ -139,6 +149,8 @@ namespace Test.Client.Combat
         private Text drawerToggleLabel;
         private Button drawerToggle;
         private Button closeDrawerButton;
+        private Button shortcutButton;
+        private Text shortcutButtonLabel;
         private GameObject drawerOverlayRoot;
         private Text drawerHeaderMetaText;
         private Text drawerStatsSummaryText;
@@ -162,7 +174,9 @@ namespace Test.Client.Combat
             Action loadoutChangedCallback,
             Action encounterPrimaryCallback,
             Action leaveAdventureCallback,
-            Action skipDefensePracticeCallback)
+            Action skipDefensePracticeCallback,
+            Func<bool> canShortcutToBossCallback,
+            Action shortcutToBossCallback)
         {
             adventure = adventureSession ?? throw new ArgumentNullException(nameof(adventureSession));
             onRegionSelected = regionSelectedCallback;
@@ -170,6 +184,8 @@ namespace Test.Client.Combat
             onEncounterPrimary = encounterPrimaryCallback;
             onLeaveAdventure = leaveAdventureCallback;
             onSkipDefensePractice = skipDefensePracticeCallback;
+            canShortcutToBoss = canShortcutToBossCallback;
+            onShortcutToBoss = shortcutToBossCallback;
             font = ResolveFont();
             uiSound = new UnityUiSoundPlayer(owner);
 
@@ -300,9 +316,12 @@ namespace Test.Client.Combat
             if (drawerOpen) RefreshDrawer();
         }
 
-        internal void RefreshEncounterMenu(RunStatus status, AdventurePracticeStage practice, AdventureClearSummary clear,
+        internal void RefreshEncounterMenu(CombatRun run, AdventureClearSummary clear,
             bool saving, bool saveFailed, bool hosted)
         {
+            if (run == null) return;
+            RunStatus status = run.Status;
+            AdventurePracticeStage practice = run.PracticeStage;
             bool practiceComplete = practice == AdventurePracticeStage.Complete;
             bool show = practiceComplete || status is RunStatus.Paused or RunStatus.Defeated or RunStatus.Victory;
             if (!show)
@@ -321,6 +340,20 @@ namespace Test.Client.Combat
             skipDefensePractice.gameObject.SetActive(status == RunStatus.Paused &&
                 practice is AdventurePracticeStage.Guard or AdventurePracticeStage.Dodge);
             encounterSaveStatus.text = saving ? "Saving adventure progress…" : saveFailed ? "Adventure progress could not be saved." : "";
+
+            bool showPerformance = !practiceComplete && status is RunStatus.Defeated or RunStatus.Victory;
+            encounterPerformanceRoot.SetActive(showPerformance);
+            if (showPerformance)
+            {
+                string rank = RainPassAdventureRules.EvaluateCombatRank(
+                    run.RunDeflectCount, run.RunFinishCount, run.RunBowInterruptCount, run.RunDamageTaken);
+                SetText(encounterPerformanceText,
+                    $"Rank {rank}  |  Deflects: {run.RunDeflectCount}  |  Finishes: {run.RunFinishCount}  |  Bow Interrupts: {run.RunBowInterruptCount}  |  Dmg Taken: {run.RunDamageTaken}");
+                encounterPerformanceText.color = rank == "S" ? AmberColor
+                    : rank == "A" ? AccentColor
+                    : rank == "B" ? InkColor
+                    : new Color(0.95f, 0.56f, 0.43f, 1f);
+            }
 
             switch (status)
             {
@@ -415,8 +448,7 @@ namespace Test.Client.Combat
             var scaler = canvasRoot.GetComponent<CanvasScaler>();
             scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
             scaler.referenceResolution = new Vector2(1280f, 720f);
-            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.MatchWidthOrHeight;
-            scaler.matchWidthOrHeight = 0.5f;
+            scaler.screenMatchMode = CanvasScaler.ScreenMatchMode.Expand;
 
             var safeNode = new GameObject("SafeArea", typeof(RectTransform), typeof(UnitySafeAreaFitter));
             safeNode.transform.SetParent(canvasRoot.transform, false);
@@ -493,6 +525,7 @@ namespace Test.Client.Combat
             RectTransform panel = CreatePanel(safeAreaRoot, "Region Header", ElevatedColor,
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
                 new Vector2(18f, -18f), new Vector2(332f, 108f));
+            regionHeaderPanel = panel;
 
             RectTransform accent = CreatePanel(panel, "Accent", AmberColor,
                 new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
@@ -508,6 +541,19 @@ namespace Test.Client.Combat
                 TextAnchor.MiddleLeft, new Vector2(14f, -57f), new Vector2(306f, 22f), new Vector2(0f, 1f));
             progressMetaText = CreateText(panel, "Meta", "CAMPFIRE RK.0  ·  0 SEALS  ·  NG+0", 11, FontStyle.Bold, AccentColor,
                 TextAnchor.MiddleLeft, new Vector2(14f, -83f), new Vector2(306f, 18f), new Vector2(0f, 1f));
+
+            RectTransform challengeBadge = CreatePanel(panel, "Challenge Badge", new Color(0.28f, 0.14f, 0.07f, 0.94f),
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(14f, -106f), new Vector2(306f, 20f));
+            challengeBadgeBg = challengeBadge.GetComponent<Image>();
+            challengeBadgeBg.raycastTarget = false;
+            challengeBadgeRoot = challengeBadge.gameObject;
+            challengeBadgeText = CreateText(challengeBadge, "Challenge Badge Text", "", 10, FontStyle.Bold, AmberColor,
+                TextAnchor.MiddleLeft, new Vector2(6f, 0f), new Vector2(294f, 20f), new Vector2(0f, 0.5f));
+            challengeBadgeText.resizeTextForBestFit = true;
+            challengeBadgeText.resizeTextMinSize = 8;
+            challengeBadgeText.resizeTextMaxSize = 10;
+            challengeBadgeRoot.SetActive(false);
         }
 
         private void BuildTopCenterBossBar()
@@ -802,7 +848,13 @@ namespace Test.Client.Combat
             topBar.offsetMax = Vector2.zero;
 
             CreateText(modal, "Drawer Title", "CAMPFIRE & CHARMS", 23, FontStyle.Bold, InkColor,
-                TextAnchor.MiddleLeft, new Vector2(22f, -12f), new Vector2(320f, 30f), new Vector2(0f, 1f));
+                TextAnchor.MiddleLeft, new Vector2(22f, -12f), new Vector2(262f, 30f), new Vector2(0f, 1f));
+
+            shortcutButton = CreateButton(modal, "Rain Pass Shortcut Button", "SHORTCUT TO BOSS",
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(292f, -14f), new Vector2(218f, 34f), 12, HandleShortcutToBoss, out shortcutButtonLabel);
+            shortcutButtonLabel.color = AmberColor;
+            shortcutButton.gameObject.SetActive(false);
 
             upgradeCampfireButton = CreateButton(modal, "Upgrade Campfire", "KINDLE (+1 RANK)",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
@@ -897,20 +949,33 @@ namespace Test.Client.Combat
             var center = new Vector2(0.5f, 0.5f);
             var top = new Vector2(0.5f, 1f);
             RectTransform panel = CreatePanel(scrim, "Encounter Panel", ElevatedColor, center, center, center,
-                Vector2.zero, new Vector2(540f, 270f));
+                Vector2.zero, new Vector2(620f, 312f));
             CreatePanel(panel, "Accent", AmberColor, Vector2.up, Vector2.one, top, Vector2.zero, new Vector2(0f, 3f));
             encounterTitle = CreateText(panel, "Encounter Heading", "", 27, FontStyle.Bold, InkColor,
-                TextAnchor.MiddleCenter, new Vector2(0f, -20f), new Vector2(492f, 39f), top);
+                TextAnchor.MiddleCenter, new Vector2(0f, -18f), new Vector2(576f, 38f), top);
             encounterDetail = CreateText(panel, "Encounter Summary", "", 16, FontStyle.Normal, MutedColor,
-                TextAnchor.MiddleCenter, new Vector2(0f, -64f), new Vector2(488f, 52f), top);
+                TextAnchor.MiddleCenter, new Vector2(0f, -60f), new Vector2(576f, 48f), top);
+            encounterDetail.horizontalOverflow = HorizontalWrapMode.Wrap;
+
+            RectTransform perfStrip = CreatePanel(panel, "Encounter Performance", SurfaceColor,
+                top, top, top, new Vector2(0f, -114f), new Vector2(576f, 32f));
+            perfStrip.GetComponent<Image>().raycastTarget = false;
+            encounterPerformanceRoot = perfStrip.gameObject;
+            encounterPerformanceText = CreateText(perfStrip, "Encounter Performance Text", "", 12, FontStyle.Bold, AmberColor,
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(556f, 26f), center);
+            encounterPerformanceText.resizeTextForBestFit = true;
+            encounterPerformanceText.resizeTextMinSize = 10;
+            encounterPerformanceText.resizeTextMaxSize = 13;
+            encounterPerformanceRoot.SetActive(false);
+
             encounterSaveStatus = CreateText(panel, "Adventure Save Status", "", 13, FontStyle.Bold, AmberColor,
-                TextAnchor.MiddleCenter, new Vector2(0f, -127f), new Vector2(488f, 22f), top);
+                TextAnchor.MiddleCenter, new Vector2(0f, -154f), new Vector2(576f, 22f), top);
             encounterPrimary = CreateButton(panel, "Rain Pass Adventure Primary", "", top, top, top,
-                new Vector2(-137f, -158f), new Vector2(246f, 42f), 14, onEncounterPrimary, out encounterPrimaryLabel);
+                new Vector2(-145f, -186f), new Vector2(270f, 42f), 14, onEncounterPrimary, out encounterPrimaryLabel);
             encounterBack = CreateButton(panel, "Rain Pass Adventure Back", "", top, top, top,
-                new Vector2(137f, -158f), new Vector2(246f, 42f), 14, onLeaveAdventure, out encounterBackLabel);
+                new Vector2(145f, -186f), new Vector2(270f, 42f), 14, onLeaveAdventure, out encounterBackLabel);
             skipDefensePractice = CreateButton(panel, "Rain Pass Skip Defense Practice", "Skip defense practice", top, top, top,
-                new Vector2(0f, -210f), new Vector2(246f, 36f), 14, onSkipDefensePractice, out _);
+                new Vector2(0f, -240f), new Vector2(270f, 36f), 14, onSkipDefensePractice, out _);
             encounterMenuRoot.SetActive(false);
         }
 
@@ -925,6 +990,8 @@ namespace Test.Client.Combat
                     ? "Hold RMB / LB to block an incoming strike." : "Press Space / X near the end of the windup.");
                 SetText(progressMetaText, run.PracticeStage == AdventurePracticeStage.Guard
                     ? "1 / 2   ·   BLOCK  ·  NO DAMAGE" : "2 / 2   ·   DODGE  ·  NO DAMAGE");
+                challengeBadgeRoot.SetActive(false);
+                regionHeaderPanel.sizeDelta = new Vector2(332f, 108f);
                 return;
             }
 
@@ -943,6 +1010,33 @@ namespace Test.Client.Combat
                 SetText(objectiveText, region.Subtitle);
 
             SetText(progressMetaText, $"CAMPFIRE RK.{adventure.CampfireRank}  ·  {adventure.Seals} SEALS  ·  CHARMS {adventure.UsedCharmSlots}/{adventure.CharmSlotBudget}  ·  NG+{adventure.NgPlusTier}");
+
+            bool showChallenge = adventure.NgPlusTier > 0 || adventure.ActiveAffixes.Count > 0;
+            challengeBadgeRoot.SetActive(showChallenge);
+            regionHeaderPanel.sizeDelta = new Vector2(332f, showChallenge ? 134f : 108f);
+            if (showChallenge)
+            {
+                challengeBadgeBuilder.Clear();
+                if (adventure.NgPlusTier > 0)
+                {
+                    challengeBadgeBuilder.Append("NG+");
+                    challengeBadgeBuilder.Append(adventure.NgPlusTier);
+                }
+                IReadOnlyList<ChallengeAffixId> affixes = adventure.ActiveAffixes;
+                for (int i = 0; i < affixes.Count; i++)
+                {
+                    if (challengeBadgeBuilder.Length > 0) challengeBadgeBuilder.Append(" · ");
+                    challengeBadgeBuilder.Append(RainPassAdventureRules.GetAffix(affixes[i]).Name.ToUpperInvariant());
+                }
+                SetText(challengeBadgeText, challengeBadgeBuilder.ToString());
+                bool crimson = adventure.NgPlusTier > 0 || adventure.IsAffixActive(ChallengeAffixId.IronmanVow) || affixes.Count >= 2;
+                challengeBadgeBg.color = crimson
+                    ? new Color(0.32f, 0.10f, 0.09f, 0.94f)
+                    : new Color(0.26f, 0.16f, 0.06f, 0.94f);
+                challengeBadgeText.color = crimson
+                    ? new Color(1f, 0.62f, 0.42f, 1f)
+                    : AmberColor;
+            }
         }
 
         private void RefreshPlayerBars(CombatRun run, AdventureCombatBalance balance)
@@ -1292,6 +1386,11 @@ namespace Test.Client.Combat
                 $"CAMPFIRE RANK {adventure.CampfireRank}/{RainPassAdventureRules.MaxCampfireRank}  ·  " +
                 $"SEALS: {adventure.Seals}  ·  SLOTS: {adventure.UsedCharmSlots}/{adventure.CharmSlotBudget}  ·  NG+{adventure.NgPlusTier}");
 
+            bool canShortcut = canShortcutToBoss != null && canShortcutToBoss();
+            shortcutButton.gameObject.SetActive(canShortcut);
+            shortcutButton.interactable = canShortcut;
+            if (canShortcut) SetText(shortcutButtonLabel, "SHORTCUT TO BOSS");
+
             bool canUpgrade = adventure.CampfireRank < RainPassAdventureRules.MaxCampfireRank;
             if (canUpgrade)
             {
@@ -1388,6 +1487,11 @@ namespace Test.Client.Combat
             {
                 PlaySound(SoundCancel, 0.60f);
             }
+        }
+
+        private void HandleShortcutToBoss()
+        {
+            onShortcutToBoss?.Invoke();
         }
 
         private void HandleAscendNgPlus()

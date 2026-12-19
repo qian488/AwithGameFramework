@@ -270,6 +270,122 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator AdventureShortcutJumpsDirectlyToBossArenaWithZeroAudioLeaks()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassShortcut-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            Assert.That(saved.HasShortcut(AdventureRegionId.CedarOutskirts), Is.True);
+            Assert.That(saved.TryToggleAffix(ChallengeAffixId.TempestWind), Is.True);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                int baselineAudioSources = showcase.GetComponentsInChildren<AudioSource>(true).Length;
+
+                Assert.That(showcase.StartAdventure(), Is.True);
+                yield return null;
+                Assert.That(showcase.ActiveAdventureRegion, Is.EqualTo(AdventureRegionId.CedarOutskirts));
+                Assert.That(showcase.Run.Encounter, Is.EqualTo(Encounter.Courtyard));
+
+                // Open Campfire drawer and verify the unlocked shortcut button is exposed without overlap.
+                var drawerToggle = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Campfire Drawer Toggle");
+                drawerToggle.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                var shortcutButton = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Rain Pass Shortcut Button");
+                Assert.That(shortcutButton.gameObject.activeInHierarchy, Is.True);
+                Assert.That(shortcutButton.interactable, Is.True);
+
+                var allRects = showcase.GetComponentsInChildren<RectTransform>(true);
+                RectTransform shortcutRect = (RectTransform)shortcutButton.transform;
+                RectTransform drawerMeta = allRects.Single(rt => rt.name == "Drawer Meta");
+                RectTransform upgradeBtn = allRects.Single(rt => rt.name == "Upgrade Campfire");
+                Assert.That(RectsOverlap(shortcutRect, drawerMeta), Is.False,
+                    "Expected Shortcut button and Drawer Meta not to overlap.");
+                Assert.That(RectsOverlap(shortcutRect, upgradeBtn), Is.False,
+                    "Expected Shortcut button and Upgrade Campfire button not to overlap.");
+
+                // Trigger the shortcut to jump directly into Encounter.Gate with the Boss active.
+                shortcutButton.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                CombatRun run = showcase.Run;
+                Assert.That(shortcutButton.gameObject.activeInHierarchy, Is.False, "Shortcut click should close the Campfire drawer.");
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Fighting));
+                Assert.That(run.Count, Is.EqualTo(2));
+                Assert.That(run.View(1).IsBoss, Is.True);
+                Assert.That(run.View(1).Vitality.Alive, Is.True);
+
+                Text bannerHeading = showcase.GetComponentsInChildren<Text>(true)
+                    .Single(t => t.name == "Banner Heading");
+                StringAssert.Contains("MOSSY MILL GATE", bannerHeading.text);
+                StringAssert.Contains("SHORTCUT TO BOSS", bannerHeading.text);
+
+                // Verify active challenge affix badge in Top-Left header does not collide with Top-Center Boss bar.
+                RectTransform regionHeader = allRects.Single(rt => rt.name == "Region Header");
+                RectTransform bossBar = allRects.Single(rt => rt.name == "Boss Bar Panel");
+                Text challengeBadgeText = showcase.GetComponentsInChildren<Text>(true)
+                    .Single(t => t.name == "Challenge Badge Text");
+                Assert.That(challengeBadgeText.gameObject.activeInHierarchy, Is.True);
+                StringAssert.Contains("TEMPEST WIND", challengeBadgeText.text);
+                Assert.That(RectsOverlap(regionHeader, bossBar), Is.False,
+                    "Expected Top-Left Region Header with Challenge Badge not to collide with Top-Center Boss Bar.");
+
+                // Clear Boss and verify Combat Performance Breakdown renders cleanly without overlap in the Victory modal.
+                Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Victory));
+
+                var primaryBtn = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Rain Pass Adventure Primary");
+                yield return AwaitAdventure(() => primaryBtn.gameObject.activeInHierarchy && primaryBtn.interactable);
+                Canvas.ForceUpdateCanvases();
+
+                RectTransform perfRect = allRects.Single(rt => rt.name == "Encounter Performance");
+                RectTransform summaryRect = allRects.Single(rt => rt.name == "Encounter Summary");
+                Text perfText = perfRect.GetComponentInChildren<Text>(true);
+                Assert.That(perfRect.gameObject.activeInHierarchy, Is.True);
+                StringAssert.Contains("Rank ", perfText.text);
+                StringAssert.Contains("Deflects:", perfText.text);
+                StringAssert.Contains("Finishes:", perfText.text);
+                StringAssert.Contains("Bow Interrupts:", perfText.text);
+                StringAssert.Contains("Dmg Taken:", perfText.text);
+                Assert.That(RectsOverlap(perfRect, summaryRect), Is.False,
+                    "Expected Combat Performance strip and Encounter Summary not to overlap.");
+                Assert.That(RectsOverlap(perfRect, (RectTransform)primaryBtn.transform), Is.False,
+                    "Expected Combat Performance strip and Primary button not to overlap.");
+
+                // Return cleanly to trial selection and confirm zero AudioSource leaks.
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                showcase.ShowTrialSelection();
+                yield return null;
+                Assert.That(showcase.GetComponentsInChildren<AudioSource>(true).Length, Is.EqualTo(baselineAudioSources),
+                    "Returning after shortcut boss encounter leaked AudioSource instances.");
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Unloading CombatShowcase after shortcut test leaked AudioSource instances.");
+        }
+
+        [UnityTest]
         public IEnumerator NewRoutesLoadDistinctNativeLayoutsAndRestoreTheOriginalSelection()
         {
             yield return SceneManager.LoadSceneAsync("CombatShowcase");

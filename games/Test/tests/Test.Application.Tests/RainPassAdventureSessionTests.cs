@@ -487,6 +487,189 @@ namespace Test.Application.Tests
             Assert.That(run.Locked, Is.EqualTo(aliveA));
         }
 
+        [Test]
+        public void EnterGateViaShortcutTransitionsActiveRouteRunAndRejectsInvalidStates()
+        {
+            var session = new RainPassAdventureSession();
+            session.RecordRegionVictory(AdventureRegionId.CedarOutskirts, elapsedTicks: 180);
+
+            var map = CombatMap.ForAdventureRegion(AdventureRegionId.CedarOutskirts);
+            var run = new CombatRun(new StubCombatSpace(), map);
+            session.ApplyToCombatRun(run);
+
+            int rebuilds = 0;
+            run.Rebuilt += () => rebuilds++;
+            run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+            Assert.That(run.Count, Is.EqualTo(4));
+            Assert.That(run.Tick, Is.EqualTo(1));
+
+            // Paused run rejects shortcut
+            run.TogglePause();
+            Assert.That(run.EnterGateViaShortcut(), Is.False);
+            Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+            run.TogglePause();
+
+            // Active Courtyard route run jumps straight to Gate Boss and raises Rebuilt
+            Assert.That(run.EnterGateViaShortcut(), Is.True);
+            Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+            Assert.That(run.Status, Is.EqualTo(RunStatus.Fighting));
+            Assert.That(run.Tick, Is.Zero);
+            Assert.That(run.Count, Is.EqualTo(2));
+            Assert.That(run.View(1).IsBoss, Is.True);
+            Assert.That(run.View(1).Vitality.Alive, Is.True);
+            Assert.That(rebuilds, Is.EqualTo(1));
+
+            // Already in Gate rejects shortcut
+            Assert.That(run.EnterGateViaShortcut(), Is.False);
+            Assert.That(rebuilds, Is.EqualTo(1));
+
+            // Defense practice run rejects shortcut
+            var practiceRun = new CombatRun(new StubCombatSpace(), map, teachDefense: true);
+            Assert.That(practiceRun.PracticeStage, Is.EqualTo(AdventurePracticeStage.Guard));
+            Assert.That(practiceRun.EnterGateViaShortcut(), Is.False);
+            Assert.That(practiceRun.Encounter, Is.EqualTo(Encounter.Practice));
+
+            // Original route in Practice with PracticeStage == None allows shortcut, while Trial rejects it
+            var baseRun = new CombatRun(new StubCombatSpace());
+            Assert.That(baseRun.Encounter, Is.EqualTo(Encounter.Practice));
+            Assert.That(baseRun.PracticeStage, Is.EqualTo(AdventurePracticeStage.None));
+            Assert.That(baseRun.EnterGateViaShortcut(), Is.True);
+            Assert.That(baseRun.Encounter, Is.EqualTo(Encounter.Gate));
+
+            var trialRun = new CombatRun(new StubCombatSpace());
+            trialRun.StartTrial(new TrialOpponent(1, "Duelist", "Trial", 80, 80, 50, new Strike(28, 4, 24, 15, 15, 2.2f, 90f)));
+            Assert.That(trialRun.EnterGateViaShortcut(), Is.False);
+        }
+
+        [Test]
+        public void BowArrowWindupInterruptDealsBonusPostureTracksMetricsAndResetsOnRestart()
+        {
+            // Baseline: hitting an enemy outside windup deals standard bow posture and does not count as an interrupt
+            var readyRun = new CombatRun(new StubCombatSpace { EnableArrowHits = true });
+            bool readySawInterrupt = false;
+            readyRun.Cue += _ => { if (readyRun.LastContactWasBowInterrupt) readySawInterrupt = true; };
+            readyRun.Queue(CombatButtons.EquipBow | CombatButtons.Attack);
+            for (int tick = 0; tick < 40 && readyRun.View(1).Vitality.Posture == 0; tick++)
+                readyRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(readyRun.View(1).Vitality.Posture, Is.EqualTo(BowRules.Shot.Pressure));
+            Assert.That(readyRun.RunBowInterruptCount, Is.Zero);
+            Assert.That(readyRun.LastContactWasBowInterrupt, Is.False);
+            Assert.That(readySawInterrupt, Is.False);
+
+            // Windup interrupt: hitting an enemy during AttackPhase.Windup adds +18 posture and increments RunBowInterruptCount
+            var windupRun = new CombatRun(new StubCombatSpace { EnableArrowHits = true });
+            var cues = new List<(CombatCue Cue, bool Interrupt)>();
+            windupRun.Cue += cue => cues.Add((cue, windupRun.LastContactWasBowInterrupt));
+
+            windupRun.Queue(CombatButtons.EquipBow);
+            windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(windupRun.Weapon, Is.EqualTo(PlayerWeapon.Bow));
+
+            for (int tick = 0; tick < 120 && windupRun.View(1).Phase != AttackPhase.Windup; tick++)
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(windupRun.View(1).Phase, Is.EqualTo(AttackPhase.Windup));
+
+            windupRun.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 40 && windupRun.RunBowInterruptCount == 0; tick++)
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(windupRun.RunBowInterruptCount, Is.EqualTo(1));
+            Assert.That(windupRun.LastContactWasBowInterrupt, Is.True);
+            Assert.That(windupRun.View(1).Vitality.Posture,
+                Is.EqualTo(BowRules.Shot.Pressure + CombatRun.BowInterruptBonusPosture));
+            Assert.That(cues[^1].Cue.IsArrow, Is.True);
+            Assert.That(cues[^1].Cue.Result, Is.EqualTo(ContactResult.Hit));
+            Assert.That(cues[^1].Interrupt, Is.True);
+
+            // Second windup interrupt with posture near limit breaks posture and cancels enemy windup
+            Assert.That(windupRun.ApplyPlayerTechniqueBurst(0, 25, reach: 10f), Is.True);
+            for (int tick = 0; tick < 120 && (windupRun.View(1).Phase == AttackPhase.Windup || windupRun.View(0).Phase != AttackPhase.Ready); tick++)
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            for (int tick = 0; tick < 200 && windupRun.View(1).Phase != AttackPhase.Windup; tick++)
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(windupRun.View(1).Phase, Is.EqualTo(AttackPhase.Windup));
+
+            windupRun.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 40 && windupRun.RunBowInterruptCount == 1; tick++)
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(windupRun.RunBowInterruptCount, Is.EqualTo(2));
+            Assert.That(windupRun.LastContactWasBowInterrupt, Is.True);
+            Assert.That(cues[^1].Cue.Result, Is.EqualTo(ContactResult.Break));
+            Assert.That(windupRun.View(1).Broken, Is.True);
+            Assert.That(windupRun.View(1).Phase, Is.EqualTo(AttackPhase.Ready));
+
+            // Switch to sword and finish the posture-broken foe to verify RunFinishCount
+            for (int tick = 0; tick < 40 && windupRun.Weapon != PlayerWeapon.Sword; tick++)
+            {
+                windupRun.Queue(CombatButtons.EquipSword);
+                windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            }
+            Assert.That(windupRun.Weapon, Is.EqualTo(PlayerWeapon.Sword));
+            windupRun.Queue(CombatButtons.Finish);
+            windupRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(windupRun.RunFinishCount, Is.EqualTo(1));
+            Assert.That(windupRun.LastContactWasBowInterrupt, Is.False);
+
+            // Verify RunDamageTaken and RunDeflectCount tracking plus Restart() reset
+            var metricRun = new CombatRun(new StubCombatSpace { EnableEnemyHits = true });
+            for (int tick = 0; tick < 140 && metricRun.RunDamageTaken == 0; tick++)
+                metricRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(metricRun.RunDamageTaken, Is.GreaterThan(0));
+
+            bool guardQueued = false;
+            for (int tick = 0; tick < 240 && metricRun.RunDeflectCount == 0; tick++)
+            {
+                FighterView enemy = metricRun.View(1);
+                bool deflectWindow = enemy.Phase == AttackPhase.Windup && enemy.PhaseProgress >= 0.85f;
+                if (deflectWindow && !guardQueued)
+                {
+                    metricRun.Queue(CombatButtons.Guard);
+                    guardQueued = true;
+                }
+                else if (enemy.Phase != AttackPhase.Windup)
+                {
+                    guardQueued = false;
+                }
+                metricRun.Step(Vector3.Zero, Vector3.UnitZ, guard: deflectWindow);
+            }
+            Assert.That(metricRun.RunDeflectCount, Is.EqualTo(1));
+
+            metricRun.Restart();
+            Assert.That(metricRun.RunDeflectCount, Is.Zero);
+            Assert.That(metricRun.RunFinishCount, Is.Zero);
+            Assert.That(metricRun.RunBowInterruptCount, Is.Zero);
+            Assert.That(metricRun.RunDamageTaken, Is.Zero);
+            Assert.That(metricRun.LastContactWasBowInterrupt, Is.False);
+        }
+
+        [Test]
+        public void EvaluateCombatRankClassifiesSABCDeterministically()
+        {
+            // S rank: high active mastery with low damage taken
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 3, finishes: 1, bowInterrupts: 1, damageTaken: 0), Is.EqualTo("S"));
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 2, finishes: 1, bowInterrupts: 0, damageTaken: 15), Is.EqualTo("S"));
+
+            // High damage caps an otherwise high score at A rather than S
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 3, finishes: 1, bowInterrupts: 1, damageTaken: 60), Is.EqualTo("A"));
+
+            // A rank: solid deflects/finishes/interrupts
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 2, finishes: 0, bowInterrupts: 0, damageTaken: 20), Is.EqualTo("A"));
+
+            // B rank: clean but low mastery, or moderate damage taken
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0), Is.EqualTo("B"));
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 1, finishes: 0, bowInterrupts: 0, damageTaken: 40), Is.EqualTo("B"));
+
+            // C rank: heavy damage taken with little active counterplay
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 100), Is.EqualTo("C"));
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(deflects: 1, finishes: 0, bowInterrupts: 0, damageTaken: 90), Is.EqualTo("C"));
+
+            // Negative inputs clamp safely to zero
+            Assert.That(RainPassAdventureRules.EvaluateCombatRank(-5, -2, -1, -50), Is.EqualTo("B"));
+        }
+
         private sealed class SpreadStubCombatSpace : ICombatSpace
         {
             private Vector3[] positions = Array.Empty<Vector3>();
@@ -515,6 +698,7 @@ namespace Test.Application.Tests
             private Vector3[] positions = Array.Empty<Vector3>();
 
             public bool EnableEnemyHits { get; set; }
+            public bool EnableArrowHits { get; set; }
 
             public void Reset(Encounter encounter, int actorCount)
             {
@@ -532,6 +716,11 @@ namespace Test.Application.Tests
             }
             public bool TraceArrow(Vector3 from, Vector3 to, out int target)
             {
+                if (EnableArrowHits && positions.Length > 1)
+                {
+                    target = 1;
+                    return true;
+                }
                 target = 0;
                 return false;
             }

@@ -114,7 +114,8 @@ namespace Test.Client.Combat
             if (this == null) return;
 
             uguiHud = new RainPassCombatUguiHud(transform, adventure, SelectAdventureRegion, OnAdventureLoadoutChanged,
-                HandleAdventurePrimaryAction, LeaveAdventure, EndDefensePractice);
+                HandleAdventurePrimaryAction, LeaveAdventure, EndDefensePractice, CanUseAdventureShortcut,
+                EnterAdventureShortcutToBoss);
         }
 
         private void UpdateAdventure(float delta)
@@ -168,7 +169,7 @@ namespace Test.Client.Combat
         private void RefreshAdventureHud(float delta)
         {
             uguiHud.Refresh(run, space, lens, Time.unscaledTime < noticeUntil ? notice : "", noticeColor, delta);
-            uguiHud.RefreshEncounterMenu(run.Status, run.PracticeStage, adventureClear, !adventureSave.IsCompleted,
+            uguiHud.RefreshEncounterMenu(run, adventureClear, !adventureSave.IsCompleted,
                 adventureSaveFailed, returnToHub != null);
         }
 
@@ -196,6 +197,33 @@ namespace Test.Client.Combat
             if (!adventureActive || !adventure.TrySelectRegion(regionId)) return;
             OpenAdventureRegion(regionId);
             SaveAdventureProgress();
+        }
+
+        private bool CanUseAdventureShortcut()
+        {
+            return adventureActive && adventure != null && run != null &&
+                adventure.HasShortcut(adventure.CurrentRegion) &&
+                run.Encounter != Encounter.Gate &&
+                run.Encounter != Encounter.Cleared &&
+                run.PracticeStage == AdventurePracticeStage.None &&
+                run.TrialOpponent == null &&
+                (run.Status == RunStatus.Fighting || run.Status == RunStatus.Proceed);
+        }
+
+        private void EnterAdventureShortcutToBoss()
+        {
+            if (!CanUseAdventureShortcut()) return;
+            uguiHud?.SetDrawerOpen(false);
+            ResetAdventureEncounter();
+            adventure.ApplyToCombatRun(run);
+            if (!run.EnterGateViaShortcut()) return;
+            AdventureRegionSpec region = RainPassAdventureRules.GetRegion(adventure.CurrentRegion);
+            uguiHud?.ShowTitleBanner(
+                $"{region.ShortcutName.ToUpperInvariant()} · SHORTCUT TO BOSS",
+                $"{region.BossName.ToUpperInvariant()}  ·  CHAPTER {region.ChapterNumber} BOSS",
+                new Color(0.95f, 0.72f, 0.34f, 1f),
+                2.8f);
+            uguiHud?.PlaySound(RainPassCombatUguiHud.SoundConfirm, 0.76f);
         }
 
         private void OnAdventureLoadoutChanged()
@@ -1003,19 +1031,23 @@ namespace Test.Client.Combat
             audio.Cue(cue, run, space);
 
             bool deflect = cue.Result == ContactResult.Deflect;
+            bool bowInterrupt = cue.IsArrow && cue.Attacker == 0 && run.LastContactWasBowInterrupt;
             bool playerTarget = cue.Target == 0;
             if (playerTarget && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Fall))
                 uguiHud?.TriggerDamageVignette(cue.Result == ContactResult.Hit ? 0.68f : 0.90f);
             if ((cue.Attacker == 0 && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish || cue.Result == ContactResult.Fall)) ||
                 (deflect && playerTarget))
             {
-                Color hitColor = deflect || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish
+                Color hitColor = deflect || bowInterrupt || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish
                     ? new Color(1f, 0.84f, 0.38f, 1f)
                     : Color.white;
-                uguiHud?.TriggerHitConfirm(hitColor, deflect ? 0.22f : 0.16f);
+                uguiHud?.TriggerHitConfirm(hitColor, deflect || bowInterrupt ? 0.22f : 0.16f);
             }
+            if (bowInterrupt && cue.Target > 0 && cue.Target < run.Count)
+                effects?.TriggerShockwave(space.Fighter(cue.Target).Focus, new Color(1f, 0.82f, 0.34f, 1f), 0.30f, 2.8f, 0.34f);
 
-            notice = deflect ? (run.View(cue.Attacker).Broken ? "POSTURE BROKEN" : "DEFLECT")
+            notice = bowInterrupt ? "BOW INTERRUPT!"
+                : deflect ? (run.View(cue.Attacker).Broken ? "POSTURE BROKEN" : "DEFLECT")
                 : cue.Result == ContactResult.Finish ? "FINISH"
                 : cue.Result == ContactResult.Break ? (playerTarget ? "GUARD BROKEN" : "POSTURE BROKEN")
                 : cue.Result == ContactResult.Guard && playerTarget ? "BLOCK"
@@ -1023,8 +1055,8 @@ namespace Test.Client.Combat
                 : cue.Result == ContactResult.Hit && playerTarget && run.PracticeStage != AdventurePracticeStage.None ? "TRY AGAIN" : "";
             if (notice.Length > 0)
             {
-                noticeColor = deflect || cue.Result == ContactResult.Finish ? new Color(1f, .77f, .39f) : new Color(.95f, .56f, .43f);
-                noticeUntil = Time.unscaledTime + .64f;
+                noticeColor = deflect || bowInterrupt || cue.Result == ContactResult.Finish ? new Color(1f, .77f, .39f) : new Color(.95f, .56f, .43f);
+                noticeUntil = Time.unscaledTime + (bowInterrupt ? .85f : .64f);
             }
             else noticeUntil = 0;
 
@@ -1040,6 +1072,11 @@ namespace Test.Client.Combat
                 {
                     feedback.TriggerImpact(shake: .72f, hitStopSeconds: 0.076f, fovPunchDegrees: 5.4f);
                     feedback.TriggerDirectionalPunch(impactDir * .19f, rollDegrees: playerTarget ? -1.8f : 1.4f);
+                }
+                else if (bowInterrupt)
+                {
+                    feedback.TriggerImpact(shake: .52f, hitStopSeconds: 0.048f, fovPunchDegrees: 3.6f);
+                    feedback.TriggerDirectionalPunch(impactDir * .15f, rollDegrees: 0.8f);
                 }
                 else if (cue.Result == ContactResult.Finish)
                 {
@@ -1067,9 +1104,9 @@ namespace Test.Client.Combat
                     feedback.TriggerDirectionalPunch(impactDir * .11f, rollDegrees: playerTarget ? -0.9f : 0.4f);
                 }
             }
-            else if (deflect || playerTarget)
+            else if (deflect || bowInterrupt || playerTarget)
             {
-                feedback.TriggerShake(deflect ? .54f : .32f);
+                feedback.TriggerShake(deflect || bowInterrupt ? .54f : .32f);
             }
         }
 

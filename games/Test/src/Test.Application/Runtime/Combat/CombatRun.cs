@@ -93,6 +93,7 @@ namespace Test.Application.Combat
     {
         public const int StepsPerSecond = 60;
         public const int FinishHoldTicks = 21;
+        public const int BowInterruptBonusPosture = 18;
         private const int BufferTicks = 12;
         private const float FinishReach = 2.65f;
         private static readonly Strike[] PlayerMoves = { new Strike(11, 5, 18, 14, 15, 2.25f, 105) };
@@ -149,6 +150,11 @@ namespace Test.Application.Combat
         public PlayerWeapon Weapon { get; private set; }
         public int ArrowsRemaining { get; private set; }
         public int QuiverCapacity { get; private set; } = BowRules.QuiverCapacity;
+        public int RunDeflectCount { get; private set; }
+        public int RunFinishCount { get; private set; }
+        public int RunBowInterruptCount { get; private set; }
+        public int RunDamageTaken { get; private set; }
+        public bool LastContactWasBowInterrupt { get; private set; }
         private int? expeditionArrows;
         private int expeditionPosture;
         private int expeditionPostureLimit = 100;
@@ -216,6 +222,7 @@ namespace Test.Application.Combat
             player.Life = outcome.Attacker;
             defender.Life = outcome.Defender;
             player.LastContact = defender.LastContact = Tick;
+            LastContactWasBowInterrupt = false;
             if (!defender.Life.Alive || defender.Life.Broken(Tick)) Cancel(target);
             if (Locked == target && !defender.Life.Alive) Locked = Closest(14);
             Cue?.Invoke(new CombatCue(0, target, outcome.Result, Weapon == PlayerWeapon.Bow));
@@ -322,13 +329,26 @@ namespace Test.Application.Combat
             }
         }
 
-        public void Retry() => Reset(Encounter == Encounter.Cleared ? Encounter.Gate : Encounter);
+        public void Retry()
+        {
+            ResetRunMetrics();
+            Reset(Encounter == Encounter.Cleared ? Encounter.Gate : Encounter);
+        }
 
         public bool EnterCourtyardAfterPractice()
         {
             if (PracticeStage == AdventurePracticeStage.None) return false;
             PracticeStage = AdventurePracticeStage.None;
             Reset(Encounter.Courtyard);
+            return true;
+        }
+
+        public bool EnterGateViaShortcut()
+        {
+            if (TrialOpponent != null || PracticeStage != AdventurePracticeStage.None) return false;
+            if (Status != RunStatus.Fighting && Status != RunStatus.Proceed) return false;
+            if (Encounter != Encounter.Courtyard && Encounter != Encounter.Practice) return false;
+            Reset(Encounter.Gate);
             return true;
         }
 
@@ -341,6 +361,7 @@ namespace Test.Application.Combat
             PracticeStage = AdventurePracticeStage.None;
             TrialOpponent = null;
             trialMoves = null;
+            ResetRunMetrics();
             Reset(Map == null ? Encounter.Practice : Encounter.Courtyard);
         }
 
@@ -349,7 +370,17 @@ namespace Test.Application.Combat
             if (Map != null) throw new InvalidOperationException("Trials require the original Rain Pass route.");
             TrialOpponent = opponent ?? throw new ArgumentNullException(nameof(opponent));
             trialMoves = new[] { opponent.Strike };
+            ResetRunMetrics();
             Reset(Encounter.Practice);
+        }
+
+        private void ResetRunMetrics()
+        {
+            RunDeflectCount = 0;
+            RunFinishCount = 0;
+            RunBowInterruptCount = 0;
+            RunDamageTaken = 0;
+            LastContactWasBowInterrupt = false;
         }
 
         public void Step(Vector3 move, Vector3 look, bool guard, Vector3? arrowAim = null)
@@ -432,6 +463,7 @@ namespace Test.Application.Combat
             nextEnemy = 1;
             pending = requested = CombatButtons.None;
             finishHoldTarget = 0;
+            LastContactWasBowInterrupt = false;
             Weapon = PlayerWeapon.Sword;
             if (expeditionArrows.HasValue && !carryExpeditionKit)
                 ArrowsRemaining = expeditionArrows.Value;
@@ -500,6 +532,8 @@ namespace Test.Application.Combat
             fighters[target].Life = CombatRules.Finish(fighters[target].Life, Tick, Distance(target), FinishReach);
             Cancel(target);
             player.ActionUntil = Tick + 20;
+            RunFinishCount++;
+            LastContactWasBowInterrupt = false;
             Cue?.Invoke(new CombatCue(0, target, ContactResult.Finish));
         }
 
@@ -721,14 +755,32 @@ namespace Test.Application.Combat
                 int pressure = isArrow ? Scale(strike.Pressure, balance.PlayerPosturePressure / 15f) : balance.PlayerPosturePressure;
                 strike = new Strike(strike.Windup, strike.Active, strike.Recovery, damage, pressure, strike.Reach, strike.Arc, strike.Kind);
             }
+            bool bowInterrupt = isArrow && actor == 0 && target > 0 && PracticeStage == AdventurePracticeStage.None &&
+                Phase(defender) == AttackPhase.Windup;
+            if (bowInterrupt)
+            {
+                strike = new Strike(strike.Windup, strike.Active, strike.Recovery, strike.Damage,
+                    strike.Pressure + BowInterruptBonusPosture, strike.Reach, strike.Arc, strike.Kind);
+            }
             var relative = Horizontal(incoming, defender.Facing);
             var outcome = CombatRules.Resolve(attacker.Life, defender.Life, strike, Tick, defender.GuardPressed,
                 defender.Guarding, Vector3.Dot(relative, defender.Facing) >= .25f, defender.DodgeUntil > Tick,
                 attacker.MaxPosture, defender.MaxPosture, target == 0 ? PlayerDeflectWindow : CombatRules.DeflectTicks);
             if (PracticeStage != AdventurePracticeStage.None)
             {
+                LastContactWasBowInterrupt = false;
                 ObservePracticeContact(actor, target, outcome.Result);
                 return;
+            }
+            bool effectiveBowInterrupt = bowInterrupt &&
+                (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall);
+            LastContactWasBowInterrupt = effectiveBowInterrupt;
+            if (effectiveBowInterrupt) RunBowInterruptCount++;
+            if (target == 0 && outcome.Result == ContactResult.Deflect) RunDeflectCount++;
+            if (target == 0)
+            {
+                int damageTaken = Math.Max(0, defender.Life.Health - outcome.Defender.Health);
+                if (damageTaken > 0) RunDamageTaken += damageTaken;
             }
             attacker.Life = outcome.Attacker;
             defender.Life = outcome.Defender;
