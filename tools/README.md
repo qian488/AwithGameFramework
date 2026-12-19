@@ -10,6 +10,7 @@
 | 生成版本化服务端包与签名内容目录 | [game.ps1](game.ps1) `publish-server` / `publish-content` | 主机运行入口和各文件 SHA-256 随服务端包输出。 [发布步骤](../docs/getting-started/game-workspace.md#发布服务端和内容) |
 | 查询和编辑 Unity 场景 | [unity-editor.ps1](unity-editor.ps1) | 用真实编辑器检查层级、放置 Prefab 和修改对象。见[操作说明](../docs/reference/unity-editor-automation.md) |
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |
+| 运行 L1 画像机器人平衡压测、L2/L3 手感遥测并生成 L4 一分钟摘要 | [playtest.ps1](playtest.ps1) | 零人工试玩推进数值平衡、镜头/音频手感断言与摘要归档。 [自动化试玩指南](../docs/guides/automated-playtesting.md) |
 | 检查依赖、`*.Domain` 纯净性、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查；支持 `-StaticOnly` 与 `-CheckFormat -CollectCoverage` |
 | 打包并验证 NuGet 分发产物与仓库外独立消费者 | [pack-packages.ps1](pack-packages.ps1)、[verify-packages.ps1](verify-packages.ps1) | 生成核心包、`AwithGameFrame.Analyzers`、`AwithGameFrame.Cli`（及可选 Godot 包）产物与清单，并在仓库外验证编译、分析器拦截与 CLI 运行 |
 | 外部独立游戏仓库全闭环狗食验证 | [verify-external-dogfood.ps1](verify-external-dogfood.ps1) | 在仓库外新建独立游戏工程，实测 NuGet、`AwithGameFrame.Analyzers`、`awith skills/upm/check` 与可选真实 Unity `AWITH_STRIP_VERIFICATION` 干净发行构建 |

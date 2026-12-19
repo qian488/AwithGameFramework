@@ -212,3 +212,79 @@ AwithGameFrame.Gameplay.Stats.StatModifierMode.Flat = 0 -> AwithGameFrame.Gamepl
 AwithGameFrame.Gameplay.Stats.StatModifierMode.Override = 3 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
 AwithGameFrame.Gameplay.Stats.StatModifierMode.PercentAdd = 1 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
 AwithGameFrame.Gameplay.Stats.StatModifierMode.PercentMultiply = 2 -> AwithGameFrame.Gameplay.Stats.StatModifierMode
+
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.CameraOcclusionRatio.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.CameraSampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.FrameP95Ms.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.FrameSampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.GameFeelReport(int inputSampleCount, double p95InputLatencyMs, int telegraphSampleCount, double minTelegraphLeadMs, double maxTelegraphLeadMs, int cameraSampleCount, double cameraOcclusionRatio, double maxCameraAngularJumpDegrees, int frameSampleCount, double frameP95Ms, int peakAudioVoices, System.Collections.Generic.IReadOnlyList<string> violations) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.InputSampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.MaxCameraAngularJumpDegrees.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.MaxTelegraphLeadMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.MinTelegraphLeadMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.P95InputLatencyMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.Passed.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.PeakAudioVoices.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.TelegraphSampleCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.ToMarkdownRow(string label) -> string
+AwithGameFrame.Gameplay.Diagnostics.GameFeelReport.Violations.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.Evaluate(AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds thresholds = null) -> AwithGameFrame.Gameplay.Diagnostics.GameFeelReport
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.GameFeelTelemetryMonitor(int frameWindowSize = 240, double frameBudgetMs = 16.67) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.RecordCameraSample(bool occluded, double angularDeltaDegrees, bool isCut = false) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.RecordFrame(double frameSeconds, int activeAudioVoices = 0) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.RecordInputResponse(double latencyMs) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.RecordTelegraphLead(double leadMs) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor.Reset() -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.GameFeelThresholds(double maxP95InputLatencyMs = 50, double minTelegraphLeadMs = 180, double maxTelegraphLeadMs = 1200, double maxCameraOcclusionRatio = 0.02, double maxCameraAngularJumpDegrees = 35, double maxP95FrameMs = 20, int maxConcurrentAudioVoices = 24) -> void
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxCameraAngularJumpDegrees.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxCameraOcclusionRatio.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxConcurrentAudioVoices.get -> int
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxP95FrameMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxP95InputLatencyMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MaxTelegraphLeadMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.GameFeelThresholds.MinTelegraphLeadMs.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.AverageDecisions.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.AverageSimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.MetricAverages.get -> System.Collections.Generic.IReadOnlyDictionary<string, double>
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.P50SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.P95SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.Passed.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.Persona.get -> AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.PersonaPlaytestReport(string scenarioId, AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind persona, int trialCount, int winCount, int softLockCount, double averageSimulatedSeconds, double p50SimulatedSeconds, double p95SimulatedSeconds, double averageDecisions, System.Collections.Generic.IReadOnlyDictionary<string, double> metricAverages, System.Collections.Generic.IReadOnlyList<string> violations) -> void
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.ScenarioId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.SoftLockCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.SoftLockRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.TrialCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.Violations.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.WinCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport.WinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestRunner
+static AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestRunner.FormatMarkdownSummary(System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport> reports) -> string
+static AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestRunner.Run(string scenarioId, AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind persona, int trialCount, int baseSeed, System.Func<int, AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult> executeTrial, AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate gate = null) -> AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestReport
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MaxAverageSimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MaxMetricAverages.get -> System.Collections.Generic.IReadOnlyDictionary<string, double>
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MaxSoftLockRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MaxWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MinAverageSimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MinMetricAverages.get -> System.Collections.Generic.IReadOnlyDictionary<string, double>
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.MinWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestBalanceGate.PlaytestBalanceGate(double minWinRate = 0, double maxWinRate = 1, double maxSoftLockRate = 0, double minAverageSimulatedSeconds = 0, double maxAverageSimulatedSeconds = 1.7976931348623157E+308, System.Collections.Generic.IReadOnlyDictionary<string, double> minMetricAverages = null, System.Collections.Generic.IReadOnlyDictionary<string, double> maxMetricAverages = null) -> void
+AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind.Fuzzer = 3 -> AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind.Novice = 0 -> AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind.Optimal = 2 -> AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind.Standard = 1 -> AwithGameFrame.Gameplay.Diagnostics.PlaytestPersonaKind
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.Cleared.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.DecisionsCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.FailureReason.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.Metrics.get -> System.Collections.Generic.IReadOnlyDictionary<string, double>
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.PlaytestTrialResult(int seed, bool cleared, bool softLocked, double simulatedSeconds, int decisionsCount = 0, System.Collections.Generic.IReadOnlyDictionary<string, double> metrics = null, string failureReason = null) -> void
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.Seed.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.SoftLocked.get -> bool
