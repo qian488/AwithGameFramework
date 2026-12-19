@@ -723,6 +723,45 @@ namespace Test.Domain.TrunkDuel
             return stages.AsReadOnly();
         }
 
+        public static string GetStageCounterHint(TrunkDuelStageSpec stage)
+        {
+            if (stage == null)
+            {
+                return string.Empty;
+            }
+
+            int themeChapter = stage.IsEndless
+                ? ((Math.Max(1, stage.StageInChapter) - 1) % CampaignChapterCount) + 1
+                : stage.ChapterNumber;
+
+            if (stage.IsChapterBoss)
+            {
+                switch (themeChapter)
+                {
+                    case 1:
+                        return "Counter Solar Bulwark: stack Arcanist skill burst or crit Marksmen to pierce 8s armor shields.";
+                    case 2:
+                        return "Counter Heartwood Regen: stack Marksman/Voidlantern DPS & crit relics to out-burst heavy HP pools.";
+                    case 3:
+                        return "Counter Overcharge Surge: bolster Vanguard armor & Dawnwatch wards to survive rapid chain crits.";
+                    default:
+                        return "Counter Rift Cataclysm: pair Dawnwatch/Ironroot HP & armor with fast backline burst before skills spike.";
+                }
+            }
+
+            switch (themeChapter)
+            {
+                case 1:
+                    return "Counter Dawnwatch lines: anchor Vanguards forward and focus backline Marksmen early.";
+                case 2:
+                    return "Counter Ironroot sustain: concentrate ranged fire on one lane to break bulky frontlines.";
+                case 3:
+                    return "Counter Stormspire speed: shield your rear row with armored Vanguards before storm cadence builds.";
+                default:
+                    return "Counter Voidlantern burst: keep fragile carries behind Vanguards and spread threat across rows.";
+            }
+        }
+
         public static TrunkDuelSynergyEvaluation EvaluateSynergies(IReadOnlyList<int> boardHeroIds)
         {
             var factionCounts = new Dictionary<TrunkDuelFaction, int>

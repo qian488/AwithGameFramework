@@ -121,7 +121,8 @@ namespace Test.Client.TrunkDuel
             Action leave, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
             Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select, Action sell,
             Action<int> chooseBlessing, Action<int> scoutEnemy, Action cycleSpeed = null,
-            UnityUiSoundPlayer soundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null)
+            UnityUiSoundPlayer soundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null,
+            Action autoArrange = null)
         {
             this.rules = rules;
             this.soundPlayer = soundPlayer;
@@ -212,6 +213,13 @@ namespace Test.Client.TrunkDuel
             EnableBestFit(hint, 11, 16);
 
             // Context / Blessing lane sits cleanly between battlefield bottom (-174) and controls top (-230).
+            AutoArrangeButton = MakeButton("Auto Arrange", "Auto Arrange", -564, -224, 148,
+                () => autoArrange?.Invoke(), Cyan, out Text autoArrangeLabel, height: 32f);
+            autoArrangeLabel.name = "Auto Arrange Caption";
+            autoArrangeLabel.fontSize = 14;
+            EnableBestFit(autoArrangeLabel, 11, 14);
+            AutoArrangeButton.gameObject.SetActive(false);
+
             campaignContext = Label(root, "M001 Campaign Context", "", 15, Gold,
                 new Rect(-564, -222, 1128, 28), alignment: TextAnchor.MiddleCenter);
             EnableBestFit(campaignContext, 11, 15);
@@ -283,6 +291,7 @@ namespace Test.Client.TrunkDuel
         internal Button SummonButton { get; }
         internal Button SellButton { get; }
         internal Button SpeedButton { get; }
+        internal Button AutoArrangeButton { get; }
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
@@ -359,6 +368,7 @@ namespace Test.Client.TrunkDuel
             synergyRailRoot.gameObject.SetActive(false);
             synergyTooltipRoot.gameObject.SetActive(false);
             combatReportRoot.gameObject.SetActive(false);
+            SetAutoArrangeVisible(false);
             restartCaption.text = "Retry";
             leaveCaption.text = "Back to chapters";
         }
@@ -367,6 +377,7 @@ namespace Test.Client.TrunkDuel
         {
             leaveCaption.text = "Back to Campaign";
             bool preparing = battle.Match.Phase == DuelPhase.Preparing;
+            SetAutoArrangeVisible(preparing);
             restartCaption.text = preparing ? "Reset" : battle.Result?.Victory == true ? "Rematch" : "Retry";
             RestartButton.interactable = preparing || battle.Result != null;
             phase.text = preparing ? "Prepare formation" : battle.Result == null ? "Battle" : "Stage complete";
@@ -374,7 +385,10 @@ namespace Test.Client.TrunkDuel
             rivalLife.text = battle.Stage.FormationTheme;
             competitiveResult.text = battle.Stage.IsChapterBoss ? battle.Stage.BossMechanicName : build;
             competitiveProgress.text = battle.Stage.IsChapterBoss ? build : "";
-            campaignContext.text = TrunkDuelCampaignBattle.DescribeBossMechanic(battle.Stage);
+            string bossMechanic = TrunkDuelCampaignBattle.DescribeBossMechanic(battle.Stage);
+            campaignContext.text = !string.IsNullOrEmpty(bossMechanic)
+                ? bossMechanic
+                : TrunkDuelExtendedCatalog.GetStageCounterHint(battle.Stage);
 
             UpdateLiveSynergies(battle.EvaluatePlayerBoardSynergies(), visible: true);
 
@@ -425,9 +439,31 @@ namespace Test.Client.TrunkDuel
             synergyRailRoot.gameObject.SetActive(false);
             synergyTooltipRoot.gameObject.SetActive(false);
             combatReportRoot.gameObject.SetActive(false);
+            SetAutoArrangeVisible(false);
             pinnedSynergyId = null;
             hoveredSynergyId = null;
             lastActiveSynergyTiers.Clear();
+        }
+
+        private void SetAutoArrangeVisible(bool visible)
+        {
+            if (AutoArrangeButton == null)
+            {
+                return;
+            }
+
+            AutoArrangeButton.gameObject.SetActive(visible);
+            AutoArrangeButton.interactable = visible;
+            if (visible)
+            {
+                campaignContext.rectTransform.anchoredPosition = new Vector2(-406f, -222f);
+                campaignContext.rectTransform.sizeDelta = new Vector2(970f, 28f);
+            }
+            else
+            {
+                campaignContext.rectTransform.anchoredPosition = new Vector2(-564f, -222f);
+                campaignContext.rectTransform.sizeDelta = new Vector2(1128f, 28f);
+            }
         }
 
         internal GameObject TutorialFocus(DuelTutorialStep step) => step switch
@@ -751,6 +787,7 @@ namespace Test.Client.TrunkDuel
             SummonButton.interactable = canPrepare;
             readyButton.interactable = canPrepare;
             RestartButton.interactable = canRestart;
+            SetAutoArrangeVisible(false);
             campaignContext.text = "";
             RenderPreparation(yourSeat, selection, canPrepare, showPreparation, sellConfirmArmed);
 

@@ -430,6 +430,262 @@ namespace Test.Application.Tests
             }
         }
 
+        [Test]
+        public void StageCounterHintsCoverAllChaptersBossesAndEndlessFloors()
+        {
+            Assert.That(TrunkDuelExtendedCatalog.GetStageCounterHint(null), Is.Empty);
+
+            var bossHints = new HashSet<string>(StringComparer.Ordinal);
+            for (int stageNumber = 1; stageNumber <= TrunkDuelExtendedCatalog.CampaignStageCount; stageNumber++)
+            {
+                TrunkDuelStageSpec stage = TrunkDuelExtendedCatalog.GetStage(stageNumber);
+                string hint = TrunkDuelExtendedCatalog.GetStageCounterHint(stage);
+                Assert.That(hint, Is.Not.Empty, "Stage " + stage.StageCode + " should have a tactical counter-hint.");
+                Assert.That(hint, Does.Not.Contain("\n"), "Counter-hint must remain a single line.");
+                if (stage.IsChapterBoss)
+                {
+                    bossHints.Add(hint);
+                }
+            }
+
+            Assert.That(bossHints.Count, Is.EqualTo(TrunkDuelExtendedCatalog.CampaignChapterCount),
+                "Each chapter boss should provide a distinct tactical counter-hint.");
+            Assert.That(TrunkDuelExtendedCatalog.GetStageCounterHint(TrunkDuelExtendedCatalog.GetStage(4)), Does.Contain("Solar Bulwark"));
+            Assert.That(TrunkDuelExtendedCatalog.GetStageCounterHint(TrunkDuelExtendedCatalog.GetStage(8)), Does.Contain("Heartwood"));
+            Assert.That(TrunkDuelExtendedCatalog.GetStageCounterHint(TrunkDuelExtendedCatalog.GetStage(12)), Does.Contain("Overcharge"));
+            Assert.That(TrunkDuelExtendedCatalog.GetStageCounterHint(TrunkDuelExtendedCatalog.GetStage(16)), Does.Contain("Rift Cataclysm"));
+
+            for (int floor = TrunkDuelExtendedCatalog.EndlessStartFloor; floor <= TrunkDuelExtendedCatalog.EndlessStartFloor + 5; floor++)
+            {
+                TrunkDuelStageSpec endless = TrunkDuelExtendedCatalog.GetStage(floor);
+                string hint = TrunkDuelExtendedCatalog.GetStageCounterHint(endless);
+                Assert.That(hint, Is.Not.Empty);
+                Assert.That(hint, Does.Not.Contain("\n"));
+            }
+        }
+
+        [Test]
+        public void SynergyRecommendationSuggestsHighestValueBreakpointSwapOrUnlock()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+
+            // Fresh starter session: all 6 unlocked heroes are deployed, so recommend a locked hero unlock.
+            string starterAdvice = session.EvaluateSynergyRecommendation(out int starterRecId);
+            Assert.That(starterRecId, Is.GreaterThan(0));
+            Assert.That(starterAdvice, Is.Not.Empty);
+            Assert.That(starterAdvice, Does.Contain("Unlock"));
+
+            // Unlock hero 103 (Caelum Dawnweaver, Dawnwatch Support) while keeping the starter deck.
+            session.GrantShards(40);
+            Assert.That(session.TryUnlockHero(103, out _), Is.True);
+            string swapAdvice = session.EvaluateSynergyRecommendation(out int swapRecId);
+            Assert.That(swapRecId, Is.EqualTo(103));
+            Assert.That(swapAdvice, Does.Contain("Swap"));
+            Assert.That(swapAdvice, Does.Contain("Caelum Dawnweaver"));
+            Assert.That(swapAdvice, Does.Contain("Support (2)"));
+
+            // Progress through Chapter 1 to unlock hero 104 (Aurelia Flare, Dawnwatch Arcanist) and test 5-hero deck -> Dawnwatch (4).
+            for (int stage = 1; stage <= 4; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 25);
+            }
+            session.GrantShards(50);
+            Assert.That(session.TryUnlockHero(104, out _), Is.True);
+            Assert.That(session.TrySetActiveDeck(new[] { 101, 102, 103, 105, 106 }, out _), Is.True);
+            string deployAdvice = session.EvaluateSynergyRecommendation(out int deployRecId);
+            Assert.That(deployRecId, Is.EqualTo(104));
+            Assert.That(deployAdvice, Does.Contain("Deploy"));
+            Assert.That(deployAdvice, Does.Contain("Dawnwatch (4)"));
+
+            // Fully optimized 6-hero deck (Dawnwatch 4 + Ironroot 2 + Vanguard 2 + Marksman 2): no single swap increases breakpoints.
+            Assert.That(session.TrySetActiveDeck(new[] { 101, 102, 103, 104, 105, 106 }, out _), Is.True);
+            string optimalAdvice = session.EvaluateSynergyRecommendation(out int optimalRecId);
+            Assert.That(optimalRecId, Is.EqualTo(0));
+            Assert.That(optimalAdvice, Is.Not.Empty);
+        }
+
+        [Test]
+        public async Task AutoArrangeFormationMovesVanguardsFrontAndRangedRearWithoutLosingPieces()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            TrunkDuelCampaignBattle battle = session.StartBattle(1, layout);
+            DuelSession match = battle.Match;
+            int columns = match.Rules.Columns;
+
+            // Scramble formation: move a Vanguard to column 0 and a ranged hero to the frontmost column.
+            int vanguardSlot = Enumerable.Range(0, match.Player.Cells.Count)
+                .First(i => match.Player.Cells[i] != null &&
+                            TrunkDuelExtendedCatalog.GetHero(match.Player.Cells[i].HeroId).HeroClass == TrunkDuelHeroClass.Vanguard);
+            int rangedSlot = Enumerable.Range(0, match.Player.Cells.Count)
+                .First(i => match.Player.Cells[i] != null &&
+                            TrunkDuelExtendedCatalog.GetHero(match.Player.Cells[i].HeroId).HeroClass != TrunkDuelHeroClass.Vanguard);
+            if (vanguardSlot != 0)
+            {
+                Assert.That(battle.TryReposition(vanguardSlot, 0), Is.True);
+                if (rangedSlot == 0) rangedSlot = vanguardSlot;
+            }
+            int frontSlot = columns - 1;
+            if (rangedSlot != frontSlot)
+            {
+                Assert.That(battle.TryReposition(rangedSlot, frontSlot), Is.True);
+            }
+
+            List<(int HeroId, int Stars, int Level)> beforePieces = match.Player.Cells
+                .Where(p => p != null)
+                .Select(p => (p.HeroId, p.Stars, p.Level))
+                .OrderBy(p => p.HeroId)
+                .ThenBy(p => p.Stars)
+                .ThenBy(p => p.Level)
+                .ToList();
+
+            int moved = battle.AutoArrangeFormation();
+            Assert.That(moved, Is.GreaterThan(0));
+
+            List<(int HeroId, int Stars, int Level)> afterPieces = match.Player.Cells
+                .Where(p => p != null)
+                .Select(p => (p.HeroId, p.Stars, p.Level))
+                .OrderBy(p => p.HeroId)
+                .ThenBy(p => p.Stars)
+                .ThenBy(p => p.Level)
+                .ToList();
+            Assert.That(afterPieces, Is.EqualTo(beforePieces), "AutoArrange must preserve every piece, star, and level identically.");
+
+            int minVanguardX = int.MaxValue;
+            int maxRangedX = int.MinValue;
+            for (int slot = 0; slot < match.Player.Cells.Count; slot++)
+            {
+                DuelPiece piece = match.Player.Cells[slot];
+                if (piece == null) continue;
+                int x = slot % columns;
+                if (TrunkDuelExtendedCatalog.GetHero(piece.HeroId).HeroClass == TrunkDuelHeroClass.Vanguard)
+                {
+                    if (x < minVanguardX) minVanguardX = x;
+                }
+                else
+                {
+                    if (x > maxRangedX) maxRangedX = x;
+                }
+            }
+
+            Assert.That(minVanguardX, Is.EqualTo(columns - 1), "Vanguards should occupy the frontmost column.");
+            Assert.That(maxRangedX, Is.LessThan(minVanguardX), "Ranged heroes should occupy rear columns behind Vanguards.");
+
+            // Idempotency: invoking AutoArrange a second time returns 0.
+            Assert.That(battle.AutoArrangeFormation(), Is.EqualTo(0));
+
+            // Outside Preparing phase, AutoArrange is a no-op returning 0.
+            Assert.That(match.Ready(), Is.True);
+            Assert.That(battle.AutoArrangeFormation(), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task EndlessStreakAndMilestoneProgressPersistAndLoadLegacySavesCleanly()
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(session.CurrentWinStreak, Is.Zero);
+            Assert.That(session.BestWinStreak, Is.Zero);
+
+            TrunkDuelEndlessMilestone initialMilestone = session.GetNextEndlessMilestone();
+            Assert.That(initialMilestone.TargetEndlessFloors, Is.EqualTo(5));
+            Assert.That(initialMilestone.TargetStageNumber, Is.EqualTo(21));
+            Assert.That(initialMilestone.CurrentEndlessFloors, Is.EqualTo(0));
+            Assert.That(initialMilestone.Progress, Is.EqualTo(0f));
+
+            // Clear all 16 campaign stages (16 consecutive wins).
+            for (int stage = 1; stage <= TrunkDuelExtendedCatalog.CampaignStageCount; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 28);
+            }
+            Assert.That(session.CurrentWinStreak, Is.EqualTo(16));
+            Assert.That(session.BestWinStreak, Is.EqualTo(16));
+
+            // Defeat resets CurrentWinStreak while preserving BestWinStreak.
+            session.RecordStageOutcome(17, victory: false, remainingLife: 0, battleDurationSeconds: 40);
+            Assert.That(session.CurrentWinStreak, Is.Zero);
+            Assert.That(session.BestWinStreak, Is.EqualTo(16));
+
+            // Clear Endless floors 17..19 (3 Endless floors cleared -> 3/5 toward Floor 5 milestone E-21).
+            for (int floor = 17; floor <= 19; floor++)
+            {
+                session.RecordStageOutcome(floor, victory: true, remainingLife: 3, battleDurationSeconds: 35);
+            }
+            Assert.That(session.CurrentWinStreak, Is.EqualTo(3));
+            Assert.That(session.BestWinStreak, Is.EqualTo(16));
+
+            TrunkDuelEndlessMilestone midMilestone = session.GetNextEndlessMilestone();
+            Assert.That(midMilestone.TargetEndlessFloors, Is.EqualTo(5));
+            Assert.That(midMilestone.CurrentEndlessFloors, Is.EqualTo(3));
+            Assert.That(midMilestone.RemainingFloors, Is.EqualTo(2));
+            Assert.That(midMilestone.Progress, Is.EqualTo(0.6f).Within(0.001f));
+
+            // Clear floors 20..21 (5 Endless floors cleared -> advances to Floor 10 milestone E-26).
+            session.RecordStageOutcome(20, victory: true, remainingLife: 3, battleDurationSeconds: 35);
+            session.RecordStageOutcome(21, victory: true, remainingLife: 3, battleDurationSeconds: 35);
+            TrunkDuelEndlessMilestone nextMilestone = session.GetNextEndlessMilestone();
+            Assert.That(nextMilestone.TargetEndlessFloors, Is.EqualTo(10));
+            Assert.That(nextMilestone.TargetStageNumber, Is.EqualTo(26));
+            Assert.That(nextMilestone.CurrentEndlessFloors, Is.EqualTo(5));
+            Assert.That(nextMilestone.Progress, Is.EqualTo(0.5f).Within(0.001f));
+
+            // Persist and verify streak + milestone survive save/load.
+            await session.SaveAsync();
+            TrunkDuelCampaignSession reloaded = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reloaded.CurrentWinStreak, Is.EqualTo(5));
+            Assert.That(reloaded.BestWinStreak, Is.EqualTo(16));
+            Assert.That(reloaded.GetNextEndlessMilestone().TargetEndlessFloors, Is.EqualTo(10));
+
+            // Backward compatibility: load a legacy schema-v1 save payload that omits streak fields.
+            string legacyDir = Path.Combine(tempDirectory, "legacy");
+            var legacyService = new VersionedSaveService<LegacyCampaignSavePayload>(
+                legacyDir,
+                new AwithGameFrame.Foundation.DataPersistence.JsonSerializer(),
+                TrunkDuelCampaignSession.CurrentSchemaVersion,
+                migrations: null,
+                maxSlots: 4);
+            var legacyData = new LegacyCampaignSavePayload
+            {
+                SchemaVersion = TrunkDuelCampaignSession.CurrentSchemaVersion,
+                HighestUnlockedStage = 5,
+                HighestClearedStage = 4,
+                HighestEndlessFloor = 0,
+                Shards = 42,
+                StageBestStars = new Dictionary<int, int> { { 1, 3 }, { 2, 3 }, { 3, 3 }, { 4, 3 } },
+                UnlockedHeroIds = new List<int>(TrunkDuelExtendedCatalog.GetStarterHeroIds()),
+                HeroStarLevels = new Dictionary<int, int> { { 101, 2 } },
+                ActiveDeckHeroIds = new List<int>(TrunkDuelExtendedCatalog.GetStarterHeroIds()),
+                OwnedRelicIds = new List<int> { 201 },
+                EquippedRelicIds = new List<int> { 201 },
+                DraftSeed = 20261218u,
+                DraftRound = 1
+            };
+            await legacyService.SaveAsync(TrunkDuelCampaignSession.DefaultSaveSlot, legacyData, "Legacy v1");
+
+            TrunkDuelCampaignSession loadedLegacy = await TrunkDuelCampaignSession.LoadOrCreateAsync(legacyDir);
+            Assert.That(loadedLegacy.HighestClearedStage, Is.EqualTo(4));
+            Assert.That(loadedLegacy.Shards, Is.EqualTo(42));
+            Assert.That(loadedLegacy.CurrentWinStreak, Is.Zero);
+            Assert.That(loadedLegacy.BestWinStreak, Is.Zero);
+            Assert.That(loadedLegacy.GetNextEndlessMilestone().TargetEndlessFloors, Is.EqualTo(5));
+        }
+
+        private sealed class LegacyCampaignSavePayload
+        {
+            public int SchemaVersion { get; set; }
+            public int HighestUnlockedStage { get; set; }
+            public int HighestClearedStage { get; set; }
+            public int HighestEndlessFloor { get; set; }
+            public int Shards { get; set; }
+            public Dictionary<int, int> StageBestStars { get; set; }
+            public List<int> UnlockedHeroIds { get; set; }
+            public Dictionary<int, int> HeroStarLevels { get; set; }
+            public List<int> ActiveDeckHeroIds { get; set; }
+            public List<int> OwnedRelicIds { get; set; }
+            public List<int> EquippedRelicIds { get; set; }
+            public uint DraftSeed { get; set; }
+            public int DraftRound { get; set; }
+        }
+
         private static uint SeedForTests()
         {
             return 20261218u;

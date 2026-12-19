@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using Test.Application.TrunkDuel;
 using Test.Client.Combat;
@@ -90,6 +91,34 @@ namespace Test.Client.TrunkDuel
                 return;
             scoutedEnemySlot = slot;
             uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
+            Render();
+        }
+
+        private void AutoArrangeCampaignFormation()
+        {
+            if (campaignBattle == null || !CanPrepare || ProgressionOpen)
+            {
+                return;
+            }
+
+            ResetDrag();
+            selectedCell = -1;
+            ClearSellConfirm();
+            int moved = campaignBattle.AutoArrangeFormation();
+            if (moved > 0)
+            {
+                uiSound?.PlayOneShot(SfxSynergyUnlock, 0.72f);
+                feedback = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Auto-arranged {0} units (Frontline / Backline)",
+                    moved);
+            }
+            else
+            {
+                uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
+                feedback = "Formation already arranged (Frontline / Backline).";
+            }
+
             Render();
         }
 

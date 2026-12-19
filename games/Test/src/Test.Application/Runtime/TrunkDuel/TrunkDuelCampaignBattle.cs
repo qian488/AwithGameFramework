@@ -195,6 +195,244 @@ namespace Test.Application.TrunkDuel
         public bool TryReposition(int source, int target) =>
             Match.Phase == DuelPhase.Preparing && Match.Player.TryReposition(source, target);
 
+        public int AutoArrangeFormation()
+        {
+            if (Match.Phase != DuelPhase.Preparing)
+            {
+                return 0;
+            }
+
+            int columns = Match.Rules.Columns;
+            int rows = Match.Rules.Rows;
+            int cellCount = Match.Player.Cells.Count;
+            if (columns <= 0 || rows <= 0 || cellCount == 0)
+            {
+                return 0;
+            }
+
+            int[] rowOrder = BuildCenterOutRowOrder(rows);
+            var frontSlots = new int[cellCount];
+            var rearSlots = new int[cellCount];
+            var frontRank = new int[cellCount];
+            var rearRank = new int[cellCount];
+
+            int cursor = 0;
+            for (int x = columns - 1; x >= 0; x--)
+            {
+                for (int r = 0; r < rows; r++)
+                {
+                    int slot = (rowOrder[r] * columns) + x;
+                    frontSlots[cursor] = slot;
+                    frontRank[slot] = cursor;
+                    cursor++;
+                }
+            }
+
+            cursor = 0;
+            for (int x = 0; x < columns; x++)
+            {
+                for (int r = 0; r < rows; r++)
+                {
+                    int slot = (rowOrder[r] * columns) + x;
+                    rearSlots[cursor] = slot;
+                    rearRank[slot] = cursor;
+                    cursor++;
+                }
+            }
+
+            var frontline = new List<ArrangeUnit>();
+            var backline = new List<ArrangeUnit>();
+            for (int slot = 0; slot < cellCount; slot++)
+            {
+                DuelPiece piece = Match.Player.Cells[slot];
+                if (piece == null)
+                {
+                    continue;
+                }
+
+                bool isVanguard;
+                int roleOrder;
+                int baseHealth;
+                if (TrunkDuelExtendedCatalog.TryGetHero(piece.HeroId, out TrunkDuelHeroSpec spec))
+                {
+                    isVanguard = spec.HeroClass == TrunkDuelHeroClass.Vanguard;
+                    roleOrder = spec.HeroClass switch
+                    {
+                        TrunkDuelHeroClass.Marksman => 0,
+                        TrunkDuelHeroClass.Arcanist => 1,
+                        TrunkDuelHeroClass.Support => 2,
+                        _ => 0
+                    };
+                    baseHealth = spec.BaseHealth;
+                }
+                else
+                {
+                    DuelHero fallback = null;
+                    IReadOnlyList<DuelHero> definitions = Match.Rules.HeroDefinitions;
+                    for (int h = 0; h < definitions.Count; h++)
+                    {
+                        if (definitions[h].Id == piece.HeroId)
+                        {
+                            fallback = definitions[h];
+                            break;
+                        }
+                    }
+                    isVanguard = fallback == null || fallback.Range <= 1;
+                    roleOrder = 0;
+                    baseHealth = fallback?.Health ?? 0;
+                }
+
+                var entry = new ArrangeUnit(
+                    slot,
+                    piece,
+                    roleOrder,
+                    baseHealth,
+                    isVanguard ? frontRank[slot] : rearRank[slot]);
+                if (isVanguard)
+                {
+                    frontline.Add(entry);
+                }
+                else
+                {
+                    backline.Add(entry);
+                }
+            }
+
+            if (frontline.Count + backline.Count == 0)
+            {
+                return 0;
+            }
+
+            frontline.Sort(CompareFrontlineUnits);
+            backline.Sort(CompareBacklineUnits);
+
+            var desired = new DuelPiece[cellCount];
+            int movedCount = 0;
+
+            int frontCursor = 0;
+            for (int i = 0; i < frontline.Count; i++)
+            {
+                while (frontCursor < cellCount && desired[frontSlots[frontCursor]] != null)
+                {
+                    frontCursor++;
+                }
+
+                int targetSlot = frontSlots[frontCursor];
+                desired[targetSlot] = frontline[i].Piece;
+                if (frontline[i].OriginalSlot != targetSlot)
+                {
+                    movedCount++;
+                }
+            }
+
+            int rearCursor = 0;
+            for (int i = 0; i < backline.Count; i++)
+            {
+                while (rearCursor < cellCount && desired[rearSlots[rearCursor]] != null)
+                {
+                    rearCursor++;
+                }
+
+                int targetSlot = rearSlots[rearCursor];
+                desired[targetSlot] = backline[i].Piece;
+                if (backline[i].OriginalSlot != targetSlot)
+                {
+                    movedCount++;
+                }
+            }
+
+            if (movedCount == 0)
+            {
+                return 0;
+            }
+
+            for (int target = 0; target < cellCount; target++)
+            {
+                DuelPiece wanted = desired[target];
+                if (wanted == null || ReferenceEquals(Match.Player.Cells[target], wanted))
+                {
+                    continue;
+                }
+
+                int source = -1;
+                for (int i = 0; i < cellCount; i++)
+                {
+                    if (ReferenceEquals(Match.Player.Cells[i], wanted))
+                    {
+                        source = i;
+                        break;
+                    }
+                }
+
+                if (source >= 0)
+                {
+                    Match.Player.TryReposition(source, target);
+                }
+            }
+
+            return movedCount;
+        }
+
+        private static int[] BuildCenterOutRowOrder(int rows)
+        {
+            var order = new int[rows];
+            for (int y = 0; y < rows; y++)
+            {
+                order[y] = y;
+            }
+
+            Array.Sort(order, (a, b) =>
+            {
+                int distA = Math.Abs((a * 2) - (rows - 1));
+                int distB = Math.Abs((b * 2) - (rows - 1));
+                int cmp = distA.CompareTo(distB);
+                return cmp != 0 ? cmp : a.CompareTo(b);
+            });
+            return order;
+        }
+
+        private static int CompareFrontlineUnits(ArrangeUnit a, ArrangeUnit b)
+        {
+            int cmp = b.Piece.Stars.CompareTo(a.Piece.Stars);
+            if (cmp != 0) return cmp;
+            cmp = b.Piece.Level.CompareTo(a.Piece.Level);
+            if (cmp != 0) return cmp;
+            cmp = b.BaseHealth.CompareTo(a.BaseHealth);
+            if (cmp != 0) return cmp;
+            cmp = a.Piece.HeroId.CompareTo(b.Piece.HeroId);
+            return cmp != 0 ? cmp : a.SlotRank.CompareTo(b.SlotRank);
+        }
+
+        private static int CompareBacklineUnits(ArrangeUnit a, ArrangeUnit b)
+        {
+            int cmp = a.RoleOrder.CompareTo(b.RoleOrder);
+            if (cmp != 0) return cmp;
+            cmp = b.Piece.Stars.CompareTo(a.Piece.Stars);
+            if (cmp != 0) return cmp;
+            cmp = b.Piece.Level.CompareTo(a.Piece.Level);
+            if (cmp != 0) return cmp;
+            cmp = a.Piece.HeroId.CompareTo(b.Piece.HeroId);
+            return cmp != 0 ? cmp : a.SlotRank.CompareTo(b.SlotRank);
+        }
+
+        private readonly struct ArrangeUnit
+        {
+            public ArrangeUnit(int originalSlot, DuelPiece piece, int roleOrder, int baseHealth, int slotRank)
+            {
+                OriginalSlot = originalSlot;
+                Piece = piece;
+                RoleOrder = roleOrder;
+                BaseHealth = baseHealth;
+                SlotRank = slotRank;
+            }
+
+            public int OriginalSlot { get; }
+            public DuelPiece Piece { get; }
+            public int RoleOrder { get; }
+            public int BaseHealth { get; }
+            public int SlotRank { get; }
+        }
+
         public TrunkDuelStageClearResult Complete()
         {
             if (Result != null) return Result;

@@ -27,6 +27,35 @@ namespace Test.Application.TrunkDuel
         public List<int> EquippedRelicIds { get; set; } = new List<int>();
         public uint DraftSeed { get; set; } = 20261218u;
         public int DraftRound { get; set; }
+        public int CurrentWinStreak { get; set; }
+        public int BestWinStreak { get; set; }
+    }
+
+    public sealed class TrunkDuelEndlessMilestone
+    {
+        public TrunkDuelEndlessMilestone(
+            int targetEndlessFloors,
+            int targetStageNumber,
+            int currentEndlessFloors,
+            string title,
+            string summary)
+        {
+            TargetEndlessFloors = targetEndlessFloors;
+            TargetStageNumber = targetStageNumber;
+            CurrentEndlessFloors = currentEndlessFloors;
+            Title = title ?? string.Empty;
+            Summary = summary ?? string.Empty;
+        }
+
+        public int TargetEndlessFloors { get; }
+        public int TargetStageNumber { get; }
+        public int CurrentEndlessFloors { get; }
+        public string Title { get; }
+        public string Summary { get; }
+        public float Progress => TargetEndlessFloors <= 0
+            ? 0f
+            : Math.Max(0f, Math.Min(1f, (float)CurrentEndlessFloors / TargetEndlessFloors));
+        public int RemainingFloors => Math.Max(0, TargetEndlessFloors - CurrentEndlessFloors);
     }
 
     public sealed class TrunkDuelHeroCombatSnapshot
@@ -140,6 +169,8 @@ namespace Test.Application.TrunkDuel
         public int HighestUnlockedStage => data.HighestUnlockedStage;
         public int HighestClearedStage => data.HighestClearedStage;
         public int HighestEndlessFloor => data.HighestEndlessFloor;
+        public int CurrentWinStreak => data.CurrentWinStreak;
+        public int BestWinStreak => data.BestWinStreak;
         public bool IsEndlessUnlocked => data.HighestClearedStage >= TrunkDuelExtendedCatalog.CampaignStageCount;
         public int Shards => data.Shards;
         public uint DraftSeed => data.DraftSeed;
@@ -739,6 +770,268 @@ namespace Test.Application.TrunkDuel
             return new TrunkDuelCampaignBattle(this, stage, layout);
         }
 
+        public TrunkDuelEndlessMilestone GetNextEndlessMilestone()
+        {
+            int clearedEndless = Math.Max(0, data.HighestEndlessFloor - TrunkDuelExtendedCatalog.CampaignStageCount);
+            int targetEndless = ((clearedEndless / 5) + 1) * 5;
+            int targetStage = TrunkDuelExtendedCatalog.CampaignStageCount + targetEndless;
+            string title = targetEndless switch
+            {
+                5 => "Ascension Vanguard",
+                10 => "Spire Conqueror",
+                15 => "Eclipse Sovereign",
+                20 => "Eternal Grandmaster",
+                _ => string.Format(CultureInfo.InvariantCulture, "Mythic Ascendant ({0})", targetEndless)
+            };
+
+            string summary = string.Format(
+                CultureInfo.InvariantCulture,
+                "Next Milestone: {0} ({1}/{2} Endless Floors · E-{3})",
+                title,
+                clearedEndless,
+                targetEndless,
+                targetStage);
+
+            return new TrunkDuelEndlessMilestone(
+                targetEndless,
+                targetStage,
+                clearedEndless,
+                title,
+                summary);
+        }
+
+        public string EvaluateSynergyRecommendation(out int recommendedHeroId)
+        {
+            recommendedHeroId = 0;
+            IReadOnlyList<TrunkDuelHeroSpec> allHeroes = TrunkDuelExtendedCatalog.Heroes;
+            TrunkDuelSynergyEvaluation baseline = cachedSynergies;
+            bool hasOpenSlot = data.ActiveDeckHeroIds.Count < TrunkDuelExtendedCatalog.MaxActiveDeckSize;
+
+            TrunkDuelHeroSpec bestHero = null;
+            int bestRemovedHeroId = 0;
+            int bestAvailability = -1;
+            int bestNetGain = 0;
+            int bestNew4pc = 0;
+            int bestNew2pc = 0;
+            List<string> bestTierTitles = null;
+
+            for (int i = 0; i < allHeroes.Count; i++)
+            {
+                TrunkDuelHeroSpec candidate = allHeroes[i];
+                if (data.ActiveDeckHeroIds.Contains(candidate.Id))
+                {
+                    continue;
+                }
+
+                int availability = data.UnlockedHeroIds.Contains(candidate.Id)
+                    ? 2
+                    : CanUnlockHero(candidate.Id, out _) ? 1 : 0;
+
+                int localRemovedId = 0;
+                int localNetGain = 0;
+                int localNew4pc = 0;
+                int localNew2pc = 0;
+                List<string> localTitles = null;
+
+                if (hasOpenSlot)
+                {
+                    var trial = new List<int>(data.ActiveDeckHeroIds.Count + 1);
+                    trial.AddRange(data.ActiveDeckHeroIds);
+                    trial.Add(candidate.Id);
+                    TrunkDuelSynergyEvaluation eval = TrunkDuelExtendedCatalog.EvaluateSynergies(trial);
+                    CompareSynergyEvaluations(baseline, eval, out localNetGain, out localNew4pc, out localNew2pc, out localTitles);
+                }
+                else
+                {
+                    var trial = new List<int>(data.ActiveDeckHeroIds);
+                    for (int slot = 0; slot < data.ActiveDeckHeroIds.Count; slot++)
+                    {
+                        int removedId = data.ActiveDeckHeroIds[slot];
+                        trial[slot] = candidate.Id;
+                        TrunkDuelSynergyEvaluation eval = TrunkDuelExtendedCatalog.EvaluateSynergies(trial);
+                        CompareSynergyEvaluations(baseline, eval, out int gain, out int new4, out int new2, out List<string> titles);
+                        trial[slot] = removedId;
+
+                        if (gain <= 0 || titles.Count == 0)
+                        {
+                            continue;
+                        }
+
+                        bool betterSwap = localTitles == null
+                            || gain > localNetGain
+                            || (gain == localNetGain && new4 > localNew4pc)
+                            || (gain == localNetGain && new4 == localNew4pc && new2 > localNew2pc);
+                        if (betterSwap)
+                        {
+                            localRemovedId = removedId;
+                            localNetGain = gain;
+                            localNew4pc = new4;
+                            localNew2pc = new2;
+                            localTitles = titles;
+                        }
+                    }
+                }
+
+                if (localNetGain <= 0 || localTitles == null || localTitles.Count == 0)
+                {
+                    continue;
+                }
+
+                if (IsBetterRecommendation(
+                    candidate, availability, localNetGain, localNew4pc, localNew2pc,
+                    bestHero, bestAvailability, bestNetGain, bestNew4pc, bestNew2pc))
+                {
+                    bestHero = candidate;
+                    bestRemovedHeroId = localRemovedId;
+                    bestAvailability = availability;
+                    bestNetGain = localNetGain;
+                    bestNew4pc = localNew4pc;
+                    bestNew2pc = localNew2pc;
+                    bestTierTitles = localTitles;
+                }
+            }
+
+            if (bestHero == null || bestTierTitles == null || bestTierTitles.Count == 0)
+            {
+                return "Synergies optimized — deck is at peak single-swap breakpoints.";
+            }
+
+            recommendedHeroId = bestHero.Id;
+            string tiersText = string.Join(" + ", bestTierTitles);
+            string removedName = bestRemovedHeroId > 0 && TrunkDuelExtendedCatalog.TryGetHero(bestRemovedHeroId, out TrunkDuelHeroSpec removed)
+                ? removed.Name
+                : string.Empty;
+
+            if (bestAvailability == 2)
+            {
+                return string.IsNullOrEmpty(removedName)
+                    ? string.Format(CultureInfo.InvariantCulture, "Tip: Deploy {0} for {1}.", bestHero.Name, tiersText)
+                    : string.Format(CultureInfo.InvariantCulture, "Tip: Swap {0} -> {1} for {2}.", removedName, bestHero.Name, tiersText);
+            }
+
+            if (bestAvailability == 1)
+            {
+                return string.IsNullOrEmpty(removedName)
+                    ? string.Format(CultureInfo.InvariantCulture, "Tip: Unlock & deploy {0} for {1}.", bestHero.Name, tiersText)
+                    : string.Format(CultureInfo.InvariantCulture, "Tip: Unlock {0} (swap {1}) for {2}.", bestHero.Name, removedName, tiersText);
+            }
+
+            return string.IsNullOrEmpty(removedName)
+                ? string.Format(CultureInfo.InvariantCulture, "Goal: Unlock {0} for {1}.", bestHero.Name, tiersText)
+                : string.Format(CultureInfo.InvariantCulture, "Goal: Unlock {0} (swap {1}) for {2}.", bestHero.Name, removedName, tiersText);
+        }
+
+        private static bool IsBetterRecommendation(
+            TrunkDuelHeroSpec candidate,
+            int availability,
+            int netGain,
+            int new4pc,
+            int new2pc,
+            TrunkDuelHeroSpec currentBest,
+            int bestAvailability,
+            int bestNetGain,
+            int bestNew4pc,
+            int bestNew2pc)
+        {
+            if (currentBest == null)
+            {
+                return true;
+            }
+
+            if (availability != bestAvailability)
+            {
+                return availability > bestAvailability;
+            }
+
+            if (netGain != bestNetGain)
+            {
+                return netGain > bestNetGain;
+            }
+
+            if (new4pc != bestNew4pc)
+            {
+                return new4pc > bestNew4pc;
+            }
+
+            if (new2pc != bestNew2pc)
+            {
+                return new2pc > bestNew2pc;
+            }
+
+            if (candidate.UnlockChapterRequirement != currentBest.UnlockChapterRequirement)
+            {
+                return candidate.UnlockChapterRequirement < currentBest.UnlockChapterRequirement;
+            }
+
+            if (candidate.UnlockStarRequirement != currentBest.UnlockStarRequirement)
+            {
+                return candidate.UnlockStarRequirement < currentBest.UnlockStarRequirement;
+            }
+
+            return candidate.Id < currentBest.Id;
+        }
+
+        private static void CompareSynergyEvaluations(
+            TrunkDuelSynergyEvaluation baseline,
+            TrunkDuelSynergyEvaluation candidate,
+            out int netGain,
+            out int new4pc,
+            out int new2pc,
+            out List<string> newlyReachedTitles)
+        {
+            netGain = 0;
+            new4pc = 0;
+            new2pc = 0;
+            newlyReachedTitles = new List<string>(2);
+
+            IReadOnlyList<TrunkDuelSynergyDefinition> definitions = TrunkDuelExtendedCatalog.Synergies;
+            for (int i = 0; i < definitions.Count; i++)
+            {
+                string id = definitions[i].Id;
+                TrunkDuelSynergyTier oldTier = FindTriggeredTier(baseline, id);
+                TrunkDuelSynergyTier newTier = FindTriggeredTier(candidate, id);
+                int oldReq = oldTier == null ? 0 : oldTier.RequiredCount;
+                int newReq = newTier == null ? 0 : newTier.RequiredCount;
+
+                int oldScore = oldReq >= 4 ? 50 : oldReq >= 2 ? 25 : 0;
+                int newScore = newReq >= 4 ? 50 : newReq >= 2 ? 25 : 0;
+                netGain += newScore - oldScore;
+
+                if (newReq > oldReq && newTier != null)
+                {
+                    if (newReq >= 4)
+                    {
+                        new4pc++;
+                    }
+                    else
+                    {
+                        new2pc++;
+                    }
+
+                    newlyReachedTitles.Add(newTier.Title);
+                }
+            }
+        }
+
+        private static TrunkDuelSynergyTier FindTriggeredTier(TrunkDuelSynergyEvaluation evaluation, string synergyId)
+        {
+            if (evaluation == null)
+            {
+                return null;
+            }
+
+            for (int i = 0; i < evaluation.TriggeredSynergies.Count; i++)
+            {
+                TrunkDuelActiveSynergy active = evaluation.TriggeredSynergies[i];
+                if (string.Equals(active.Definition.Id, synergyId, StringComparison.Ordinal))
+                {
+                    return active.ActiveTier;
+                }
+            }
+
+            return null;
+        }
+
         public TrunkDuelStageClearResult RecordStageOutcome(
             int stageNumber,
             bool victory,
@@ -764,6 +1057,11 @@ namespace Test.Application.TrunkDuel
                 data.StageBestStars[stageNumber] = bestStars;
                 shardsGranted = firstClear ? stage.FirstClearShards : stage.RepeatClearShards;
                 data.Shards = checked(data.Shards + shardsGranted);
+                data.CurrentWinStreak += 1;
+                if (data.CurrentWinStreak > data.BestWinStreak)
+                {
+                    data.BestWinStreak = data.CurrentWinStreak;
+                }
 
                 if (!stage.IsEndless)
                 {
@@ -805,6 +1103,7 @@ namespace Test.Application.TrunkDuel
             }
             else
             {
+                data.CurrentWinStreak = 0;
                 Notifications.Enqueue(new NotificationMessage(
                     "Defeat on " + stage.StageCode,
                     "Review the final formation, then reposition allies or change your roster.",
@@ -1039,6 +1338,16 @@ namespace Test.Application.TrunkDuel
             if (data.DraftSeed == 0u)
             {
                 data.DraftSeed = 20261218u;
+            }
+
+            if (data.CurrentWinStreak < 0)
+            {
+                data.CurrentWinStreak = 0;
+            }
+
+            if (data.BestWinStreak < data.CurrentWinStreak)
+            {
+                data.BestWinStreak = data.CurrentWinStreak;
             }
         }
     }

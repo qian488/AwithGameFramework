@@ -329,6 +329,124 @@ namespace Test.Client.Tests
             yield return SceneManager.LoadSceneAsync("SampleScene");
         }
 
+        [UnityTest]
+        public IEnumerator CampaignAutoArrangeButtonRepositionsFormationWithoutOverlapAndZeroAudioLeaks()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-autoarrange-" + Guid.NewGuid().ToString("N"));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            // Auto Arrange must stay hidden outside Campaign preparation.
+            Assert.That(duel.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Button>())
+                .Any(btn => btn.name == "Auto Arrange"), Is.False);
+
+            // Verify Campaign overlay counter-hint, Roster live synergy advice, and Endless milestone progress bar.
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Assert.That(Find<Text>(duel, "BannerText").text, Does.Contain("Solar Bulwark"));
+
+            Click(Find<Button>(duel, "Tab Roster"));
+            yield return null;
+            Assert.That(Find<Text>(duel, "SynergyAdviceText").text, Is.Not.Empty);
+
+            Click(Find<Button>(duel, "Tab Campaign"));
+            yield return null;
+            Click(Find<Button>(duel, "Chapter Endless"));
+            yield return null;
+            Assert.That(Find<Text>(duel, "BannerText").text, Does.Contain("Next Milestone:"));
+            Assert.That(Find<RectTransform>(duel, "EndlessMilestoneTrack"), Is.Not.Null);
+
+            Click(Find<Button>(duel, "Chapter 1"));
+            yield return null;
+            Click(Find<Button>(duel, "Challenge 1-1"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            var battle = duel.Match;
+            Assert.That(battle.Phase, Is.EqualTo(DuelPhase.Preparing));
+
+            var autoArrange = Find<Button>(duel, "Auto Arrange");
+            Assert.That(autoArrange.isActiveAndEnabled && autoArrange.IsInteractable(), Is.True);
+
+            // Verify Auto Arrange does not overlap bottom-bar controls or Campaign Context label.
+            Rect autoArrangeRect = ScreenRectOf(autoArrange.GetComponent<RectTransform>());
+            string[] neighborControls =
+            {
+                "Sell Hero", "Summon", "Ready", "Battle Speed", "Restart",
+                "Return to Showcase", "Food counter", "Selected Hero",
+                "Action feedback", "M001 Campaign Context"
+            };
+            foreach (string controlName in neighborControls)
+            {
+                Rect otherRect = ScreenRectOf(Find<RectTransform>(duel, controlName));
+                Assert.That(autoArrangeRect.Overlaps(otherRect), Is.False,
+                    $"Auto Arrange must not overlap {controlName}.");
+            }
+
+            // Scramble a Vanguard to column 0 and a ranged hero to the frontmost column.
+            int columns = battle.Rules.Columns;
+            int vanguardSlot = Enumerable.Range(0, battle.Player.Cells.Count)
+                .First(i => battle.Player.Cells[i] != null &&
+                            TrunkDuelExtendedCatalog.GetHero(battle.Player.Cells[i].HeroId).HeroClass == TrunkDuelHeroClass.Vanguard);
+            int rangedSlot = Enumerable.Range(0, battle.Player.Cells.Count)
+                .First(i => battle.Player.Cells[i] != null &&
+                            TrunkDuelExtendedCatalog.GetHero(battle.Player.Cells[i].HeroId).HeroClass != TrunkDuelHeroClass.Vanguard);
+            if (vanguardSlot != 0)
+            {
+                battle.Player.TryReposition(vanguardSlot, 0);
+                if (rangedSlot == 0) rangedSlot = vanguardSlot;
+            }
+            if (rangedSlot != columns - 1)
+            {
+                battle.Player.TryReposition(rangedSlot, columns - 1);
+            }
+
+            int piecesBefore = battle.Player.Cells.Count(p => p != null);
+            Click(autoArrange);
+            yield return null;
+
+            Assert.That(battle.Player.Cells.Count(p => p != null), Is.EqualTo(piecesBefore));
+            string hintText = Find<Text>(duel, "Action feedback").text;
+            Assert.That(hintText, Does.Contain("Auto-arranged"));
+            Assert.That(hintText, Does.Contain("(Frontline / Backline)"));
+
+            for (int slot = 0; slot < battle.Player.Cells.Count; slot++)
+            {
+                DuelPiece piece = battle.Player.Cells[slot];
+                if (piece == null) continue;
+                int x = slot % columns;
+                if (TrunkDuelExtendedCatalog.GetHero(piece.HeroId).HeroClass == TrunkDuelHeroClass.Vanguard)
+                {
+                    Assert.That(x, Is.EqualTo(columns - 1), "Vanguards must move to frontmost column.");
+                }
+                else
+                {
+                    Assert.That(x, Is.LessThan(columns - 1), "Ranged units must move to rear columns.");
+                }
+            }
+
+            // Auto Arrange must hide once Ready transitions out of Preparing phase.
+            Click(Find<Button>(duel, "Ready"));
+            yield return null;
+            Assert.That(autoArrange.gameObject.activeInHierarchy, Is.False);
+
+            // Exit cleanly to Showcase and verify zero AudioSource leaks.
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Exiting TrunkDuel after Campaign Auto Arrange must leave zero AudioSource instances.");
+        }
+
         private static Rect ScreenRectOf(RectTransform rectTransform)
         {
             var corners = new Vector3[4];

@@ -110,7 +110,7 @@ namespace Test.Client.TrunkDuel
             uiSound = new UnityUiSoundPlayer(transform);
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
                 BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing, ScoutEnemy,
-                CycleBattleSpeed, uiSound, sharedSpriteCache);
+                CycleBattleSpeed, uiSound, sharedSpriteCache, AutoArrangeCampaignFormation);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
