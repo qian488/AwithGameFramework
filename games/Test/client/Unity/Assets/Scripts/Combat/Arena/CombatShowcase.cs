@@ -64,7 +64,7 @@ namespace Test.Client.Combat
         private bool guard, paused, debug, fixedCamera, previousFocus;
         private RainPassGamepad gamepad;
         private float yaw, pitch = 17, noticeUntil;
-        private Vector3 cameraBasePos, cameraRecoilOffset;
+        private Vector3 cameraBasePos;
         private float cameraClearance = 5f;
         private bool hasCameraBase, stickCycleLatched;
         private float userMusicGain = 1f, userEffectsGain = 1f;
@@ -521,6 +521,7 @@ namespace Test.Client.Combat
             userEffectsGain = master * (settings.BusMuted["sfx"] ? 0 : settings.BusVolumes["sfx"]);
             audio?.SetMix(userMusicGain, userEffectsGain);
             original.Audio?.SetMix(userMusicGain, userEffectsGain);
+            uguiHud?.SetAudioMix(userEffectsGain, userMusicGain, settings.MasterMuted);
         }
 
         private sealed class SettingsEvidenceInput : IInputBackend
@@ -939,18 +940,19 @@ namespace Test.Client.Combat
 
             Vector3 postLerpShake = fixedCamera
                 ? Vector3.zero
-                : feedback.EvaluateCameraOffset(Quaternion.Euler(0, yaw, 0), amplitude: .16f) + cameraRecoilOffset;
-            if (delta > 0f)
-                cameraRecoilOffset = Vector3.Lerp(cameraRecoilOffset, Vector3.zero, 1f - Mathf.Exp(-18f * delta));
+                : feedback.EvaluateCameraOffset(Quaternion.Euler(0, yaw, 0), amplitude: .16f);
 
             lens.transform.position = cameraBasePos + postLerpShake;
             Vector3 lookDir = focus - cameraBasePos;
             if (lookDir.sqrMagnitude > .0001f)
             {
                 Quaternion targetRot = Quaternion.LookRotation(lookDir);
-                lens.transform.rotation = delta <= 0 || fixedCamera
+                Quaternion smoothedRot = delta <= 0 || fixedCamera
                     ? targetRot
                     : Quaternion.Slerp(lens.transform.rotation, targetRot, 1f - Mathf.Exp(-16f * delta));
+                lens.transform.rotation = fixedCamera
+                    ? smoothedRot
+                    : smoothedRot * Quaternion.Euler(0f, 0f, feedback.RollKick);
             }
             lens.fieldOfView = fixedCamera ? 58f : feedback.EvaluateFov(58f);
         }
@@ -963,7 +965,6 @@ namespace Test.Client.Combat
             forwardHeld = backHeld = leftHeld = rightHeld = 0;
             accumulator = 0;
             hasCameraBase = false;
-            cameraRecoilOffset = Vector3.zero;
             cameraClearance = 5f;
             stickCycleLatched = false;
             feedback.Reset();
@@ -1038,32 +1039,32 @@ namespace Test.Client.Combat
                 if (cue.Result == ContactResult.Break)
                 {
                     feedback.TriggerImpact(shake: .72f, hitStopSeconds: 0.076f, fovPunchDegrees: 5.4f);
-                    cameraRecoilOffset += impactDir * .19f;
+                    feedback.TriggerDirectionalPunch(impactDir * .19f, rollDegrees: playerTarget ? -1.8f : 1.4f);
                 }
                 else if (cue.Result == ContactResult.Finish)
                 {
                     feedback.TriggerImpact(shake: .66f, hitStopSeconds: 0.070f, fovPunchDegrees: 4.8f);
-                    cameraRecoilOffset += impactDir * .17f;
+                    feedback.TriggerDirectionalPunch(impactDir * .17f, rollDegrees: 1.2f);
                 }
                 else if (deflect)
                 {
                     feedback.TriggerImpact(shake: .54f, hitStopSeconds: 0.044f, fovPunchDegrees: 3.4f);
-                    cameraRecoilOffset += impactDir * .14f;
+                    feedback.TriggerDirectionalPunch(impactDir * .14f, rollDegrees: 0.9f);
                 }
                 else if (cue.Result == ContactResult.Fall)
                 {
                     feedback.TriggerImpact(shake: .44f, hitStopSeconds: 0.036f, fovPunchDegrees: 2.4f);
-                    cameraRecoilOffset += impactDir * .12f;
+                    feedback.TriggerDirectionalPunch(impactDir * .12f, rollDegrees: playerTarget ? -1.2f : 0.8f);
                 }
                 else if (cue.Result == ContactResult.Guard)
                 {
                     feedback.TriggerImpact(shake: .22f, hitStopSeconds: 0.018f, fovPunchDegrees: 1.0f);
-                    cameraRecoilOffset += impactDir * .08f;
+                    feedback.TriggerDirectionalPunch(impactDir * .08f);
                 }
                 else if (cue.Result == ContactResult.Hit)
                 {
                     feedback.TriggerImpact(shake: playerTarget ? .36f : .28f, hitStopSeconds: 0.026f, fovPunchDegrees: 1.9f);
-                    cameraRecoilOffset += impactDir * .11f;
+                    feedback.TriggerDirectionalPunch(impactDir * .11f, rollDegrees: playerTarget ? -0.9f : 0.4f);
                 }
             }
             else if (deflect || playerTarget)

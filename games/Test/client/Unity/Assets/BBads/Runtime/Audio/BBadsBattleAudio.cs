@@ -26,7 +26,6 @@ namespace BBads.Audio
 
         static readonly Dictionary<int, BBadsBattleAudio> SceneInstances = new Dictionary<int, BBadsBattleAudio>();
 
-        readonly Dictionary<string, float> lastPlayedByEvent = new Dictionary<string, float>(StringComparer.Ordinal);
         UnityUiSoundPlayer soundPlayer;
         bool isDestroyed;
 
@@ -79,29 +78,16 @@ namespace BBads.Audio
             if (isDestroyed || !isActiveAndEnabled || string.IsNullOrWhiteSpace(eventKey) || string.IsNullOrWhiteSpace(resourceKey))
                 return false;
 
-            float now = Time.unscaledTime;
-            float safeCooldown = Mathf.Clamp(cooldownSeconds, 0f, 5f);
-            if (safeCooldown > 0f &&
-                lastPlayedByEvent.TryGetValue(eventKey, out float lastTime) &&
-                now - lastTime < safeCooldown)
-            {
-                return false;
-            }
-
             if (soundPlayer == null)
                 soundPlayer = new UnityUiSoundPlayer(transform);
 
-            if (!soundPlayer.PlayOneShot(resourceKey, volume))
-                return false;
-
-            lastPlayedByEvent[eventKey] = now;
-            return true;
+            float safeCooldown = Mathf.Clamp(cooldownSeconds, 0f, 5f);
+            return soundPlayer.PlayOneShotThrottled(resourceKey, volume, safeCooldown, pitch: 1f, throttleKey: eventKey);
         }
 
         public void ReleaseSources()
         {
             soundPlayer?.ReleaseSources();
-            lastPlayedByEvent.Clear();
         }
 
         void DisposePlayer()
@@ -111,7 +97,6 @@ namespace BBads.Audio
                 soundPlayer.Dispose();
                 soundPlayer = null;
             }
-            lastPlayedByEvent.Clear();
         }
 
         void RegisterSceneInstance()

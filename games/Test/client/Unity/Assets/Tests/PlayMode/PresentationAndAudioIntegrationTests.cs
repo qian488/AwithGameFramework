@@ -168,11 +168,29 @@ namespace Test.Client.Tests
 
                 var rig = new UnityFeedbackRig();
                 rig.TriggerImpact(shake: 0.6f, hitStopSeconds: 0.05f, fovPunchDegrees: 4f);
+                rig.TriggerDirectionalPunch(new Vector3(0.2f, 0f, -0.1f), rollDegrees: 2.5f);
+                Assert.That(rig.RollKick, Is.EqualTo(2.5f).Within(0.001f));
                 Assert.That(rig.Step(0.02f), Is.True);
                 Assert.That(rig.EvaluateFov(58f), Is.LessThan(58f));
                 Assert.That(rig.EvaluateCameraOffset(Quaternion.identity).sqrMagnitude, Is.GreaterThan(0f));
+                Assert.That(rig.RollKick, Is.LessThan(2.5f));
                 Assert.That(rig.Step(0.05f), Is.True);
                 Assert.That(rig.Step(0.02f), Is.False);
+                rig.Reset();
+                Assert.That(rig.RollKick, Is.Zero);
+                Assert.That(rig.EvaluateCameraOffset(Quaternion.identity), Is.EqualTo(Vector3.zero));
+
+                using (var uiSound = new UnityUiSoundPlayer(root.transform))
+                {
+                    Assert.That(uiSound.PlayOneShotThrottled("Audio/Generated/ui_confirm", 0.6f, 0.2f, pitch: 1.15f, throttleKey: "hit"), Is.True);
+                    Assert.That(uiSound.PlayOneShotThrottled("Audio/Generated/ui_confirm", 0.6f, 0.2f, pitch: 1.15f, throttleKey: "hit"), Is.False);
+                    Assert.That(uiSound.PlayOneShotThrottled("Audio/Generated/ui_confirm", 0.6f, 0.2f, pitch: 0.9f, throttleKey: "crit"), Is.True);
+                    uiSound.SetMix(effectsGain: 0.5f, ambientGain: 0.25f, muted: true);
+                    Assert.That(uiSound.Muted, Is.True);
+                    Assert.That(uiSound.PlayOneShotThrottled("Audio/Generated/ui_confirm", 0.6f, 0f, throttleKey: "muted"), Is.False);
+                    uiSound.ReleaseSources();
+                    Assert.That(uiSound.HasActiveSources, Is.False);
+                }
 
                 var uiObject = new GameObject("Safe area panel", typeof(RectTransform));
                 uiObject.transform.SetParent(root.transform, false);

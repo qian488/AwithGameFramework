@@ -268,6 +268,12 @@ namespace Test.Client.Combat
             uiSound?.PlayOneShot(resourceKey, volume);
         }
 
+        internal void SetAudioMix(float effectsGain, float ambientGain, bool muted = false)
+        {
+            if (disposed) return;
+            uiSound?.SetMix(effectsGain, ambientGain, muted);
+        }
+
         internal void ReleaseAudio()
         {
             uiSound?.ReleaseSources();
