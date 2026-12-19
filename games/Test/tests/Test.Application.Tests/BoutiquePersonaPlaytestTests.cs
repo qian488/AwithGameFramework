@@ -592,6 +592,18 @@ namespace Test.Application.Tests
             if (session.UsedBagSlots >= session.BagCapacity - 1 && session.TryExpandBag(out _))
                 decisions++;
 
+            // Optimal persona consults live shop recommendation first.
+            if (persona == PlaytestPersonaKind.Optimal)
+            {
+                string rec = session.EvaluateShopRecommendation(out int recSlot);
+                if (!string.IsNullOrEmpty(rec) && recSlot >= 0 && session.TryBuyOffer(recSlot, toReserve: false, out _, out _))
+                {
+                    decisions++;
+                    int merged = session.AutoMergeAll();
+                    if (merged > 0) decisions += merged;
+                }
+            }
+
             // Buy best value offers (Optimal prioritizes Tide/Feline/Storm synergy overlap & merges).
             int maxBuys = persona == PlaytestPersonaKind.Optimal ? 4 : 3;
             for (int buy = 0; buy < maxBuys; buy++)
@@ -746,6 +758,13 @@ namespace Test.Application.Tests
                     {
                         break;
                     }
+                }
+
+                // Optimal persona applies one-click tactical frontline/backline auto-arrange before Ready.
+                if (persona == PlaytestPersonaKind.Optimal && match.Phase == DuelPhase.Preparing)
+                {
+                    int moved = battle.AutoArrangeFormation();
+                    if (moved > 0) decisions++;
                 }
 
                 if (!match.Ready())
