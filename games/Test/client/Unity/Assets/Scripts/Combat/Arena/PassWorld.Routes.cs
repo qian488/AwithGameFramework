@@ -6,6 +6,77 @@ namespace Test.Client.Combat
 {
     public sealed partial class PassWorld
     {
+        private const float CampfireBaseIntensity = 2.4f;
+        private const float ShortcutLockedIntensity = 0.65f;
+        private const float ShortcutUnlockedIntensity = 3.2f;
+
+        private Light campfireLight;
+        private Transform campfireEmberSpire;
+        private Light shortcutLanternLight;
+        private Material shortcutLanternGlowMaterial;
+        private Material shortcutLanternCoreMaterial;
+        private bool shortcutUnlockedVisual;
+
+        public void SetShortcutUnlockedVisual(bool unlocked)
+        {
+            shortcutUnlockedVisual = unlocked;
+            if (shortcutLanternGlowMaterial != null)
+            {
+                shortcutLanternGlowMaterial.color = unlocked
+                    ? new Color(1.0f, 0.78f, 0.32f)
+                    : new Color(0.28f, 0.30f, 0.34f);
+                shortcutLanternGlowMaterial.SetColor("_Glow", unlocked
+                    ? new Color(1.65f, 0.85f, 0.20f)
+                    : new Color(0.08f, 0.10f, 0.12f));
+            }
+            if (shortcutLanternCoreMaterial != null)
+            {
+                shortcutLanternCoreMaterial.color = unlocked
+                    ? Color.white
+                    : new Color(0.55f, 0.50f, 0.42f);
+                shortcutLanternCoreMaterial.SetColor("_Glow", unlocked
+                    ? new Color(3.4f, 1.85f, 0.48f)
+                    : new Color(0.22f, 0.14f, 0.06f));
+            }
+            if (shortcutLanternLight != null)
+            {
+                shortcutLanternLight.color = unlocked
+                    ? new Color(1.0f, 0.74f, 0.28f)
+                    : new Color(0.75f, 0.62f, 0.45f);
+                shortcutLanternLight.intensity = unlocked ? ShortcutUnlockedIntensity : ShortcutLockedIntensity;
+                shortcutLanternLight.range = unlocked ? 10.5f : 4.5f;
+            }
+        }
+
+        internal void AdvanceLandmarks(float time)
+        {
+            if (campfireLight != null)
+            {
+                campfireLight.intensity = CampfireBaseIntensity +
+                    Mathf.Sin(time * 7.3f) * 0.22f +
+                    Mathf.Sin(time * 13.7f) * 0.10f;
+            }
+            if (campfireEmberSpire != null)
+            {
+                float flameScaleY = 0.94f + 0.10f * Mathf.Sin(time * 9.1f);
+                campfireEmberSpire.localScale = new Vector3(1f, flameScaleY, 1f);
+            }
+            if (shortcutUnlockedVisual && shortcutLanternLight != null)
+            {
+                shortcutLanternLight.intensity = ShortcutUnlockedIntensity + 0.25f * Mathf.Sin(time * 3.6f);
+            }
+        }
+
+        private void ClearLandmarkReferences()
+        {
+            campfireLight = null;
+            campfireEmberSpire = null;
+            shortcutLanternLight = null;
+            shortcutLanternGlowMaterial = null;
+            shortcutLanternCoreMaterial = null;
+            shortcutUnlockedVisual = false;
+        }
+
         private void BuildRoute(CombatMap map)
         {
             float depth = map.GateDepth;
@@ -88,7 +159,10 @@ namespace Test.Client.Combat
             Shape("Checkpoint brace", PrimitiveType.Cube, Vector3.up * 1.82f, new Vector3(opening * 2, .17f, .3f), highlight, CourtGate);
 
             if (map.RegionId.HasValue)
+            {
                 BuildRegionLandmarks(map.RegionId.Value, palette, depth, end, structure);
+                BuildAdventureLandmarks(palette, depth, structure);
+            }
 
             RefreshLayoutDigest();
 
@@ -185,6 +259,84 @@ namespace Test.Client.Combat
                     Box("Sanctum ember crest", new Vector3(0f, 6.95f, depth + 11.5f), new Vector3(3.4f, .42f, .42f), brazierFlame);
                     break;
             }
+        }
+
+        private void BuildAdventureLandmarks(RoutePalette palette, float depth, Material structure)
+        {
+            float shrineX = -Mathf.Min(palette.Width - 1.35f, 3.25f);
+            Transform shrine = Group("Adventure Campfire Shrine", geometry);
+            shrine.localPosition = new Vector3(shrineX, 0f, 0.65f);
+
+            Shape("Campfire hearth", PrimitiveType.Cylinder, new Vector3(0f, 0.04f, 0f),
+                new Vector3(1.12f, 0.04f, 1.12f), iron, shrine);
+            for (int i = 0; i < 8; i++)
+            {
+                float angle = i * (Mathf.PI * 2f / 8f);
+                Vector3 stonePos = new Vector3(Mathf.Cos(angle) * 0.62f, 0.13f, Mathf.Sin(angle) * 0.62f);
+                Transform ringStone = Shape("Campfire stone", PrimitiveType.Cube, stonePos,
+                    new Vector3(0.28f, 0.24f, 0.20f), stone, shrine);
+                ringStone.localRotation = Quaternion.Euler(0f, -angle * Mathf.Rad2Deg, 0f);
+            }
+
+            Material charredLog = Material("Campfire charred log", new Color(0.14f, 0.08f, 0.06f), 10, 0.18f,
+                new Color(0.24f, 0.05f, 0.01f));
+            for (int i = 0; i < 3; i++)
+            {
+                float yawDeg = i * 120f + 18f;
+                Quaternion tilt = Quaternion.Euler(52f, yawDeg, 0f);
+                Vector3 offset = tilt * new Vector3(0f, 0f, -0.14f);
+                Transform log = Shape("Charred log", PrimitiveType.Cylinder,
+                    new Vector3(offset.x, 0.22f, offset.z), new Vector3(0.11f, 0.36f, 0.11f), charredLog, shrine);
+                log.localRotation = tilt;
+            }
+
+            Material emberGlow = Material("Campfire ember glow", new Color(1f, 0.66f, 0.26f), 0, 0.25f,
+                new Color(2.9f, 1.1f, 0.24f));
+            Shape("Ember bed", PrimitiveType.Sphere, new Vector3(0f, 0.18f, 0f),
+                new Vector3(0.46f, 0.22f, 0.46f), emberGlow, shrine);
+            campfireEmberSpire = Group("Ember glow spire", shrine);
+            campfireEmberSpire.localPosition = new Vector3(0f, 0.24f, 0f);
+            Transform spireCore = Shape("Flame core", PrimitiveType.Cube, new Vector3(0f, 0.28f, 0f),
+                new Vector3(0.16f, 0.56f, 0.16f), emberGlow, campfireEmberSpire);
+            spireCore.localRotation = Quaternion.Euler(0f, 45f, 0f);
+            Transform spireTip = Shape("Flame tip", PrimitiveType.Cube, new Vector3(0.05f, 0.52f, -0.03f),
+                new Vector3(0.09f, 0.34f, 0.09f), emberGlow, campfireEmberSpire);
+            spireTip.localRotation = Quaternion.Euler(10f, 22f, -8f);
+
+            Transform lightNode = Group("Campfire light", shrine);
+            lightNode.localPosition = new Vector3(0f, 0.92f, 0f);
+            campfireLight = lightNode.gameObject.AddComponent<Light>();
+            campfireLight.type = LightType.Point;
+            campfireLight.color = new Color(1f, 0.52f, 0.16f);
+            campfireLight.intensity = CampfireBaseIntensity;
+            campfireLight.range = 8.5f;
+            campfireLight.renderMode = LightRenderMode.ForceVertex;
+
+            float lanternX = Mathf.Min(palette.Width - 0.9f, 2.75f);
+            Transform shortcutLantern = Group("Adventure Shortcut Lantern", geometry);
+            shortcutLantern.localPosition = new Vector3(lanternX, 0f, depth - 1.15f);
+
+            shortcutLanternGlowMaterial = Material("Shortcut lantern paper", new Color(0.28f, 0.30f, 0.34f), 8, 0.34f,
+                new Color(0.08f, 0.10f, 0.12f));
+            shortcutLanternCoreMaterial = Material("Shortcut lantern core", new Color(0.55f, 0.50f, 0.42f), 0, 0.30f,
+                new Color(0.22f, 0.14f, 0.06f));
+            Shape("Shortcut plinth", PrimitiveType.Cube, new Vector3(0f, 0.18f, 0f),
+                new Vector3(0.56f, 0.36f, 0.56f), structure, shortcutLantern);
+            Shape("Shortcut post", PrimitiveType.Cube, new Vector3(0f, 1.24f, 0f),
+                new Vector3(0.14f, 1.92f, 0.14f), iron, shortcutLantern);
+            Shape("Shortcut roof", PrimitiveType.Cube, new Vector3(0f, 2.48f, 0f),
+                new Vector3(0.54f, 0.14f, 0.54f), iron, shortcutLantern);
+            Shape("Shortcut glow housing", PrimitiveType.Cube, new Vector3(0f, 2.20f, 0f),
+                new Vector3(0.36f, 0.44f, 0.36f), shortcutLanternGlowMaterial, shortcutLantern);
+            Shape("Shortcut glow core", PrimitiveType.Sphere, new Vector3(0f, 2.20f, 0f),
+                new Vector3(0.22f, 0.28f, 0.22f), shortcutLanternCoreMaterial, shortcutLantern);
+
+            Transform lanternLightNode = Group("Shortcut lantern light", shortcutLantern);
+            lanternLightNode.localPosition = new Vector3(0f, 2.20f, 0f);
+            shortcutLanternLight = lanternLightNode.gameObject.AddComponent<Light>();
+            shortcutLanternLight.type = LightType.Point;
+            shortcutLanternLight.renderMode = LightRenderMode.ForceVertex;
+            SetShortcutUnlockedVisual(false);
         }
 
         internal readonly struct RoutePalette

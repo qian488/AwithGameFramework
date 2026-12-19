@@ -284,6 +284,7 @@ namespace Test.Client.Combat
 
         public void Dispose()
         {
+            ClearLandmarkReferences();
             if (Root != null) Root.SetActive(false);
             Release(Root);
             foreach (var item in owned) Release(item);

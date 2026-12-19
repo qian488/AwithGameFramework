@@ -92,6 +92,10 @@ namespace Test.Client.Combat
         private readonly GameObject[] statusBadgeRoots = new GameObject[MaxStatusBadges];
         private readonly Text[] statusBadgeLabels = new Text[MaxStatusBadges];
         private readonly Image[] statusBadgeAccents = new Image[MaxStatusBadges];
+        private GameObject deflectStreakRoot;
+        private Image deflectStreakBg;
+        private Image deflectStreakAccent;
+        private Text deflectStreakText;
 
         // Center Impact Banner, Title Banner, Finish Hold & Reticles
         private GameObject impactBannerRoot;
@@ -221,6 +225,7 @@ namespace Test.Client.Combat
                 if (damageVignetteGroup != null) damageVignetteGroup.alpha = 0f;
                 if (hitConfirmGroup != null) hitConfirmGroup.alpha = 0f;
                 if (titleBannerRoot != null) titleBannerRoot.SetActive(false);
+                if (deflectStreakRoot != null) deflectStreakRoot.SetActive(false);
                 if (encounterMenuRoot != null) encounterMenuRoot.SetActive(false);
                 if (ownedEventSystem != null) ownedEventSystem.SetActive(false);
             }
@@ -652,17 +657,40 @@ namespace Test.Client.Combat
                 statusBadgeLabels[i] = label;
                 pill.gameObject.SetActive(false);
             }
+
+            RectTransform streakPill = CreatePanel(safeAreaRoot, "Deflect Streak Pill", new Color(0.14f, 0.11f, 0.06f, 0.92f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(24f, 190f), new Vector2(262f, 28f));
+            deflectStreakBg = streakPill.GetComponent<Image>();
+            deflectStreakBg.raycastTarget = false;
+            RectTransform streakAccent = CreatePanel(streakPill, "Streak Accent", AmberColor,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(4f, 0f));
+            streakAccent.offsetMin = Vector2.zero;
+            streakAccent.offsetMax = new Vector2(4f, 0f);
+            deflectStreakAccent = streakAccent.GetComponent<Image>();
+            deflectStreakAccent.raycastTarget = false;
+            deflectStreakText = CreateText(streakPill, "Deflect Streak Text", "", 11, FontStyle.Bold, AmberColor,
+                TextAnchor.MiddleLeft, new Vector2(12f, 0f), new Vector2(242f, 28f), new Vector2(0f, 0.5f));
+            deflectStreakText.resizeTextForBestFit = true;
+            deflectStreakText.resizeTextMinSize = 9;
+            deflectStreakText.resizeTextMaxSize = 11;
+            deflectStreakRoot = streakPill.gameObject;
+            deflectStreakRoot.SetActive(false);
         }
 
         private void BuildCenterIndicators()
         {
             RectTransform impact = CreatePanel(safeAreaRoot, "Impact Banner", new Color(0.05f, 0.08f, 0.12f, 0.80f),
                 new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.68f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(310f, 44f));
+                Vector2.zero, new Vector2(390f, 44f));
             impact.GetComponent<Image>().raycastTarget = false;
             impactBannerRoot = impact.gameObject;
             impactBannerText = CreateText(impact, "Impact Text", "", 22, FontStyle.Bold, AmberColor,
-                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(300f, 40f), new Vector2(0.5f, 0.5f));
+                TextAnchor.MiddleCenter, Vector2.zero, new Vector2(374f, 40f), new Vector2(0.5f, 0.5f));
+            impactBannerText.resizeTextForBestFit = true;
+            impactBannerText.resizeTextMinSize = 14;
+            impactBannerText.resizeTextMaxSize = 22;
             impactBannerRoot.SetActive(false);
 
             RectTransform titleBanner = CreatePanel(safeAreaRoot, "Zone Title Banner", new Color(0.04f, 0.06f, 0.10f, 0.84f),
@@ -1081,6 +1109,22 @@ namespace Test.Client.Combat
             double tonicRem = adventure.Cooldowns.Remaining(RainPassAdventureSession.TonicCooldownKey);
             string tonicCd = adventure.HealingCharges <= 0 ? "EMPTY" : tonicRem > 0 ? $"{tonicRem:0.0}s" : "READY";
             SetText(cooldownStripText, $"[E] TECH {techCd}   ·   [Q] TONIC {adventure.HealingCharges}/{adventure.MaxHealingCharges} ({tonicCd})");
+
+            bool showStreak = !drawerOpen && run.PracticeStage == AdventurePracticeStage.None && run.RunDeflectStreak >= 2;
+            deflectStreakRoot.SetActive(showStreak);
+            if (showStreak)
+            {
+                bool momentum = run.HasDeflectMomentum;
+                SetText(deflectStreakText, momentum
+                    ? $"DEFLECT STREAK x{run.RunDeflectStreak} · +20% POSTURE"
+                    : $"DEFLECT STREAK x{run.RunDeflectStreak}");
+                deflectStreakBg.color = momentum
+                    ? new Color(0.24f, 0.16f, 0.05f, 0.95f)
+                    : new Color(0.14f, 0.11f, 0.06f, 0.92f);
+                Color highlight = momentum ? new Color(1f, 0.88f, 0.40f, 1f) : AmberColor;
+                deflectStreakAccent.color = highlight;
+                deflectStreakText.color = highlight;
+            }
         }
 
         private void RefreshBossBar(CombatRun run, AdventureRegionSpec region)

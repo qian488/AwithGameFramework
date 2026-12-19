@@ -94,6 +94,7 @@ namespace Test.Application.Combat
         public const int StepsPerSecond = 60;
         public const int FinishHoldTicks = 21;
         public const int BowInterruptBonusPosture = 18;
+        public const int DeflectMomentumThreshold = 3;
         private const int BufferTicks = 12;
         private const float FinishReach = 2.65f;
         private static readonly Strike[] PlayerMoves = { new Strike(11, 5, 18, 14, 15, 2.25f, 105) };
@@ -151,6 +152,9 @@ namespace Test.Application.Combat
         public int ArrowsRemaining { get; private set; }
         public int QuiverCapacity { get; private set; } = BowRules.QuiverCapacity;
         public int RunDeflectCount { get; private set; }
+        public int RunDeflectStreak { get; private set; }
+        public int RunBestDeflectStreak { get; private set; }
+        public bool HasDeflectMomentum => RunDeflectStreak >= DeflectMomentumThreshold;
         public int RunFinishCount { get; private set; }
         public int RunBowInterruptCount { get; private set; }
         public int RunDamageTaken { get; private set; }
@@ -377,6 +381,8 @@ namespace Test.Application.Combat
         private void ResetRunMetrics()
         {
             RunDeflectCount = 0;
+            RunDeflectStreak = 0;
+            RunBestDeflectStreak = 0;
             RunFinishCount = 0;
             RunBowInterruptCount = 0;
             RunDamageTaken = 0;
@@ -755,6 +761,11 @@ namespace Test.Application.Combat
                 int pressure = isArrow ? Scale(strike.Pressure, balance.PlayerPosturePressure / 15f) : balance.PlayerPosturePressure;
                 strike = new Strike(strike.Windup, strike.Active, strike.Recovery, damage, pressure, strike.Reach, strike.Arc, strike.Kind);
             }
+            if (actor == 0 && !isArrow && HasDeflectMomentum && PracticeStage == AdventurePracticeStage.None)
+            {
+                strike = new Strike(strike.Windup, strike.Active, strike.Recovery, strike.Damage,
+                    strike.Pressure + Math.Max(1, strike.Pressure / 5), strike.Reach, strike.Arc, strike.Kind);
+            }
             bool bowInterrupt = isArrow && actor == 0 && target > 0 && PracticeStage == AdventurePracticeStage.None &&
                 Phase(defender) == AttackPhase.Windup;
             if (bowInterrupt)
@@ -776,9 +787,18 @@ namespace Test.Application.Combat
                 (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall);
             LastContactWasBowInterrupt = effectiveBowInterrupt;
             if (effectiveBowInterrupt) RunBowInterruptCount++;
-            if (target == 0 && outcome.Result == ContactResult.Deflect) RunDeflectCount++;
             if (target == 0)
             {
+                if (outcome.Result == ContactResult.Deflect)
+                {
+                    RunDeflectCount++;
+                    RunDeflectStreak++;
+                    if (RunDeflectStreak > RunBestDeflectStreak) RunBestDeflectStreak = RunDeflectStreak;
+                }
+                else if (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall)
+                {
+                    RunDeflectStreak = 0;
+                }
                 int damageTaken = Math.Max(0, defender.Life.Health - outcome.Defender.Health);
                 if (damageTaken > 0) RunDamageTaken += damageTaken;
             }

@@ -386,6 +386,118 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator AdventureCampfireLandmarksWallSafeCameraAndCleanupHoldCleanly()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassLandmarks-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.MistwoodBridge), Is.True);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                int baselineAudioSources = showcase.GetComponentsInChildren<AudioSource>(true).Length;
+
+                Assert.That(showcase.StartAdventure(), Is.True);
+                yield return null;
+
+                // 1. Verify Adventure Campfire Shrine & Shortcut Lantern landmarks spawn cleanly.
+                Transform campfireShrine = showcase.GetComponentsInChildren<Transform>(true)
+                    .SingleOrDefault(t => t.name == "Adventure Campfire Shrine");
+                Transform shortcutLantern = showcase.GetComponentsInChildren<Transform>(true)
+                    .SingleOrDefault(t => t.name == "Adventure Shortcut Lantern");
+                Assert.That(campfireShrine, Is.Not.Null, "Expected Adventure Campfire Shrine in Adventure chapter.");
+                Assert.That(shortcutLantern, Is.Not.Null, "Expected Adventure Shortcut Lantern in Adventure chapter.");
+
+                Light campfireLight = campfireShrine.GetComponentInChildren<Light>(true);
+                Assert.That(campfireLight, Is.Not.Null, "Expected Campfire Shrine to include a point Light.");
+                Assert.That(campfireLight.type, Is.EqualTo(LightType.Point));
+                Assert.That(campfireLight.intensity, Is.GreaterThan(1f));
+
+                Light shortcutLight = shortcutLantern.GetComponentInChildren<Light>(true);
+                Assert.That(shortcutLight, Is.Not.Null, "Expected Shortcut Lantern to include a point Light.");
+                Assert.That(shortcutLight.type, Is.EqualTo(LightType.Point));
+                float lockedLanternIntensity = shortcutLight.intensity;
+
+                // 2. Back player up directly in front of Stone cover and prove camera stays wall/cover-safe.
+                Camera lens = showcase.GetComponentInChildren<Camera>(true);
+                Assert.That(lens, Is.Not.Null);
+                Transform cover = showcase.GetComponentsInChildren<Transform>(true)
+                    .FirstOrDefault(t => t.name == "Stone cover" && t.gameObject.activeInHierarchy);
+                Assert.That(cover, Is.Not.Null, "Expected active Stone cover in Adventure chapter.");
+
+                Transform playerRoot = showcase.Space.Fighter(0).Root;
+                playerRoot.localPosition = new Vector3(cover.localPosition.x - 0.35f, 0.02f, cover.localPosition.z + 1.05f);
+                Physics.SyncTransforms();
+                for (int frame = 0; frame < 4; frame++) yield return null;
+
+                Vector3 anchor = playerRoot.position + Vector3.up * 1.58f;
+                Vector3 unoccludedCameraPos = anchor + Quaternion.Euler(17f, showcase.CameraYaw, 0f) * new Vector3(1.69f, 0.69f, -4.65f);
+                Assert.That(
+                    Physics.Linecast(anchor, unoccludedCameraPos, out RaycastHit expectedCoverHit,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
+                    Is.True,
+                    "Expected unoccluded camera ray behind backed-up player to intersect arena cover.");
+                Assert.That(expectedCoverHit.collider.transform.name, Is.EqualTo("Stone cover"));
+                Assert.That(
+                    Physics.Linecast(anchor, lens.transform.position,
+                        Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore),
+                    Is.False,
+                    "Expected shoulder camera to stay clear of arena cover/walls when backing up.");
+                Assert.That(
+                    Vector3.Distance(anchor, lens.transform.position),
+                    Is.LessThan(Vector3.Distance(anchor, unoccludedCameraPos) - 0.5f),
+                    "Expected camera clearance to pull inward in front of cover.");
+
+                // 3. Clear the chapter so its shortcut unlocks and verify Shortcut Lantern glow intensifies.
+                CombatRun run = showcase.Run;
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                playerRoot.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Victory));
+
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                Assert.That(shortcutLight.intensity, Is.GreaterThan(lockedLanternIntensity + 1.0f),
+                    "Expected unlocking the chapter shortcut to intensify the Shortcut Lantern light.");
+
+                // 4. Exit Adventure and verify all landmark props are disposed with zero AudioSource leaks.
+                showcase.ShowTrialSelection();
+                yield return null;
+
+                Assert.That(campfireShrine == null, Is.True, "Expected Campfire Shrine to be disposed on Adventure exit.");
+                Assert.That(shortcutLantern == null, Is.True, "Expected Shortcut Lantern to be disposed on Adventure exit.");
+                Assert.That(
+                    showcase.GetComponentsInChildren<Transform>(true)
+                        .Any(t => t.name == "Adventure Campfire Shrine" || t.name == "Adventure Shortcut Lantern"),
+                    Is.False,
+                    "Expected zero lingering Adventure landmark props after exiting Adventure.");
+                Assert.That(showcase.GetComponentsInChildren<AudioSource>(true).Length, Is.EqualTo(baselineAudioSources),
+                    "Exiting Adventure after landmark chapter leaked AudioSource instances.");
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Unloading CombatShowcase after landmark test leaked AudioSource instances.");
+        }
+
+        [UnityTest]
         public IEnumerator NewRoutesLoadDistinctNativeLayoutsAndRestoreTheOriginalSelection()
         {
             yield return SceneManager.LoadSceneAsync("CombatShowcase");

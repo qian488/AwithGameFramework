@@ -141,6 +141,7 @@ namespace Test.Client.Combat
             if (run.Status == RunStatus.Victory && adventureClear == null)
             {
                 adventureClear = adventure.RecordRegionVictory(adventure.CurrentRegion, run.Tick);
+                world?.SetShortcutUnlockedVisual(adventure.HasShortcut(adventure.CurrentRegion));
                 uguiHud.PlaySound(RainPassCombatUguiHud.SoundVictoryFanfare, 0.80f);
                 SaveAdventureProgress();
             }
@@ -179,6 +180,7 @@ namespace Test.Client.Combat
             commission = false;
             uguiHud.SetDrawerOpen(false);
             StartRoute(map, adventure.ShouldPracticeDefense);
+            world?.SetShortcutUnlockedVisual(adventure.HasShortcut(regionId));
             ResetAdventureEncounter();
             adventure.ApplyToCombatRun(run);
             if (!adventure.ShouldPracticeDefense)
@@ -851,6 +853,7 @@ namespace Test.Client.Combat
                 }
                 space.DrawArrows(run.AirborneArrows);
                 space.Gates(run.Status == RunStatus.Proceed, 1 - Mathf.Exp(-7 * delta));
+                world?.AdvanceLandmarks(Time.unscaledTime);
                 if (!hitStopped) effects.Advance(run, space, delta);
                 CameraPosition(delta);
             }
@@ -942,18 +945,17 @@ namespace Test.Client.Combat
             if (!fixedCamera && Physics.SphereCast(anchor, .22f, offset.normalized, out var hit, desiredDist,
                 Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
             {
-                targetDist = Mathf.Max(.75f, hit.distance - .18f);
+                targetDist = hit.distance > .22f ? hit.distance - .18f : hit.distance * .5f;
             }
-            if (delta <= 0 || fixedCamera || !hasCameraBase)
+            if (delta <= 0 || fixedCamera || !hasCameraBase || targetDist < cameraClearance)
             {
                 cameraClearance = targetDist;
             }
             else
             {
-                float clearanceRate = targetDist < cameraClearance ? 28f : 7.5f;
-                cameraClearance = Mathf.Lerp(cameraClearance, targetDist, 1f - Mathf.Exp(-clearanceRate * delta));
+                cameraClearance = Mathf.Lerp(cameraClearance, targetDist, 1f - Mathf.Exp(-7.5f * delta));
             }
-            if (!fixedCamera) offset = offset.normalized * Mathf.Max(.75f, cameraClearance);
+            if (!fixedCamera) offset = offset.normalized * Mathf.Max(.12f, cameraClearance);
 
             var desired = anchor + offset;
             if (delta <= 0 || fixedCamera || !hasCameraBase)
@@ -970,8 +972,22 @@ namespace Test.Client.Combat
                 ? Vector3.zero
                 : feedback.EvaluateCameraOffset(Quaternion.Euler(0, yaw, 0), amplitude: .16f);
 
-            lens.transform.position = cameraBasePos + postLerpShake;
-            Vector3 lookDir = focus - cameraBasePos;
+            Vector3 finalPos = cameraBasePos + postLerpShake;
+            if (!fixedCamera)
+            {
+                Vector3 toCamera = finalPos - anchor;
+                if (toCamera.sqrMagnitude > .0025f && Physics.Linecast(anchor, finalPos, out var lineHit,
+                    Physics.DefaultRaycastLayers, QueryTriggerInteraction.Ignore))
+                {
+                    float safeDist = lineHit.distance > .22f ? lineHit.distance - .16f : lineHit.distance * .5f;
+                    finalPos = anchor + toCamera.normalized * safeDist;
+                    cameraBasePos = finalPos;
+                    cameraClearance = Mathf.Min(cameraClearance, safeDist);
+                }
+            }
+
+            lens.transform.position = finalPos;
+            Vector3 lookDir = focus - finalPos;
             if (lookDir.sqrMagnitude > .0001f)
             {
                 Quaternion targetRot = Quaternion.LookRotation(lookDir);
@@ -1046,7 +1062,12 @@ namespace Test.Client.Combat
             if (bowInterrupt && cue.Target > 0 && cue.Target < run.Count)
                 effects?.TriggerShockwave(space.Fighter(cue.Target).Focus, new Color(1f, 0.82f, 0.34f, 1f), 0.30f, 2.8f, 0.34f);
 
+            bool streakDeflect = deflect && playerTarget && run.RunDeflectStreak >= 2;
             notice = bowInterrupt ? "BOW INTERRUPT!"
+                : streakDeflect
+                    ? (run.HasDeflectMomentum
+                        ? $"DEFLECT x{run.RunDeflectStreak} · MOMENTUM!"
+                        : $"DEFLECT x{run.RunDeflectStreak}!")
                 : deflect ? (run.View(cue.Attacker).Broken ? "POSTURE BROKEN" : "DEFLECT")
                 : cue.Result == ContactResult.Finish ? "FINISH"
                 : cue.Result == ContactResult.Break ? (playerTarget ? "GUARD BROKEN" : "POSTURE BROKEN")
@@ -1056,7 +1077,7 @@ namespace Test.Client.Combat
             if (notice.Length > 0)
             {
                 noticeColor = deflect || bowInterrupt || cue.Result == ContactResult.Finish ? new Color(1f, .77f, .39f) : new Color(.95f, .56f, .43f);
-                noticeUntil = Time.unscaledTime + (bowInterrupt ? .85f : .64f);
+                noticeUntil = Time.unscaledTime + (bowInterrupt || streakDeflect ? .85f : .64f);
             }
             else noticeUntil = 0;
 

@@ -646,6 +646,93 @@ namespace Test.Application.Tests
         }
 
         [Test]
+        public void DeflectStreakTracksMomentumBonusPostureAndResetsOnUnguardedHitOrRestart()
+        {
+            var opponent = new TrialOpponent(99, "Iron Test Sentinel", "Streak probe",
+                health: 300, posture: 300, attackIntervalTicks: 15,
+                strike: new Strike(20, 4, 14, 12, 15, 2.6f, 90f));
+
+            // 1. Baseline sword strike without deflect momentum deals standard posture pressure (15).
+            var baselineSpace = new StubCombatSpace { EnablePlayerHits = true };
+            var baselineRun = new CombatRun(baselineSpace);
+            baselineRun.StartTrial(opponent);
+            baselineSpace.Move(1, new Vector3(0f, 0f, -1.4f));
+            bool baselineHit = false;
+            baselineRun.Cue += cue =>
+            {
+                if (cue.Attacker == 0 && cue.Target == 1 && cue.Result == ContactResult.Hit) baselineHit = true;
+            };
+            Assert.That(baselineRun.HasDeflectMomentum, Is.False);
+            baselineRun.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 30 && !baselineHit; tick++)
+                baselineRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(baselineHit, Is.True);
+            int baselineSwordPosture = baselineRun.View(1).Vitality.Posture;
+            Assert.That(baselineSwordPosture, Is.EqualTo(15));
+
+            // 2. Build a 3-deflect streak and verify RunDeflectStreak, RunBestDeflectStreak, and HasDeflectMomentum.
+            var space = new StubCombatSpace { EnableEnemyHits = true, EnablePlayerHits = true };
+            var run = new CombatRun(space);
+            run.StartTrial(opponent);
+            bool playerHitTaken = false;
+            bool momentumSwordHit = false;
+            run.Cue += cue =>
+            {
+                if (cue.Target == 0 && cue.Result == ContactResult.Hit) playerHitTaken = true;
+                if (cue.Attacker == 0 && cue.Target == 1 && cue.Result == ContactResult.Hit) momentumSwordHit = true;
+            };
+
+            for (int expectedStreak = 1; expectedStreak <= 3; expectedStreak++)
+            {
+                bool guardQueued = false;
+                for (int tick = 0; tick < 200 && run.RunDeflectCount < expectedStreak; tick++)
+                {
+                    FighterView enemy = run.View(1);
+                    bool deflectWindow = enemy.Phase == AttackPhase.Windup && enemy.PhaseProgress >= 0.85f;
+                    if (deflectWindow && !guardQueued)
+                    {
+                        run.Queue(CombatButtons.Guard);
+                        guardQueued = true;
+                    }
+                    else if (enemy.Phase != AttackPhase.Windup)
+                    {
+                        guardQueued = false;
+                    }
+                    run.Step(Vector3.Zero, Vector3.UnitZ, guard: deflectWindow);
+                }
+
+                Assert.That(run.RunDeflectCount, Is.EqualTo(expectedStreak));
+                Assert.That(run.RunDeflectStreak, Is.EqualTo(expectedStreak));
+                Assert.That(run.RunBestDeflectStreak, Is.EqualTo(expectedStreak));
+                Assert.That(run.HasDeflectMomentum, Is.EqualTo(expectedStreak >= 3));
+            }
+
+            // 3. Land a sword strike with HasDeflectMomentum active and verify +20% bonus posture pressure (+3 on base 15).
+            int postureBeforeStrike = run.View(1).Vitality.Posture;
+            run.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 30 && !momentumSwordHit; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(momentumSwordHit, Is.True);
+            int momentumSwordPosture = run.View(1).Vitality.Posture - postureBeforeStrike;
+            Assert.That(momentumSwordPosture, Is.EqualTo(baselineSwordPosture + Math.Max(1, baselineSwordPosture / 5)));
+
+            // 4. Taking an unguarded hit resets RunDeflectStreak while preserving RunBestDeflectStreak.
+            for (int tick = 0; tick < 200 && !playerHitTaken; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(playerHitTaken, Is.True);
+            Assert.That(run.RunDeflectStreak, Is.Zero);
+            Assert.That(run.RunBestDeflectStreak, Is.EqualTo(3));
+            Assert.That(run.HasDeflectMomentum, Is.False);
+
+            // 5. Restart() resets both current and best deflect streak metrics.
+            run.Restart();
+            Assert.That(run.RunDeflectStreak, Is.Zero);
+            Assert.That(run.RunBestDeflectStreak, Is.Zero);
+            Assert.That(run.HasDeflectMomentum, Is.False);
+            Assert.That(run.RunDeflectCount, Is.Zero);
+        }
+
+        [Test]
         public void EvaluateCombatRankClassifiesSABCDeterministically()
         {
             // S rank: high active mastery with low damage taken
@@ -698,6 +785,7 @@ namespace Test.Application.Tests
             private Vector3[] positions = Array.Empty<Vector3>();
 
             public bool EnableEnemyHits { get; set; }
+            public bool EnablePlayerHits { get; set; }
             public bool EnableArrowHits { get; set; }
 
             public void Reset(Encounter encounter, int actorCount)
@@ -713,6 +801,14 @@ namespace Test.Application.Tests
             {
                 if (EnableEnemyHits && actor > 0 && Vector3.Distance(positions[actor], positions[0]) <= strike.Reach)
                     contacts.Add(0);
+                else if (EnablePlayerHits && actor == 0)
+                {
+                    for (int target = 1; target < positions.Length; target++)
+                    {
+                        if (Vector3.Distance(positions[0], positions[target]) <= strike.Reach)
+                            contacts.Add(target);
+                    }
+                }
             }
             public bool TraceArrow(Vector3 from, Vector3 to, out int target)
             {
