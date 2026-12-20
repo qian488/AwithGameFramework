@@ -2,6 +2,25 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 自动化试玩闭环（L1–L4）驱动的第 2–4 轮并行打磨与实测（2026-12-20）
+
+- **通用能力反哺与稳定性修复**：
+  - `main` 已落地 `PersonaPlaytestHarness`、`GameFeelTelemetry`、`UnityGameFeelProbe`、`tools/playtest.ps1`、`UnityUiSoundPlayer` 限频/混音与 `UnityFeedbackRig` 方向冲击/滚转角。
+  - 修复 Windows 上 `JsonFileStorage` / `BinaryFileStorage` 并发写入替换期间因未加锁 `File.Exists` 触发的瞬态 `NotFound` 竞态（[FileStorageIO.cs](../../src/AwithGameFrame.Data/Runtime/Storage/FileStorageIO.cs) 将存在性检查与删除纳入路径锁内，`FileStorageReliabilityTests` 34/34 稳定通过）。
+- **第 2–4 轮三线并行迭代成果（均在 `dev` 分支落地）**：
+  - **Rain Pass（3D 动作弹反冒险）**：第 2 轮落地捷径穿门（`EnterGateViaShortcut`）、弓箭打断敌方前摇 `+18` 架势、`S/A/B/C` 战绩评级与 `CanvasScaler.ScreenMatchMode.Expand` 防窄屏重叠；第 3 轮落地冒险模式专属营火神龛/捷径提灯、连弹势能（`HasDeflectMomentum`，≥3 连弹 `+20%` 剑架势）与后置 `Physics.Linecast` 防穿墙镜头；第 4 轮落地 **Shadow Step 完美闪避反击**（`PerfectDodgeCounterTicks = 120`，下一次近战斩击 `+20%` 伤害 / `+25%` 架势并纳入战绩评级）、低血量（≤40% 且有药剂）脉冲 `[Q]` 药剂提示，以及营火抽屉与第 6 章胜利面板的 **NG+ 晋升按钮**（`Rain Pass NG Plus Button`）。
+  - **BBads（2D 背包构筑塔防）**：第 2 轮落地关卡对策提示、`[REC]` 商店推荐与 `1x/2x` 战斗倍速；第 3 轮落地免费开局补给箱（将 L1 新手均存从 `51.2s` 提升至 `149.3s`）、实时羁绊加成摘要条与战后总结横幅；第 4 轮彻底排查并消除 3 类运行时帧耗时瓶颈（`BackpackPresenter`/`ItemView` 每帧 Canvas 脏化与字典装箱、`BBadsCampaignSession`/`BBadsCampaignHud` 每帧 `StatusEffects.GetAll()` 分配与隐藏面板重建、`UnitView` 每帧 `sortingLayerName` 原生查询与战中同步 `Resources.LoadAll`），并新增左上角动态商店状态徽章（`Shop · 12g · [FREE]` / `[REC]`）、每 5 关无尽里程碑金币奖励（15/20/25 关起）及 `AutoPlaceReserveBtn` 仓库一键自动摆格。
+  - **M001 TrunkDuel（策略合成自走棋）**：第 2 轮落地一键自动排阵（`Auto Arrange`）、章节对策/羁绊推荐与无尽连胜里程碑；第 3 轮落地第 3–4 章敌人梯度强化、一键最佳羁绊编队（`M001 Auto Build Squad`）、实时琥珀色 Boss 规则药丸与三星清单；第 4 轮落地战后一键连战下一关/无尽 17+ 层按钮（`M001 Next Stage`）、4×4 棋盘格内紧凑阵营/职业微标（`DW·VGD` 等）与悬停敌方侦察详情、无尽每 5 层（20/25/30…）晋升 Boss 规则药丸与金币奖励（排位回放序列化与确定性核心公式保持 100% 逐字节不变）。
+- **全量 `.NET`、L1–L4 自动化试玩与真实 Unity 2022.3.16f1 实测 100% 通过**：
+  - `Test.Domain.Tests` **96/96**（纯 BCL，`AWITH001–004` 0 错误）、`Test.Application.Tests` **247/247**（较第 1 轮新增 25 项规则与回归单测）。
+  - `tools/verify.ps1 -CheckFormat -CollectCoverage` **0 警告 0 错误**：文档 181 篇 / 882 处本地目标、`dotnet format`、框架/工具单测与 14/14 模板全过，4 核心包行覆盖率全达标（`Core` 89.3%、`Data` 84.8%、`Gameplay` 92.6%、`Networking` 92.1%）。
+  - `tools/playtest.ps1 -Name Test -WithUnity`（报告 `artifacts/PlaytestDigest/20261220-104116-1655c541/digest.md` / `artifacts/PlaytestDigest/latest.md`）：
+    - **L1 126 局画像试玩**（`Novice / Standard / Optimal / Fuzzer`）全绿且 `0.0%` 死锁（BBads Novice 均存 `149.3s`，Standard/Optimal `100%`；M001 Optimal `47.9s` 快于 Standard `68.4s`；Rain Pass Standard `87.5%` / Optimal `100%`）。
+    - **L2/L3 真实 Unity 引擎手感遥测**：**BBads 稳态帧耗时 P95 从 `30.14ms` 降至 `0.32ms`**（峰值音频 `1`）；**Rain Pass 帧耗时 P95 `0.52ms`**、真实敌方前摇 `383ms`、镜头遮挡 `0.0%` / 最大跳角 `1.3°`（3416 帧采样）、峰值音频 `5`；**M001 帧耗时 P95 `2.49ms`**（峰值音频 `1`）。
+  - **Unity 2022.3.16f1 全量测试与 Release Windows64 Player 实机视觉验收**（证据目录 `artifacts/game-unity/Test/20261220-103440-012c3dd2`）：
+    - EditMode **16/16** + PlayMode **78/78 = 94/94** 全部通过（较第 1 轮新增 13 项实机 PlayMode 用例），构建 9 场景 Release Player（`artifacts/game-unity/Test/20261220-103440-012c3dd2/Player/Test.exe`）。
+    - `verify-showcase.mjs`（D3D11 实机冒烟 + 3 轮跨场景 Soak + 双端 PvP `showcase` / `showcase-forfeit`）退出码 `0`：3 轮 Soak 资源持平零泄漏（`meshes=4 / materials=30 / clips=0`），已逐张目检 `showcase-smoke/` 下 ShowcaseHub、Rain Pass 实景、BBads 实景与商店、M001 棋盘与战役界面共 6 张 D3D11 截图，确认无洋红 Shader、无文字重叠截断、新按钮与徽章层级清晰。
+
 ## Test 精品 Demo 深度打磨与全链路实测（2026-12-19）
 
 - **改造清单与三路并行打磨全部落地**（见 [精品 Demo 打磨计划](../../games/Test/design/boutique-polish-plan.md)）：
