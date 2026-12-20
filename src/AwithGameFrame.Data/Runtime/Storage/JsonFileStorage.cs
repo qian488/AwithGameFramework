@@ -134,13 +134,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
+                if (!FileStorageIO.TryReadAllBytes(filePath, out var data))
                 {
                     FrameworkLogger.Warn($"File not found: {filePath}", LogCategory.Core);
                     return Task.FromResult<(byte[], DataOperationResult)>((null, DataOperationResult.NotFound));
                 }
 
-                var data = FileStorageIO.ReadAllBytes(filePath);
                 FrameworkLogger.Debug($"Loaded binary data from: {filePath}", LogCategory.Core);
                 return Task.FromResult<(byte[], DataOperationResult)>((data, DataOperationResult.Success));
             }
@@ -164,22 +163,25 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
-                {
-                    FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
-                    return Task.FromResult<(T, DataOperationResult)>((default(T), DataOperationResult.NotFound));
-                }
-
                 string json;
 
                 if (_config.EnableCompression)
                 {
-                    var compressed = FileStorageIO.ReadAllBytes(filePath);
+                    if (!FileStorageIO.TryReadAllBytes(filePath, out var compressed))
+                    {
+                        FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
+                        return Task.FromResult<(T, DataOperationResult)>((default(T), DataOperationResult.NotFound));
+                    }
+
                     json = DecompressString(compressed);
                 }
                 else
                 {
-                    json = FileStorageIO.ReadAllText(filePath);
+                    if (!FileStorageIO.TryReadAllText(filePath, out json))
+                    {
+                        FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
+                        return Task.FromResult<(T, DataOperationResult)>((default(T), DataOperationResult.NotFound));
+                    }
                 }
 
                 if (_config.EnableEncryption)
@@ -212,13 +214,11 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
+                if (!FileStorageIO.Delete(filePath))
                 {
                     FrameworkLogger.Debug($"Data file not found: {key}", LogCategory.Core);
                     return Task.FromResult(DataOperationResult.NotFound);
                 }
-
-                File.Delete(filePath);
 
                 FrameworkLogger.Debug($"Data file deleted: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
@@ -241,7 +241,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                return Task.FromResult(File.Exists(filePath));
+                return Task.FromResult(FileStorageIO.Exists(filePath));
             }
             catch (Exception ex)
             {

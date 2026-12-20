@@ -141,13 +141,12 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
+                if (!FileStorageIO.TryReadAllBytes(filePath, out var data))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
                     return Task.FromResult<(byte[], DataOperationResult)>((null, DataOperationResult.NotFound));
                 }
 
-                var data = FileStorageIO.ReadAllBytes(filePath);
                 FrameworkLogger.Debug($"Loaded binary data from: {filePath}", LogCategory.Core);
                 return Task.FromResult<(byte[], DataOperationResult)>((data, DataOperationResult.Success));
             }
@@ -171,13 +170,13 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
+                if (!FileStorageIO.TryReadAllBytes(filePath, out var fileBytes))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
                     return Task.FromResult((default(T), DataOperationResult.NotFound));
                 }
 
-                using (var fileStream = new MemoryStream(FileStorageIO.ReadAllBytes(filePath), writable: false))
+                using (var fileStream = new MemoryStream(fileBytes, writable: false))
                 using (var reader = new BinaryReader(fileStream))
                 {
                     // 读取版本信息
@@ -233,13 +232,11 @@ namespace AwithGameFrame.Foundation.DataPersistence
             {
                 var filePath = GetFilePath(key);
 
-                if (!File.Exists(filePath))
+                if (!FileStorageIO.Delete(filePath))
                 {
                     FrameworkLogger.Debug($"Binary file not found: {key}", LogCategory.Core);
                     return Task.FromResult(DataOperationResult.NotFound);
                 }
-
-                File.Delete(filePath);
 
                 FrameworkLogger.Debug($"Binary file deleted: {key}", LogCategory.Core);
                 return Task.FromResult(DataOperationResult.Success);
@@ -262,7 +259,7 @@ namespace AwithGameFrame.Foundation.DataPersistence
             try
             {
                 var filePath = GetFilePath(key);
-                return Task.FromResult(File.Exists(filePath));
+                return Task.FromResult(FileStorageIO.Exists(filePath));
             }
             catch (Exception ex)
             {
