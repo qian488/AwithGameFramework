@@ -56,25 +56,79 @@ namespace AwithGameFrame.Foundation.DataPersistence
             WriteAllBytes(path, StrictUtf8.GetBytes(text));
         }
 
-        internal static byte[] ReadAllBytes(string path)
+        internal static bool Exists(string path)
         {
             var fullPath = Path.GetFullPath(path);
-            // Windows replacement can briefly prevent new read handles from opening.
-            // Coordinate snapshots with our writers as well as allowing file deletion.
             lock (GetFileLock(fullPath))
             {
+                return File.Exists(fullPath);
+            }
+        }
+
+        internal static bool Delete(string path)
+        {
+            var fullPath = Path.GetFullPath(path);
+            lock (GetFileLock(fullPath))
+            {
+                if (!File.Exists(fullPath))
+                    return false;
+
+                File.Delete(fullPath);
+                return true;
+            }
+        }
+
+        internal static bool TryReadAllBytes(string path, out byte[] data)
+        {
+            var fullPath = Path.GetFullPath(path);
+            // Windows replacement can briefly prevent new read handles from opening
+            // and cause unlocked File.Exists checks to return false mid-replace.
+            // Coordinate existence + snapshot reads with our writers under the same path lock.
+            lock (GetFileLock(fullPath))
+            {
+                if (!File.Exists(fullPath))
+                {
+                    data = null;
+                    return false;
+                }
+
                 using (var stream = new FileStream(fullPath, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
                 using (var buffer = new MemoryStream())
                 {
                     stream.CopyTo(buffer);
-                    return buffer.ToArray();
+                    data = buffer.ToArray();
+                    return true;
                 }
             }
         }
 
+        internal static byte[] ReadAllBytes(string path)
+        {
+            if (!TryReadAllBytes(path, out var data))
+                throw new FileNotFoundException("The stored file was not found.", Path.GetFullPath(path));
+
+            return data;
+        }
+
+        internal static bool TryReadAllText(string path, out string text)
+        {
+            if (!TryReadAllBytes(path, out var bytes))
+            {
+                text = null;
+                return false;
+            }
+
+            text = DecodeTextBytes(bytes);
+            return true;
+        }
+
         internal static string ReadAllText(string path)
         {
-            var bytes = ReadAllBytes(path);
+            return DecodeTextBytes(ReadAllBytes(path));
+        }
+
+        private static string DecodeTextBytes(byte[] bytes)
+        {
             // Preserve File.ReadAllText's BOM support while keeping invalid text an error.
             // StreamReader's automatic detection would select encodings with replacement fallback.
             if (bytes.Length >= 4 && bytes[0] == 0xff && bytes[1] == 0xfe && bytes[2] == 0 && bytes[3] == 0)
