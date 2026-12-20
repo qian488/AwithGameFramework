@@ -19,6 +19,7 @@ namespace Test.Application.TrunkDuel
         public int HighestClearedStage { get; set; }
         public int HighestEndlessFloor { get; set; }
         public int Shards { get; set; }
+        public int Gold { get; set; }
         public Dictionary<int, int> StageBestStars { get; set; } = new Dictionary<int, int>();
         public List<int> UnlockedHeroIds { get; set; } = new List<int>();
         public Dictionary<int, int> HeroStarLevels { get; set; } = new Dictionary<int, int>();
@@ -111,7 +112,9 @@ namespace Test.Application.TrunkDuel
             bool chapterJustCleared,
             bool endlessJustUnlocked,
             int remainingLife,
-            int battleDurationSeconds)
+            int battleDurationSeconds,
+            bool isAscensionBoss = false,
+            int bonusGoldGranted = 0)
         {
             Stage = stage ?? throw new ArgumentNullException(nameof(stage));
             Victory = victory;
@@ -123,6 +126,8 @@ namespace Test.Application.TrunkDuel
             EndlessJustUnlocked = endlessJustUnlocked;
             RemainingLife = remainingLife;
             BattleDurationSeconds = battleDurationSeconds;
+            IsAscensionBoss = isAscensionBoss;
+            BonusGoldGranted = bonusGoldGranted;
         }
 
         public TrunkDuelStageSpec Stage { get; }
@@ -135,6 +140,8 @@ namespace Test.Application.TrunkDuel
         public bool EndlessJustUnlocked { get; }
         public int RemainingLife { get; }
         public int BattleDurationSeconds { get; }
+        public bool IsAscensionBoss { get; }
+        public int BonusGoldGranted { get; }
     }
 
     public sealed class TrunkDuelCampaignSession
@@ -142,6 +149,9 @@ namespace Test.Application.TrunkDuel
         public const int CurrentSchemaVersion = 1;
         public const int MaxHeroStarLevel = 3;
         public const int DefaultSaveSlot = 0;
+        public const int AscensionBossFloorInterval = 5;
+        public const int AscensionBossBaseBonusGold = 50;
+        public const int AscensionBossTierBonusGoldStep = 25;
 
         private static readonly JsonSerializer Serializer = new JsonSerializer();
 
@@ -173,6 +183,7 @@ namespace Test.Application.TrunkDuel
         public int BestWinStreak => data.BestWinStreak;
         public bool IsEndlessUnlocked => data.HighestClearedStage >= TrunkDuelExtendedCatalog.CampaignStageCount;
         public int Shards => data.Shards;
+        public int Gold => data.Gold;
         public uint DraftSeed => data.DraftSeed;
         public int DraftRound => data.DraftRound;
         public IReadOnlyList<int> UnlockedHeroIds => data.UnlockedHeroIds.AsReadOnly();
@@ -997,6 +1008,70 @@ namespace Test.Application.TrunkDuel
             return string.Format(CultureInfo.InvariantCulture, "+{0:0} {1}", bonus.Value, label);
         }
 
+        public static bool IsEndlessAscensionBossFloor(int stageNumber)
+        {
+            return stageNumber >= TrunkDuelExtendedCatalog.EndlessStartFloor &&
+                   (stageNumber % AscensionBossFloorInterval == 0);
+        }
+
+        public static bool IsAscensionBossStage(TrunkDuelStageSpec stage)
+        {
+            return stage != null && stage.IsEndless && IsEndlessAscensionBossFloor(stage.StageNumber);
+        }
+
+        public static bool IsBossEncounter(TrunkDuelStageSpec stage)
+        {
+            if (stage == null)
+            {
+                return false;
+            }
+
+            return stage.IsEndless
+                ? IsEndlessAscensionBossFloor(stage.StageNumber)
+                : stage.IsChapterBoss;
+        }
+
+        public static int GetAscensionBossBonusGold(int stageNumber)
+        {
+            if (!IsEndlessAscensionBossFloor(stageNumber))
+            {
+                return 0;
+            }
+
+            int bossTier = Math.Max(1, (stageNumber - TrunkDuelExtendedCatalog.CampaignStageCount + 1) / AscensionBossFloorInterval);
+            return AscensionBossBaseBonusGold + ((bossTier - 1) * AscensionBossTierBonusGoldStep);
+        }
+
+        public static string FormatNextStageLabel(TrunkDuelStageSpec nextStage)
+        {
+            if (nextStage == null)
+            {
+                return string.Empty;
+            }
+
+            return nextStage.IsEndless
+                ? string.Format(CultureInfo.InvariantCulture, "Next: Endless F{0}", nextStage.StageNumber)
+                : string.Format(CultureInfo.InvariantCulture, "Next: Ch.{0}", nextStage.StageCode);
+        }
+
+        public bool TryGetNextStage(int currentStageNumber, out TrunkDuelStageSpec nextStage)
+        {
+            nextStage = null;
+            if (currentStageNumber <= 0)
+            {
+                return false;
+            }
+
+            int candidate = currentStageNumber + 1;
+            if (!IsStageUnlocked(candidate))
+            {
+                return false;
+            }
+
+            nextStage = TrunkDuelExtendedCatalog.GetStage(candidate);
+            return true;
+        }
+
         public TrunkDuelCampaignBattle StartBattle(int stageNumber, DuelRules layout)
         {
             if (layout == null) throw new ArgumentNullException(nameof(layout));
@@ -1288,6 +1363,8 @@ namespace Test.Application.TrunkDuel
             bool firstClear = victory && previousBest == 0;
             int bestStars = Math.Max(previousBest, starsEarned);
             int shardsGranted = 0;
+            bool isAscensionBoss = IsAscensionBossStage(stage);
+            int bonusGoldGranted = 0;
             bool chapterJustCleared = false;
             bool endlessJustUnlocked = false;
 
@@ -1296,6 +1373,13 @@ namespace Test.Application.TrunkDuel
                 data.StageBestStars[stageNumber] = bestStars;
                 shardsGranted = firstClear ? stage.FirstClearShards : stage.RepeatClearShards;
                 data.Shards = checked(data.Shards + shardsGranted);
+                if (isAscensionBoss)
+                {
+                    int baseBonusGold = GetAscensionBossBonusGold(stageNumber);
+                    bonusGoldGranted = firstClear ? baseBonusGold : Math.Max(15, baseBonusGold / 2);
+                    data.Gold = checked(data.Gold + bonusGoldGranted);
+                }
+
                 data.CurrentWinStreak += 1;
                 if (data.CurrentWinStreak > data.BestWinStreak)
                 {
@@ -1338,7 +1422,7 @@ namespace Test.Application.TrunkDuel
                     RollRelicDraftChoices(3);
                 }
 
-                EmitStageVictoryNotifications(stage, starsEarned, shardsGranted, chapterJustCleared, endlessJustUnlocked);
+                EmitStageVictoryNotifications(stage, starsEarned, shardsGranted, bonusGoldGranted, isAscensionBoss, chapterJustCleared, endlessJustUnlocked);
             }
             else
             {
@@ -1360,21 +1444,38 @@ namespace Test.Application.TrunkDuel
                 chapterJustCleared,
                 endlessJustUnlocked,
                 remainingLife,
-                battleDurationSeconds);
+                battleDurationSeconds,
+                isAscensionBoss,
+                bonusGoldGranted);
         }
 
         private void EmitStageVictoryNotifications(
             TrunkDuelStageSpec stage,
             int starsEarned,
             int shardsGranted,
+            int bonusGoldGranted,
+            bool isAscensionBoss,
             bool chapterJustCleared,
             bool endlessJustUnlocked)
         {
+            string rewardBody = bonusGoldGranted > 0
+                ? string.Format(CultureInfo.InvariantCulture, "{0} · +{1} Shards · +{2} Gold", stage.Name, shardsGranted, bonusGoldGranted)
+                : string.Format(CultureInfo.InvariantCulture, "{0} · +{1} Shards", stage.Name, shardsGranted);
             Notifications.Enqueue(new NotificationMessage(
                 string.Format(CultureInfo.InvariantCulture, "Cleared {0} ({1}★)", stage.StageCode, starsEarned),
-                string.Format(CultureInfo.InvariantCulture, "{0} · +{1} Shards", stage.Name, shardsGranted),
+                rewardBody,
                 NotificationSeverity.Success,
                 durationSeconds: 2.8d));
+
+            if (isAscensionBoss && bonusGoldGranted > 0)
+            {
+                Notifications.Enqueue(new NotificationMessage(
+                    string.Format(CultureInfo.InvariantCulture, "Ascension Boss Defeated · {0}", stage.StageCode),
+                    string.Format(CultureInfo.InvariantCulture, "Bonus +{0} Gold earned · Relic Draft ready!", bonusGoldGranted),
+                    NotificationSeverity.Success,
+                    durationSeconds: 3.4d,
+                    dedupKey: "ascension_boss_" + stage.StageNumber.ToString(CultureInfo.InvariantCulture)));
+            }
 
             if (chapterJustCleared)
             {
@@ -1587,6 +1688,11 @@ namespace Test.Application.TrunkDuel
             if (data.BestWinStreak < data.CurrentWinStreak)
             {
                 data.BestWinStreak = data.CurrentWinStreak;
+            }
+
+            if (data.Gold < 0)
+            {
+                data.Gold = 0;
             }
         }
     }

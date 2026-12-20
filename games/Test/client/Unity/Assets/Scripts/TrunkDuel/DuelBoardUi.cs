@@ -35,6 +35,11 @@ namespace Test.Client.TrunkDuel
         private static readonly Color SellConfirmNormalColor = new Color32(182, 64, 48, 255);
         private static readonly Color SellConfirmHighlightColor = new Color32(212, 78, 58, 255);
         private static readonly Color SellDisabledColor = new Color32(48, 42, 40, 255);
+        private static readonly Color NextStageNormalColor = new Color32(46, 118, 82, 255);
+        private static readonly Color NextStageHighlightColor = new Color32(62, 148, 102, 255);
+        private static readonly Color NextStagePressedColor = new Color32(74, 168, 116, 255);
+        private static readonly Color32 TraitBadgeBgColor = new Color32(10, 16, 15, 224);
+        private static readonly Color32 DefaultTokenStripeColor = new Color32(255, 255, 255, 96);
         private static readonly Color[] HeroColors =
         {
             new Color32(89, 163, 119, 255), new Color32(194, 139, 80, 255), new Color32(122, 155, 207, 255)
@@ -66,7 +71,7 @@ namespace Test.Client.TrunkDuel
         private readonly DuelRules rules;
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
-        private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing;
+        private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing, nextStageLabel;
         private readonly Image campaignContextPill;
         private readonly Text campaignContext;
         private readonly Text[] blessingLabels = new Text[2];
@@ -126,7 +131,7 @@ namespace Test.Client.TrunkDuel
             Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select, Action sell,
             Action<int> chooseBlessing, Action<int> scoutEnemy, Action cycleSpeed = null,
             UnityUiSoundPlayer soundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null,
-            Action autoArrange = null)
+            Action autoArrange = null, Action nextStage = null, Action<int> hoverEnemy = null)
         {
             this.rules = rules;
             this.soundPlayer = soundPlayer;
@@ -198,8 +203,7 @@ namespace Test.Client.TrunkDuel
                 player[i] = CreateCell("Your cell " + i, x, y, PlayerCell, Green);
                 rival[i] = CreateCell("Rival cell " + i, 2 * columns - 1 - x, y, RivalCell, Clay);
                 player[i].BindPlayer(i, begin, drag, enter, end, select);
-                int index = i;
-                rival[i].BindSelection(() => scoutEnemy(index));
+                rival[i].BindEnemy(i, scoutEnemy, hoverEnemy);
                 rival[i].Selection.interactable = false;
             }
 
@@ -223,6 +227,19 @@ namespace Test.Client.TrunkDuel
             autoArrangeLabel.fontSize = 14;
             EnableBestFit(autoArrangeLabel, 11, 14);
             AutoArrangeButton.gameObject.SetActive(false);
+
+            NextStageButton = MakeButton("M001 Next Stage", "Next Stage", 368, -224, 196,
+                () => nextStage?.Invoke(), Gold, out nextStageLabel, height: 32f);
+            nextStageLabel.name = "M001 Next Stage Caption";
+            nextStageLabel.fontSize = 14;
+            EnableBestFit(nextStageLabel, 10, 14);
+            ColorBlock nextStageColors = NextStageButton.colors;
+            nextStageColors.normalColor = NextStageNormalColor;
+            nextStageColors.highlightedColor = NextStageHighlightColor;
+            nextStageColors.selectedColor = NextStageHighlightColor;
+            nextStageColors.pressedColor = NextStagePressedColor;
+            NextStageButton.colors = nextStageColors;
+            NextStageButton.gameObject.SetActive(false);
 
             campaignContextPill = Paint(Place(root, "M001 Boss Rule Pill", -564, -222, 1128, 28), BossPillFill);
             campaignContextPill.gameObject.SetActive(false);
@@ -299,6 +316,7 @@ namespace Test.Client.TrunkDuel
         internal Button SellButton { get; }
         internal Button SpeedButton { get; }
         internal Button AutoArrangeButton { get; }
+        internal Button NextStageButton { get; }
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
@@ -379,7 +397,7 @@ namespace Test.Client.TrunkDuel
             campaignContext.color = Gold;
             campaignContext.fontStyle = FontStyle.Normal;
             competitiveResult.color = Pale;
-            SetAutoArrangeVisible(false);
+            SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
             restartCaption.text = "Retry";
             leaveCaption.text = "Back to chapters";
         }
@@ -393,20 +411,31 @@ namespace Test.Client.TrunkDuel
         {
             leaveCaption.text = "Back to Campaign";
             bool preparing = battle.Match.Phase == DuelPhase.Preparing;
-            SetAutoArrangeVisible(preparing);
+            TrunkDuelStageSpec nextStage = null;
+            bool hasNextStage = battle.Result != null && battle.Result.Victory && battle.TryGetNextStage(out nextStage);
+            string nextStageCaption = hasNextStage ? TrunkDuelCampaignSession.FormatNextStageLabel(nextStage) : null;
+            SetCampaignStripButtons(preparing, hasNextStage, nextStageCaption);
             restartCaption.text = preparing ? "Reset" : battle.Result?.Victory == true ? "Rematch" : "Retry";
             RestartButton.interactable = preparing || battle.Result != null;
             phase.text = preparing ? "Prepare formation" : battle.Result == null ? "Battle" : "Stage complete";
             playerLife.text = "Your formation";
             rivalLife.text = battle.Stage.FormationTheme;
-            bool isBossStage = battle.Stage.IsChapterBoss;
-            competitiveResult.text = isBossStage ? battle.Stage.BossMechanicName : build;
-            competitiveResult.color = isBossStage && battle.Result == null && (!preparing || scoutedSlot < 0) ? BossAmber : Pale;
+            bool isBossStage = battle.IsBossBattle;
+            bool isAscensionBoss = battle.IsAscensionBoss;
+            bool hasValidScout = preparing &&
+                scoutedSlot >= 0 &&
+                scoutedSlot < battle.Match.Opponent.Cells.Count &&
+                battle.Match.Opponent.Cells[scoutedSlot] != null;
+            competitiveResult.text = isBossStage
+                ? (isAscensionBoss ? $"Ascension Boss · {battle.Stage.BossMechanicName}" : battle.Stage.BossMechanicName)
+                : build;
+            competitiveResult.color = isBossStage && battle.Result == null ? BossAmber : Pale;
             competitiveProgress.text = isBossStage ? build : "";
             string bossMechanic = TrunkDuelCampaignBattle.DescribeBossMechanic(battle.Stage);
             bool showBossPill = isBossStage && battle.Result == null && !string.IsNullOrEmpty(bossMechanic);
+            string bossRulePrefix = isAscensionBoss ? "ASCENSION BOSS RULE · " : "BOSS RULE · ";
             campaignContext.text = showBossPill
-                ? "BOSS RULE · " + bossMechanic
+                ? bossRulePrefix + bossMechanic
                 : !string.IsNullOrEmpty(bossMechanic)
                     ? bossMechanic
                     : TrunkDuelExtendedCatalog.GetStageCounterHint(battle.Stage);
@@ -420,24 +449,33 @@ namespace Test.Client.TrunkDuel
             {
                 combatReportRoot.gameObject.SetActive(false);
                 timer.text = "";
-                if (scoutedSlot >= 0)
+                if (hasValidScout)
                 {
                     DuelPiece enemy = battle.Match.Opponent.Cells[scoutedSlot];
                     DuelFighterStats stats = battle.GetEnemyOpeningStats(scoutedSlot);
                     TrunkDuelHeroSpec hero = TrunkDuelExtendedCatalog.GetHero(enemy.HeroId);
-                    competitiveResult.text = $"{hero.Name} · {hero.HeroClass} · {enemy.Stars}★";
+                    string bossTag = isAscensionBoss
+                        ? $"  |  Ascension Boss: {battle.Stage.BossMechanicName}"
+                        : isBossStage
+                            ? $"  |  Boss: {battle.Stage.BossMechanicName}"
+                            : string.Empty;
+                    competitiveResult.text = $"{hero.Name} · {hero.Faction} {hero.HeroClass} · {enemy.Stars}★{bossTag}";
+                    competitiveResult.color = isBossStage ? BossAmber : Pale;
                     competitiveProgress.text = $"Opening stats: {stats.HealthFor(enemy)} HP  ·  {stats.DamageFor(enemy)} ATK  ·  " +
                         $"{stats.Hero.Range} range  ·  {stats.Armor} armor";
                 }
                 hint.text = feedback.Length != 0 ? feedback :
-                    "Select an enemy to scout. Move or merge your heroes, then choose Ready.";
+                    "Hover or select an enemy to scout. Move or merge your heroes, then choose Ready.";
             }
             else if (battle.Result != null)
             {
                 competitiveResult.text = $"{battle.AlliesAlive}/{battle.AlliesDeployed} allies alive  ·  " +
                     $"{battle.AllyHealthPercent}% squad HP  ·  {battle.EnemiesAlive} enemies alive";
+                string goldSegment = battle.Result.BonusGoldGranted > 0
+                    ? $"  ·  +{battle.Result.BonusGoldGranted} gold"
+                    : string.Empty;
                 competitiveProgress.text = battle.Result.Victory
-                    ? $"{battle.Result.StarsEarned}★  ·  +{battle.Result.ShardsGranted} shards  ·  {battle.Result.BattleDurationSeconds}s"
+                    ? $"{battle.Result.StarsEarned}★  ·  +{battle.Result.ShardsGranted} shards{goldSegment}  ·  {battle.Result.BattleDurationSeconds}s"
                     : $"{battle.Result.BattleDurationSeconds}s  ·  Retry keeps your formation and food";
                 string resolvedChecklist = !string.IsNullOrEmpty(starChecklist)
                     ? starChecklist
@@ -452,7 +490,10 @@ namespace Test.Client.TrunkDuel
                     campaignContext.text = $"Enemy with most HP left: {GetHeroName(survivor.HeroId)} " +
                         $"({survivor.Health}/{survivor.MaxHealth} HP)";
                 }
-                hint.text = battle.Result.Victory ? "Back to Campaign to view progression or choose your next stage."
+                hint.text = battle.Result.Victory
+                    ? (hasNextStage
+                        ? $"Choose {nextStageCaption} to continue, or Back to Campaign to upgrade your roster."
+                        : "Back to Campaign to view progression or choose your next stage.")
                     : "Retry to adjust positions, or go Back to Campaign to change the roster.";
             }
             else
@@ -470,35 +511,37 @@ namespace Test.Client.TrunkDuel
             campaignContext.color = Gold;
             campaignContext.fontStyle = FontStyle.Normal;
             competitiveResult.color = Pale;
-            SetAutoArrangeVisible(false);
+            SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
             pinnedSynergyId = null;
             hoveredSynergyId = null;
             lastActiveSynergyTiers.Clear();
         }
 
-        private void SetAutoArrangeVisible(bool visible)
+        private void SetCampaignStripButtons(bool autoArrangeVisible, bool nextStageVisible, string nextStageCaption = null)
         {
-            if (AutoArrangeButton == null)
+            if (AutoArrangeButton != null)
             {
-                return;
+                AutoArrangeButton.gameObject.SetActive(autoArrangeVisible);
+                AutoArrangeButton.interactable = autoArrangeVisible;
             }
 
-            AutoArrangeButton.gameObject.SetActive(visible);
-            AutoArrangeButton.interactable = visible;
-            if (visible)
+            if (NextStageButton != null)
             {
-                campaignContext.rectTransform.anchoredPosition = new Vector2(-406f, -222f);
-                campaignContext.rectTransform.sizeDelta = new Vector2(970f, 28f);
-                campaignContextPill.rectTransform.anchoredPosition = new Vector2(-406f, -222f);
-                campaignContextPill.rectTransform.sizeDelta = new Vector2(970f, 28f);
+                NextStageButton.gameObject.SetActive(nextStageVisible);
+                NextStageButton.interactable = nextStageVisible;
+                if (nextStageVisible && !string.IsNullOrEmpty(nextStageCaption))
+                {
+                    nextStageLabel.text = nextStageCaption;
+                }
             }
-            else
-            {
-                campaignContext.rectTransform.anchoredPosition = new Vector2(-564f, -222f);
-                campaignContext.rectTransform.sizeDelta = new Vector2(1128f, 28f);
-                campaignContextPill.rectTransform.anchoredPosition = new Vector2(-564f, -222f);
-                campaignContextPill.rectTransform.sizeDelta = new Vector2(1128f, 28f);
-            }
+
+            float left = autoArrangeVisible ? -406f : -564f;
+            float right = nextStageVisible ? 358f : 564f;
+            float width = Mathf.Max(120f, right - left);
+            campaignContext.rectTransform.anchoredPosition = new Vector2(left, -222f);
+            campaignContext.rectTransform.sizeDelta = new Vector2(width, 28f);
+            campaignContextPill.rectTransform.anchoredPosition = new Vector2(left, -222f);
+            campaignContextPill.rectTransform.sizeDelta = new Vector2(width, 28f);
         }
 
         internal GameObject TutorialFocus(DuelTutorialStep step) => step switch
@@ -822,7 +865,7 @@ namespace Test.Client.TrunkDuel
             SummonButton.interactable = canPrepare;
             readyButton.interactable = canPrepare;
             RestartButton.interactable = canRestart;
-            SetAutoArrangeVisible(false);
+            SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
             campaignContextPill.gameObject.SetActive(false);
             campaignContext.text = "";
             campaignContext.color = Gold;
@@ -1140,12 +1183,17 @@ namespace Test.Client.TrunkDuel
                 var stats = new DuelFighterStats(hero, 1, 0, 0);
                 int hp = stats.HealthFor(piece);
                 int atk = stats.DamageFor(piece);
+                if (TrunkDuelExtendedCatalog.TryGetHero(piece.HeroId, out TrunkDuelHeroSpec catalogHero))
+                {
+                    return $"{name} · {catalogHero.Faction} {catalogHero.HeroClass} · {FormatStarBadge(piece.Stars)}\nHP {hp} · ATK {atk} · RNG {hero.Range}";
+                }
+
                 return $"{name} · {FormatStarBadge(piece.Stars)} Lv {piece.Level}\nHP {hp} · ATK {atk} · RNG {hero.Range}";
             }
 
             if (TrunkDuelExtendedCatalog.TryGetHero(piece.HeroId, out TrunkDuelHeroSpec spec))
             {
-                return $"{spec.Name} · {FormatStarBadge(piece.Stars)} Lv {piece.Level}\nHP {spec.BaseHealth} · ATK {spec.BaseDamage} · RNG {spec.BaseRange}";
+                return $"{spec.Name} · {spec.Faction} {spec.HeroClass} · {FormatStarBadge(piece.Stars)}\nHP {spec.BaseHealth} · ATK {spec.BaseDamage} · RNG {spec.BaseRange}";
             }
 
             return $"Selected {name} · {FormatStarBadge(piece.Stars)} Lv {piece.Level}";
@@ -1420,6 +1468,38 @@ namespace Test.Client.TrunkDuel
             return null;
         }
 
+        internal static string FormatUnitTraitTag(TrunkDuelHeroSpec hero)
+        {
+            if (hero == null)
+            {
+                return string.Empty;
+            }
+
+            string factionCode = hero.Faction switch
+            {
+                TrunkDuelFaction.Dawnwatch => "DW",
+                TrunkDuelFaction.Ironroot => "IR",
+                TrunkDuelFaction.Stormspire => "SS",
+                _ => "VL"
+            };
+            string classCode = hero.HeroClass switch
+            {
+                TrunkDuelHeroClass.Vanguard => "VGD",
+                TrunkDuelHeroClass.Marksman => "MRK",
+                TrunkDuelHeroClass.Arcanist => "ARC",
+                _ => "SUP"
+            };
+            return string.Format(CultureInfo.InvariantCulture, "{0}·{1}", factionCode, classCode);
+        }
+
+        private static Color GetFactionBadgeColor(TrunkDuelFaction faction) => faction switch
+        {
+            TrunkDuelFaction.Dawnwatch => new Color32(214, 168, 78, 255),
+            TrunkDuelFaction.Ironroot => new Color32(79, 162, 114, 255),
+            TrunkDuelFaction.Stormspire => new Color32(84, 149, 214, 255),
+            _ => new Color32(158, 102, 206, 255)
+        };
+
         private void SetCell(Cell cell, DuelPiece piece, Color background)
         {
             cell.Back.color = background;
@@ -1441,6 +1521,22 @@ namespace Test.Client.TrunkDuel
                 cell.Portrait.sprite = null;
                 cell.Portrait.enabled = false;
             }
+
+            if (TrunkDuelExtendedCatalog.TryGetHero(piece.HeroId, out TrunkDuelHeroSpec catalogHero))
+            {
+                Color factionColor = GetFactionBadgeColor(catalogHero.Faction);
+                cell.TokenStripe.color = factionColor;
+                cell.TraitBadge.gameObject.SetActive(true);
+                cell.FactionPip.color = factionColor;
+                cell.TraitTag.text = FormatUnitTraitTag(catalogHero);
+                cell.TraitTag.color = Color.Lerp(factionColor, Pale, 0.35f);
+            }
+            else
+            {
+                cell.TokenStripe.color = DefaultTokenStripeColor;
+                cell.TraitBadge.gameObject.SetActive(false);
+            }
+
             cell.Hero.text = GetHeroName(piece.HeroId);
             cell.Stars.text = FormatStarBadge(piece.Stars);
             cell.Level.text = $"Lv {piece.Level} · {StarText(piece.Stars)}";
@@ -1463,22 +1559,30 @@ namespace Test.Client.TrunkDuel
             var portrait = Paint(Place(token, "Portrait", -tokenSize * 0.5f + 2, -tokenSize * 0.5f + 2, tokenSize - 4, tokenSize - 4), Color.white);
             portrait.preserveAspect = true;
             portrait.raycastTarget = false;
-            Paint(Place(token, "Token stripe", -tokenSize * 0.5f, tokenSize * 0.5f - 4, tokenSize, 4), new Color32(255, 255, 255, 96));
-            Paint(Place(token, "Star badge", -tokenSize * 0.5f + 2, tokenSize * 0.5f - 21, tokenSize - 4, 17), StarBadgeColor);
-            var stars = Label(token, "Hero stars", "", 12, Gold, new Rect(-tokenSize * 0.5f + 4, tokenSize * 0.5f - 21, tokenSize - 8, 17),
+            var tokenStripe = Paint(Place(token, "Token stripe", -tokenSize * 0.5f, tokenSize * 0.5f - 4, tokenSize, 4), DefaultTokenStripeColor);
+            Paint(Place(token, "Star badge", -tokenSize * 0.5f + 2, tokenSize * 0.5f - 16, tokenSize - 4, 12), StarBadgeColor);
+            var stars = Label(token, "Hero stars", "", 11, Gold, new Rect(-tokenSize * 0.5f + 4, tokenSize * 0.5f - 16, tokenSize - 8, 12),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
-            EnableBestFit(stars, 9, 12);
-            Paint(Place(token, "Health track", -tokenSize * 0.5f + 4, -tokenSize * 0.5f + 33, tokenSize - 8, 4), Background);
-            Paint(Place(token, "Health bar", -tokenSize * 0.5f + 4, -tokenSize * 0.5f + 33, tokenSize - 8, 4), teamColor);
-            Paint(Place(token, "Caption strip", -tokenSize * 0.5f + 2, -tokenSize * 0.5f + 2, tokenSize - 4, 30), CaptionStripColor);
-            var hero = Label(token, "Hero name", "", 12, Pale, new Rect(-tokenSize * 0.5f + 4, -tokenSize * 0.5f + 15, tokenSize - 8, 16),
+            EnableBestFit(stars, 8, 11);
+            var traitBadge = Place(token, "Trait badge", -tokenSize * 0.5f + 2, tokenSize * 0.5f - 28, tokenSize - 4, 12);
+            Paint(traitBadge, TraitBadgeBgColor);
+            var factionPip = Paint(Place(traitBadge, "Faction pip", 2, 2, 6, 8), Gold);
+            var traitTag = Label(traitBadge, "Trait tag", "", 10, Pale, new Rect(10, 0, tokenSize - 16, 12),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
-            EnableBestFit(hero, 8, 12);
+            EnableBestFit(traitTag, 7, 10);
+            traitBadge.gameObject.SetActive(false);
+            Paint(Place(token, "Health track", -tokenSize * 0.5f + 4, -tokenSize * 0.5f + 30, tokenSize - 8, 4), Background);
+            Paint(Place(token, "Health bar", -tokenSize * 0.5f + 4, -tokenSize * 0.5f + 30, tokenSize - 8, 4), teamColor);
+            Paint(Place(token, "Caption strip", -tokenSize * 0.5f + 2, -tokenSize * 0.5f + 2, tokenSize - 4, 28), CaptionStripColor);
+            var hero = Label(token, "Hero name", "", 11, Pale, new Rect(-tokenSize * 0.5f + 4, -tokenSize * 0.5f + 16, tokenSize - 8, 14),
+                FontStyle.Bold, TextAnchor.MiddleCenter);
+            EnableBestFit(hero, 8, 11);
             var level = Label(token, "Hero level", "", 10, Quiet, new Rect(-tokenSize * 0.5f + 4, -tokenSize * 0.5f + 2, tokenSize - 8, 14),
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             EnableBestFit(level, 8, 10);
             token.gameObject.SetActive(false);
-            return new Cell(rect, back, mergeGlow, token, tokenBg, portraitFrame, portrait, hero, stars, level);
+            return new Cell(rect, back, mergeGlow, token, tokenBg, portraitFrame, portrait, tokenStripe, traitBadge,
+                factionPip, traitTag, hero, stars, level);
         }
 
         private Fighter CreateFighter()
@@ -1853,16 +1957,19 @@ namespace Test.Client.TrunkDuel
 
         private sealed class Cell
         {
-            internal readonly RectTransform Rect, Token;
-            internal readonly Image Back, MergeGlow, TokenBg, PortraitFrame, Portrait;
-            internal readonly Text Hero, Stars, Level;
+            internal readonly RectTransform Rect, Token, TraitBadge;
+            internal readonly Image Back, MergeGlow, TokenBg, PortraitFrame, Portrait, TokenStripe, FactionPip;
+            internal readonly Text TraitTag, Hero, Stars, Level;
             internal Button Selection { get; private set; }
 
             internal Cell(RectTransform rect, Image back, Image mergeGlow, RectTransform token, Image tokenBg,
-                Image portraitFrame, Image portrait, Text hero, Text stars, Text level)
+                Image portraitFrame, Image portrait, Image tokenStripe, RectTransform traitBadge, Image factionPip,
+                Text traitTag, Text hero, Text stars, Text level)
             {
                 Rect = rect; Back = back; MergeGlow = mergeGlow; Token = token; TokenBg = tokenBg;
-                PortraitFrame = portraitFrame; Portrait = portrait; Hero = hero; Stars = stars; Level = level;
+                PortraitFrame = portraitFrame; Portrait = portrait; TokenStripe = tokenStripe;
+                TraitBadge = traitBadge; FactionPip = factionPip; TraitTag = traitTag;
+                Hero = hero; Stars = stars; Level = level;
             }
 
             internal void BindPlayer(int index, Action<int, PointerEventData> begin, Action<PointerEventData> drag,
@@ -1881,6 +1988,24 @@ namespace Test.Client.TrunkDuel
                     entry.callback.AddListener(data => callback((PointerEventData)data));
                     events.triggers.Add(entry);
                 }
+            }
+
+            internal void BindEnemy(int index, Action<int> scout, Action<int> hover)
+            {
+                BindSelection(() => scout(index));
+                if (hover == null)
+                {
+                    return;
+                }
+
+                var events = Rect.gameObject.AddComponent<EventTrigger>();
+                var enterEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerEnter };
+                enterEntry.callback.AddListener(_ => hover(index));
+                events.triggers.Add(enterEntry);
+
+                var exitEntry = new EventTrigger.Entry { eventID = EventTriggerType.PointerExit };
+                exitEntry.callback.AddListener(_ => hover(-1));
+                events.triggers.Add(exitEntry);
             }
 
             internal void BindSelection(Action select)

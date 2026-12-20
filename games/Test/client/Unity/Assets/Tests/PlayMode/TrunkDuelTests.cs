@@ -523,6 +523,182 @@ namespace Test.Client.Tests
                 "Exiting TrunkDuel after M001 Auto Build Squad must leave zero AudioSource instances.");
         }
 
+        [UnityTest]
+        public IEnumerator CampaignNextStageChainingAndBoardTraitBadgesRunWithoutOverlapOrAudioLeaks()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-nextstage-" + Guid.NewGuid().ToString("N"));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Challenge 1-1"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            var battle1 = duel.Match;
+            Assert.That(battle1.Phase, Is.EqualTo(DuelPhase.Preparing));
+
+            // Next Stage button must stay hidden during preparation.
+            Assert.That(duel.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Button>())
+                .Any(btn => btn.name == "M001 Next Stage"), Is.False);
+
+            // Verify occupied player and rival cells display Faction/Class Trait badges & pips, while empty cells stay clear.
+            int playerSlot = Enumerable.Range(0, battle1.Player.Cells.Count).First(i => battle1.Player.Cells[i] != null);
+            int emptyPlayerSlot = Enumerable.Range(0, battle1.Player.Cells.Count).First(i => battle1.Player.Cells[i] == null);
+            int enemySlot = Enumerable.Range(0, battle1.Opponent.Cells.Count).First(i => battle1.Opponent.Cells[i] != null);
+
+            TrunkDuelHeroSpec playerHero = TrunkDuelExtendedCatalog.GetHero(battle1.Player.Cells[playerSlot].HeroId);
+            TrunkDuelHeroSpec enemyHero = TrunkDuelExtendedCatalog.GetHero(battle1.Opponent.Cells[enemySlot].HeroId);
+
+            Transform playerTraitBadge = Find<RectTransform>(duel, $"Your cell {playerSlot}").Find("Hero token/Trait badge");
+            Assert.That(playerTraitBadge, Is.Not.Null);
+            Assert.That(playerTraitBadge.gameObject.activeInHierarchy, Is.True);
+            Assert.That(playerTraitBadge.Find("Trait tag").GetComponent<Text>().text,
+                Is.EqualTo(DuelBoardUi.FormatUnitTraitTag(playerHero)));
+            Assert.That(playerTraitBadge.Find("Faction pip").GetComponent<Image>().enabled, Is.True);
+
+            Transform enemyTraitBadge = Find<RectTransform>(duel, $"Rival cell {enemySlot}").Find("Hero token/Trait badge");
+            Assert.That(enemyTraitBadge, Is.Not.Null);
+            Assert.That(enemyTraitBadge.gameObject.activeInHierarchy, Is.True);
+            Assert.That(enemyTraitBadge.Find("Trait tag").GetComponent<Text>().text,
+                Is.EqualTo(DuelBoardUi.FormatUnitTraitTag(enemyHero)));
+
+            Assert.That(Find<RectTransform>(duel, $"Your cell {emptyPlayerSlot}").Find("Hero token").gameObject.activeSelf, Is.False);
+
+            // Verify hover scouting on rival cell displays Faction & Class.
+            GameObject enemyCellGo = Find<RectTransform>(duel, $"Rival cell {enemySlot}").gameObject;
+            var hoverPointer = new PointerEventData(EventSystem.current);
+            Assert.That(ExecuteEvents.Execute(enemyCellGo, hoverPointer, ExecuteEvents.pointerEnterHandler), Is.True);
+            string scoutHeading = Find<Text>(duel, "M001 Competitive Result").text;
+            Assert.That(scoutHeading, Does.Contain(enemyHero.Name));
+            Assert.That(scoutHeading, Does.Contain(enemyHero.Faction.ToString()));
+            Assert.That(scoutHeading, Does.Contain(enemyHero.HeroClass.ToString()));
+            ExecuteEvents.Execute(enemyCellGo, hoverPointer, ExecuteEvents.pointerExitHandler);
+
+            // Win Stage 1-1 and verify M001 Next Stage activates with dynamic label and zero layout overlap.
+            yield return PlayMatch(duel, prepareBoard: false);
+            Canvas.ForceUpdateCanvases();
+
+            var nextStageButton = Find<Button>(duel, "M001 Next Stage");
+            Assert.That(nextStageButton.isActiveAndEnabled && nextStageButton.IsInteractable(), Is.True);
+            Assert.That(Caption(nextStageButton), Is.EqualTo("Next: Ch.1-2"));
+
+            Rect nextStageRect = ScreenRectOf(nextStageButton.GetComponent<RectTransform>());
+            string[] neighborControls =
+            {
+                "M001 Campaign Context", "Post Battle Report", "Battlefield",
+                "Sell Hero", "Summon", "Ready", "Battle Speed", "Restart",
+                "Return to Showcase", "Food counter", "Selected Hero", "Action feedback"
+            };
+            foreach (string controlName in neighborControls)
+            {
+                Rect otherRect = ScreenRectOf(Find<RectTransform>(duel, controlName));
+                Assert.That(nextStageRect.Overlaps(otherRect), Is.False,
+                    $"M001 Next Stage must not overlap {controlName}.");
+            }
+
+            // Click M001 Next Stage and verify Stage 1-2 launches directly without reopening Campaign modal.
+            Click(nextStageButton);
+            yield return null;
+            Assert.That(duel.Match, Is.Not.SameAs(battle1));
+            Assert.That(duel.Match.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(Find<Text>(duel, "M001 Duel").text, Does.StartWith("1-2 ·"));
+            Assert.That(duel.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<RectTransform>())
+                .Any(rect => rect.name == "M001 Campaign Scrim"), Is.False,
+                "One-click Next Stage must advance directly without reopening the Campaign modal.");
+
+            // Exit cleanly to Showcase and verify zero AudioSource leaks.
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Exiting TrunkDuel after M001 Next Stage chaining must leave zero AudioSource instances.");
+        }
+
+        [UnityTest]
+        public IEnumerator EndlessAscensionBossFloorTwentyDisplaysAmberRulePillAndBossScoutingWithoutLeaks()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-endless-f20-" + Guid.NewGuid().ToString("N"));
+            var seedTask = SeedEndlessFloorTwentyAsync(campaignData);
+            yield return Await(seedTask);
+
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Chapter Endless"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge E-20"));
+
+            RectTransform floor20Card = Find<RectTransform>(duel, "Stage E-20");
+            Assert.That(floor20Card.Find("StageTitle").GetComponent<Text>().text, Does.Contain("[ASCENSION BOSS]"));
+            Assert.That(floor20Card.Find("StagePower").GetComponent<Text>().text, Does.Contain("+50 Gold"));
+
+            Click(Find<Button>(duel, "Challenge E-20"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(duel.Match.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(Find<Text>(duel, "M001 Duel").text, Does.StartWith("E-20 ·"));
+            Assert.That(Find<Image>(duel, "M001 Boss Rule Pill").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Find<Text>(duel, "M001 Campaign Context").text, Does.Contain("ASCENSION BOSS RULE"));
+
+            int enemySlot = Enumerable.Range(0, duel.Match.Opponent.Cells.Count)
+                .First(i => duel.Match.Opponent.Cells[i] != null);
+            TrunkDuelHeroSpec bossEnemy = TrunkDuelExtendedCatalog.GetHero(duel.Match.Opponent.Cells[enemySlot].HeroId);
+            GameObject enemyCellGo = Find<RectTransform>(duel, $"Rival cell {enemySlot}").gameObject;
+            Assert.That(
+                ExecuteEvents.Execute(enemyCellGo, new PointerEventData(EventSystem.current), ExecuteEvents.pointerEnterHandler),
+                Is.True);
+            string scoutText = Find<Text>(duel, "M001 Competitive Result").text;
+            Assert.That(scoutText, Does.Contain(bossEnemy.Name));
+            Assert.That(scoutText, Does.Contain(bossEnemy.Faction.ToString()));
+            Assert.That(scoutText, Does.Contain(bossEnemy.HeroClass.ToString()));
+            Assert.That(scoutText, Does.Contain("Ascension Boss"));
+
+            // Exit cleanly to Showcase and verify zero AudioSource leaks.
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return null;
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Exiting TrunkDuel after Endless Ascension Boss battle must leave zero AudioSource instances.");
+        }
+
+        private static async Task SeedEndlessFloorTwentyAsync(string saveDirectory)
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(saveDirectory);
+            for (int stage = 1; stage <= TrunkDuelExtendedCatalog.CampaignStageCount; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 28);
+            }
+
+            for (int floor = TrunkDuelExtendedCatalog.EndlessStartFloor; floor <= 19; floor++)
+            {
+                session.RecordStageOutcome(floor, victory: true, remainingLife: 3, battleDurationSeconds: 32);
+            }
+
+            await session.SaveAsync();
+        }
+
         private static Rect ScreenRectOf(RectTransform rectTransform)
         {
             var corners = new Vector3[4];

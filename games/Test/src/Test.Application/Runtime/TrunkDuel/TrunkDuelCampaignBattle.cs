@@ -153,12 +153,25 @@ namespace Test.Application.TrunkDuel
         public TrunkDuelStageSpec Stage { get; }
         public DuelSession Match { get; }
         public TrunkDuelStageClearResult Result { get; private set; }
+        public bool IsBossBattle => TrunkDuelCampaignSession.IsBossEncounter(Stage);
+        public bool IsAscensionBoss => TrunkDuelCampaignSession.IsAscensionBossStage(Stage);
         public int AlliesDeployed { get; private set; }
         public int AlliesAlive { get; private set; }
         public int EnemiesAlive { get; private set; }
         public int AllyHealthPercent { get; private set; }
         public DuelFighter ToughestSurvivor { get; private set; }
         public TrunkDuelBattleReport Report { get; private set; }
+
+        public bool TryGetNextStage(out TrunkDuelStageSpec nextStage)
+        {
+            if (Result == null || !Result.Victory)
+            {
+                nextStage = null;
+                return false;
+            }
+
+            return campaign.TryGetNextStage(Stage.StageNumber, out nextStage);
+        }
 
         public TrunkDuelSynergyEvaluation EvaluatePlayerBoardSynergies()
         {
@@ -172,7 +185,8 @@ namespace Test.Application.TrunkDuel
             return TrunkDuelExtendedCatalog.EvaluateSynergies(heroIds);
         }
 
-        public static string DescribeBossMechanic(TrunkDuelStageSpec stage) => stage.IsChapterBoss ? GetBossMechanic(stage) switch
+        public static string DescribeBossMechanic(TrunkDuelStageSpec stage) =>
+            stage != null && TrunkDuelCampaignSession.IsBossEncounter(stage) ? GetBossMechanic(stage) switch
         {
             1 => $"Solar Bulwark: vanguards gain {SolarShieldArmor} armor for {SolarShieldSeconds}s every {BossIntervalSeconds}s.",
             2 => $"Heartwood Regeneration: enemies enter battle with {HeartwoodHealthPercent}% more maximum HP.",
@@ -617,11 +631,13 @@ namespace Test.Application.TrunkDuel
                 return "Timed out — raise DPS with Marksman/Arcanist synergies or offensive relics.";
             }
 
-            if (Stage.IsChapterBoss && Match.Fight.Tick >= BossIntervalSeconds * 2 * DuelSession.TicksPerSecond)
+            if (IsBossBattle && Match.Fight.Tick >= BossIntervalSeconds * 2 * DuelSession.TicksPerSecond)
             {
+                string prefix = IsAscensionBoss ? "Ascension Boss surge" : "Boss surge";
                 return string.Format(
                     CultureInfo.InvariantCulture,
-                    "Boss surge ({0}) — burst enemies faster or bolster frontline armor/HP.",
+                    "{0} ({1}) — burst enemies faster or bolster frontline armor/HP.",
+                    prefix,
                     Stage.BossMechanicName);
             }
 
@@ -681,7 +697,7 @@ namespace Test.Application.TrunkDuel
             double health = hero.BaseHealth * stage.EnemyPowerMultiplier;
             double attack = hero.BaseDamage * stage.EnemyPowerMultiplier;
             double skill = attack * hero.ActiveSkill.PowerRatio;
-            bool boss = stage.IsChapterBoss;
+            bool boss = TrunkDuelCampaignSession.IsBossEncounter(stage);
             int mechanic = GetBossMechanic(stage);
             if (boss && mechanic == 2) health *= 1d + HeartwoodHealthPercent / 100d;
             if (boss && mechanic == 4) skill *= 1d + RiftSkillDamagePercent / 100d;

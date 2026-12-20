@@ -110,7 +110,8 @@ namespace Test.Client.TrunkDuel
             uiSound = new UnityUiSoundPlayer(transform);
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
                 BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing, ScoutEnemy,
-                CycleBattleSpeed, uiSound, sharedSpriteCache, AutoArrangeCampaignFormation);
+                CycleBattleSpeed, uiSound, sharedSpriteCache, AutoArrangeCampaignFormation,
+                AdvanceToNextCampaignStage, HoverEnemy);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
@@ -175,19 +176,16 @@ namespace Test.Client.TrunkDuel
                 if (realmRun != null) realmRun.Step();
                 else Match.Step();
             }
+            bool matchJustFinished = Match.Phase != previously && Match.Phase == DuelPhase.Finished;
             if (Match.Phase != previously)
             {
                 ResetDrag();
                 ClearSellConfirm();
                 feedback = "";
-                if (Match.Phase == DuelPhase.Finished)
+                if (matchJustFinished && campaignBattle == null)
                 {
-                    if (campaignBattle == null)
-                    {
-                        uiSound?.PlayOneShot(Match.Winner == 0 ? SfxVictoryFanfare : SfxUiCancel, Match.Winner == 0 ? 0.80f : 0.60f);
-                        input.SetSelectedGameObject(board.RestartButton.gameObject);
-                    }
-                    else input.SetSelectedGameObject(Match.Winner == 0 ? board.LeaveButton.gameObject : board.RestartButton.gameObject);
+                    uiSound?.PlayOneShot(Match.Winner == 0 ? SfxVictoryFanfare : SfxUiCancel, Match.Winner == 0 ? 0.80f : 0.60f);
+                    input.SetSelectedGameObject(board.RestartButton.gameObject);
                 }
             }
             if (Match.Round != previousRound)
@@ -196,6 +194,19 @@ namespace Test.Client.TrunkDuel
                 ClearSellConfirm();
             }
             Render();
+            if (matchJustFinished && campaignBattle != null)
+            {
+                if (Match.Winner == 0)
+                {
+                    input.SetSelectedGameObject(board.NextStageButton.isActiveAndEnabled
+                        ? board.NextStageButton.gameObject
+                        : board.LeaveButton.gameObject);
+                }
+                else
+                {
+                    input.SetSelectedGameObject(board.RestartButton.gameObject);
+                }
+            }
         }
 
         private void CycleBattleSpeed()
@@ -259,7 +270,11 @@ namespace Test.Client.TrunkDuel
             feedback = "";
             Render();
             if (campaignBattle?.Result != null)
-                FocusControl(campaignBattle.Result.Victory ? board.LeaveButton.gameObject : board.RestartButton.gameObject);
+            {
+                FocusControl(campaignBattle.Result.Victory
+                    ? (board.NextStageButton.isActiveAndEnabled ? board.NextStageButton.gameObject : board.LeaveButton.gameObject)
+                    : board.RestartButton.gameObject);
+            }
         }
 
         private void Restart()
@@ -508,7 +523,7 @@ namespace Test.Client.TrunkDuel
             board.Render(match, seatIndex, dragSource, dragTarget, selectedCell, PreviewedCells,
                 TutorialFeedback() ?? FeedbackText(), CanPrepare && !ProgressionOpen, !OnlineActive,
                 showPreparation: !OnlineActive || state != null, allowReposition: campaignBattle != null,
-                scoutedEnemySlot: scoutedEnemySlot, sellConfirmArmed: sellConfirmArmed);
+                scoutedEnemySlot: ActiveScoutedEnemySlot, sellConfirmArmed: sellConfirmArmed);
             board.SetCompetitiveResult(
                 TrunkDuelCompetitivePanel.FormatMatchResult(state, isQueuedRoom, OnlineConnectionInterrupted),
                 TrunkDuelCompetitivePanel.FormatMatchProgress(state, isQueuedRoom));

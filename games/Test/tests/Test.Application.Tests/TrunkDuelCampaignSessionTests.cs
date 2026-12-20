@@ -812,6 +812,175 @@ namespace Test.Application.Tests
             }
         }
 
+        [Test]
+        public async Task EndlessFloorSeventeenPlusLiveBattlesAndEveryFifthAscensionBossGrantBonusGoldAndPersist()
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            DuelRules layout = await DuelCatalog.LoadAsync();
+
+            // Verify Ascension Boss floor cadence (every 5th Endless floor: 20, 25, 30...).
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(16), Is.False);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(17), Is.False);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(19), Is.False);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(20), Is.True);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(21), Is.False);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(25), Is.True);
+            Assert.That(TrunkDuelCampaignSession.IsEndlessAscensionBossFloor(30), Is.True);
+
+            Assert.That(TrunkDuelCampaignSession.GetAscensionBossBonusGold(17), Is.Zero);
+            Assert.That(TrunkDuelCampaignSession.GetAscensionBossBonusGold(20), Is.EqualTo(50));
+            Assert.That(TrunkDuelCampaignSession.GetAscensionBossBonusGold(25), Is.EqualTo(75));
+            Assert.That(TrunkDuelCampaignSession.GetAscensionBossBonusGold(30), Is.EqualTo(100));
+
+            // Clear Chapters 1-4 to unlock Endless Floor 17+.
+            for (int stage = 1; stage <= TrunkDuelExtendedCatalog.CampaignStageCount; stage++)
+            {
+                TrunkDuelStageClearResult clear = session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 28);
+                Assert.That(clear.IsAscensionBoss, Is.False);
+                Assert.That(clear.BonusGoldGranted, Is.Zero);
+            }
+
+            Assert.That(session.IsEndlessUnlocked, Is.True);
+            Assert.That(session.IsStageUnlocked(17), Is.True);
+            Assert.That(session.Gold, Is.Zero);
+
+            // Launch and complete a live Endless Floor 17 battle cleanly.
+            TrunkDuelCampaignBattle liveFloor17 = session.StartBattle(17, layout);
+            Assert.That(liveFloor17.Stage.IsEndless, Is.True);
+            Assert.That(liveFloor17.IsAscensionBoss, Is.False);
+            Assert.That(liveFloor17.IsBossBattle, Is.False);
+            Assert.That(TrunkDuelCampaignBattle.DescribeBossMechanic(liveFloor17.Stage), Is.Empty);
+            Assert.That(liveFloor17.Match.Ready(), Is.True);
+            while (liveFloor17.Match.Phase == DuelPhase.Fighting)
+            {
+                liveFloor17.Match.Step();
+            }
+
+            TrunkDuelStageClearResult liveFloor17Result = liveFloor17.Complete();
+            Assert.That(liveFloor17Result.Stage.StageNumber, Is.EqualTo(17));
+            Assert.That(liveFloor17Result.IsAscensionBoss, Is.False);
+            Assert.That(liveFloor17Result.BonusGoldGranted, Is.Zero);
+
+            // Progress through Floors 17..19 (non-boss Endless floors).
+            for (int floor = 17; floor <= 19; floor++)
+            {
+                TrunkDuelStageClearResult r = session.RecordStageOutcome(floor, victory: true, remainingLife: 3, battleDurationSeconds: 32);
+                Assert.That(r.IsAscensionBoss, Is.False);
+                Assert.That(r.BonusGoldGranted, Is.Zero);
+            }
+
+            Assert.That(session.Gold, Is.Zero);
+            Assert.That(session.IsStageUnlocked(20), Is.True);
+
+            // Launch a live Endless Floor 20 Ascension Boss battle and verify boss flags & rule text.
+            TrunkDuelCampaignBattle liveFloor20 = session.StartBattle(20, layout);
+            Assert.That(liveFloor20.Stage.IsEndless, Is.True);
+            Assert.That(liveFloor20.IsAscensionBoss, Is.True);
+            Assert.That(liveFloor20.IsBossBattle, Is.True);
+            Assert.That(TrunkDuelCampaignBattle.DescribeBossMechanic(liveFloor20.Stage), Is.Not.Empty);
+
+            // Completing Floor 20 grants first-clear Ascension Boss bonus gold (+50).
+            TrunkDuelStageClearResult floor20First = session.RecordStageOutcome(20, victory: true, remainingLife: 3, battleDurationSeconds: 36);
+            Assert.That(floor20First.IsAscensionBoss, Is.True);
+            Assert.That(floor20First.BonusGoldGranted, Is.EqualTo(50));
+            Assert.That(session.Gold, Is.EqualTo(50));
+            Assert.That(session.HighestEndlessFloor, Is.EqualTo(20));
+
+            // Repeat clear on Floor 20 grants reduced repeat bonus gold (+25).
+            TrunkDuelStageClearResult floor20Repeat = session.RecordStageOutcome(20, victory: true, remainingLife: 3, battleDurationSeconds: 34);
+            Assert.That(floor20Repeat.IsAscensionBoss, Is.True);
+            Assert.That(floor20Repeat.BonusGoldGranted, Is.EqualTo(25));
+            Assert.That(session.Gold, Is.EqualTo(75));
+
+            // Push to Floor 25 Ascension Boss (+75 first-clear bonus gold -> 150 total).
+            for (int floor = 21; floor <= 24; floor++)
+            {
+                TrunkDuelStageClearResult r = session.RecordStageOutcome(floor, victory: true, remainingLife: 3, battleDurationSeconds: 34);
+                Assert.That(r.IsAscensionBoss, Is.False);
+                Assert.That(r.BonusGoldGranted, Is.Zero);
+            }
+
+            TrunkDuelStageClearResult floor25 = session.RecordStageOutcome(25, victory: true, remainingLife: 3, battleDurationSeconds: 38);
+            Assert.That(floor25.IsAscensionBoss, Is.True);
+            Assert.That(floor25.BonusGoldGranted, Is.EqualTo(75));
+            Assert.That(session.Gold, Is.EqualTo(150));
+
+            // Persist and reload Gold + HighestEndlessFloor.
+            await session.SaveAsync();
+            TrunkDuelCampaignSession reloaded = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reloaded.Gold, Is.EqualTo(150));
+            Assert.That(reloaded.HighestEndlessFloor, Is.EqualTo(25));
+        }
+
+        [Test]
+        public async Task NextStageChainingAdvancesAcrossChaptersAndIntoEndlessAfterVictoryOnly()
+        {
+            TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+            DuelRules layout = await DuelCatalog.LoadAsync();
+
+            // Stage 2 is locked before clearing Stage 1.
+            Assert.That(session.TryGetNextStage(1, out _), Is.False);
+            Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(null), Is.Empty);
+
+            // Live Stage 1 battle does not offer next stage before completion.
+            TrunkDuelCampaignBattle battle1 = session.StartBattle(1, layout);
+            Assert.That(battle1.TryGetNextStage(out _), Is.False);
+            Assert.That(battle1.Match.Ready(), Is.True);
+            while (battle1.Match.Phase == DuelPhase.Fighting)
+            {
+                battle1.Match.Step();
+            }
+
+            Assert.That(battle1.Complete().Victory, Is.True);
+            Assert.That(battle1.TryGetNextStage(out TrunkDuelStageSpec nextFrom1), Is.True);
+            Assert.That(nextFrom1.StageNumber, Is.EqualTo(2));
+            Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(nextFrom1), Is.EqualTo("Next: Ch.1-2"));
+
+            // Defeat on Stage 2 must NOT offer Next Stage on the battle instance.
+            TrunkDuelCampaignBattle defeatStage2 = session.StartBattle(2, layout);
+            for (int slot = 0; slot < defeatStage2.Match.Player.Cells.Count; slot++)
+            {
+                defeatStage2.Match.TrySell(slot);
+            }
+
+            Assert.That(defeatStage2.Match.Ready(), Is.True);
+            Assert.That(defeatStage2.Complete().Victory, Is.False);
+            Assert.That(defeatStage2.TryGetNextStage(out _), Is.False);
+
+            // Chapter boundary chaining: clearing Stage 4 (1-4) chains to Stage 5 (Ch.2-1).
+            for (int stage = 2; stage <= 4; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 26);
+            }
+
+            Assert.That(session.TryGetNextStage(4, out TrunkDuelStageSpec nextChapter), Is.True);
+            Assert.That(nextChapter.StageNumber, Is.EqualTo(5));
+            Assert.That(nextChapter.StageCode, Is.EqualTo("2-1"));
+            Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(nextChapter), Is.EqualTo("Next: Ch.2-1"));
+
+            // Finale -> Endless chaining: clearing Stage 16 (4-4) chains seamlessly to Endless Floor 17.
+            for (int stage = 5; stage <= TrunkDuelExtendedCatalog.CampaignStageCount; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 28);
+            }
+
+            Assert.That(session.TryGetNextStage(16, out TrunkDuelStageSpec endless17), Is.True);
+            Assert.That(endless17.StageNumber, Is.EqualTo(17));
+            Assert.That(endless17.IsEndless, Is.True);
+            Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(endless17), Is.EqualTo("Next: Endless F17"));
+
+            // Endless floor-to-floor chaining into Ascension Boss Floor 20.
+            for (int floor = 17; floor <= 19; floor++)
+            {
+                session.RecordStageOutcome(floor, victory: true, remainingLife: 3, battleDurationSeconds: 32);
+            }
+
+            Assert.That(session.TryGetNextStage(19, out TrunkDuelStageSpec endless20), Is.True);
+            Assert.That(endless20.StageNumber, Is.EqualTo(20));
+            Assert.That(TrunkDuelCampaignSession.IsAscensionBossStage(endless20), Is.True);
+            Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(endless20), Is.EqualTo("Next: Endless F20"));
+        }
+
         private sealed class LegacyCampaignSavePayload
         {
             public int SchemaVersion { get; set; }

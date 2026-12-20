@@ -13,8 +13,17 @@ namespace Test.Client.TrunkDuel
         private DuelSession suspendedPractice;
         private double suspendedElapsed;
         private int scoutedEnemySlot = -1;
+        private int hoveredEnemySlot = -1;
 
         internal string CampaignDataDirectory { get; set; }
+
+        private int ActiveScoutedEnemySlot =>
+            campaignBattle != null &&
+            hoveredEnemySlot >= 0 &&
+            hoveredEnemySlot < Match.Opponent.Cells.Count &&
+            Match.Opponent.Cells[hoveredEnemySlot] != null
+                ? hoveredEnemySlot
+                : scoutedEnemySlot;
 
         private string GetCampaignSaveDirectory()
         {
@@ -46,6 +55,7 @@ namespace Test.Client.TrunkDuel
             board.SetTitle($"{next.Stage.StageCode} · {next.Stage.Name}");
             ResetCampaignBoardInput();
             if (!keepScout) scoutedEnemySlot = -1;
+            hoveredEnemySlot = -1;
             Render();
             FocusControl(board.ReadyButton.gameObject);
         }
@@ -57,6 +67,7 @@ namespace Test.Client.TrunkDuel
             campaignBattle = null;
             suspendedPractice = null;
             scoutedEnemySlot = -1;
+            hoveredEnemySlot = -1;
             ResetCampaignBoardInput();
             board.SetTitle("M001 Duel");
             campaignOverlay.SetOpen(true);
@@ -67,6 +78,7 @@ namespace Test.Client.TrunkDuel
         {
             ResetDrag();
             selectedCell = -1;
+            hoveredEnemySlot = -1;
             ClearSellConfirm();
             feedback = "";
         }
@@ -92,6 +104,50 @@ namespace Test.Client.TrunkDuel
             scoutedEnemySlot = slot;
             uiSound?.PlayOneShot(SfxUiConfirm, 0.50f);
             Render();
+        }
+
+        private void HoverEnemy(int slot)
+        {
+            if (campaignBattle == null || !CanPrepare || pointer.HasValue)
+            {
+                if (hoveredEnemySlot != -1)
+                {
+                    hoveredEnemySlot = -1;
+                    Render();
+                }
+
+                return;
+            }
+
+            int nextHover = slot >= 0 && slot < Match.Opponent.Cells.Count && Match.Opponent.Cells[slot] != null
+                ? slot
+                : -1;
+            if (nextHover == hoveredEnemySlot)
+            {
+                return;
+            }
+
+            hoveredEnemySlot = nextHover;
+            Render();
+        }
+
+        private void AdvanceToNextCampaignStage()
+        {
+            if (campaignBattle == null ||
+                campaignBattle.Result == null ||
+                !campaignBattle.Result.Victory ||
+                ProgressionOpen)
+            {
+                return;
+            }
+
+            if (!campaignBattle.TryGetNextStage(out TrunkDuelStageSpec nextStage))
+            {
+                return;
+            }
+
+            uiSound?.PlayOneShot(SfxUiConfirm, 0.72f);
+            StartCampaignBattle(nextStage.StageNumber);
         }
 
         private void AutoArrangeCampaignFormation()
@@ -131,7 +187,7 @@ namespace Test.Client.TrunkDuel
                 campaignBattle,
                 campaignOverlay.FormatActiveBuild(),
                 feedback,
-                scoutedEnemySlot,
+                ActiveScoutedEnemySlot,
                 campaignBattle.FormatStarChecklist());
         }
     }

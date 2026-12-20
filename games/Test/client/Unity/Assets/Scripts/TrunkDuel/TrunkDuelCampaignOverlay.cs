@@ -552,17 +552,21 @@ namespace Test.Client.TrunkDuel
                     session.CurrentWinStreak,
                     session.BestWinStreak)
                 : string.Empty;
+            string goldSuffix = session.Gold > 0
+                ? string.Format(CultureInfo.InvariantCulture, "  ·  Gold {0}", session.Gold)
+                : string.Empty;
 
             summaryText.text = string.Format(
                 CultureInfo.InvariantCulture,
-                "Stage {0}/16  ·  ★ {1}/48  ·  Shards {2}  ·  Heroes {3}/16  ·  Deck Power {4}  ·  {5}{6}",
+                "Stage {0}/16  ·  ★ {1}/48  ·  Shards {2}{7}  ·  Heroes {3}/16  ·  Deck Power {4}  ·  {5}{6}",
                 session.HighestClearedStage,
                 session.TotalStars,
                 session.Shards,
                 session.UnlockedHeroIds.Count,
                 deckPower,
                 endlessLabel,
-                streakSuffix);
+                streakSuffix,
+                goldSuffix);
 
             bool pendingDraft = session.HasPendingRelicDraft;
             if (tabLabels[2] != null)
@@ -919,20 +923,22 @@ namespace Test.Client.TrunkDuel
             layout.childForceExpandWidth = true;
             layout.childForceExpandHeight = false;
 
-            string bossTag = stage.IsChapterBoss ? "  [BOSS]" : string.Empty;
+            bool isBoss = TrunkDuelCampaignSession.IsBossEncounter(stage);
+            bool isAscensionBoss = TrunkDuelCampaignSession.IsAscensionBossStage(stage);
+            string bossTag = isAscensionBoss ? "  [ASCENSION BOSS]" : isBoss ? "  [BOSS]" : string.Empty;
             string starDisplay = FormatStars(stars);
             Text header = CreateText(
                 card,
                 "StageTitle",
                 string.Format(CultureInfo.InvariantCulture, "{0} · {1}{2}   {3}", stage.StageCode, stage.Name, bossTag, starDisplay),
                 14,
-                stage.IsChapterBoss ? MythicRarityColor : theme.TextPrimary.ToColor32(),
+                isBoss ? MythicRarityColor : theme.TextPrimary.ToColor32(),
                 FontStyle.Bold,
                 TextAnchor.MiddleLeft);
             header.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
             EnableBestFit(header, 10, 14);
 
-            string mechanicLine = !stage.IsChapterBoss
+            string mechanicLine = !isBoss
                 ? string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Enemy {1}★ Formation ({2} units)", stage.FormationTheme, stage.EnemyStarTier, stage.EnemyHeroIds.Count)
                 : string.Format(CultureInfo.InvariantCulture, "Theme: {0}  ·  Boss: {1}", stage.FormationTheme, stage.BossMechanicName);
             Text info = CreateText(card, "StageTheme", mechanicLine, 11, theme.TextMuted.ToColor32(), FontStyle.Normal, TextAnchor.MiddleLeft);
@@ -950,11 +956,15 @@ namespace Test.Client.TrunkDuel
             counterHint.gameObject.AddComponent<LayoutElement>().preferredHeight = 14f;
             EnableBestFit(counterHint, 8, 11);
 
+            int bonusGold = isAscensionBoss ? TrunkDuelCampaignSession.GetAscensionBossBonusGold(stage.StageNumber) : 0;
+            string goldRewardTag = bonusGold > 0
+                ? string.Format(CultureInfo.InvariantCulture, " · +{0} Gold", bonusGold)
+                : string.Empty;
             Text powerLine = CreateText(
                 card,
                 "StagePower",
-                string.Format(CultureInfo.InvariantCulture, "Clear: +{0} Shards  ·  3★: 60% squad HP within {1}s",
-                    stars == 0 ? stage.FirstClearShards : stage.RepeatClearShards, stage.ThreeStarMaxDurationSeconds),
+                string.Format(CultureInfo.InvariantCulture, "Clear: +{0} Shards{2}  ·  3★: 60% squad HP within {1}s",
+                    stars == 0 ? stage.FirstClearShards : stage.RepeatClearShards, stage.ThreeStarMaxDurationSeconds, goldRewardTag),
                 11,
                 theme.Accent.ToColor32(),
                 FontStyle.Normal,
@@ -1074,30 +1084,40 @@ namespace Test.Client.TrunkDuel
                         milestones.Add("Endless Tower Unlocked");
                     }
 
+                    if (result.BonusGoldGranted > 0)
+                    {
+                        milestones.Add(string.Format(CultureInfo.InvariantCulture, "Ascension Boss +{0} Gold", result.BonusGoldGranted));
+                    }
+
                     if (unlockedHeroNames.Count > 0)
                     {
                         milestones.Add("Heroes Unlocked: " + string.Join(", ", unlockedHeroNames));
                     }
 
+                    string goldSummarySegment = result.BonusGoldGranted > 0
+                        ? string.Format(CultureInfo.InvariantCulture, "  ·  +{0} Gold", result.BonusGoldGranted)
+                        : string.Empty;
                     string milestoneSuffix = milestones.Count > 0 ? "  ·  " + string.Join(" · ", milestones) : string.Empty;
                     lastBattleSummaryHeading = string.Format(
                         CultureInfo.InvariantCulture,
-                        "VICTORY · {0} {1}  |  {2} (Best {3}★)  ·  +{4} Shards  ·  {5}s",
+                        "VICTORY · {0} {1}  |  {2} (Best {3}★)  ·  +{4} Shards{6}  ·  {5}s",
                         result.Stage.StageCode,
                         result.Stage.Name,
                         FormatStars(result.StarsEarned),
                         result.BestStars,
                         result.ShardsGranted,
-                        result.BattleDurationSeconds);
+                        result.BattleDurationSeconds,
+                        goldSummarySegment);
 
                     statusFooterText.text = string.Format(
                         CultureInfo.InvariantCulture,
-                        "Cleared {0} ({1}★) · +{2} Shards · Total ★ {3}/48{4}",
+                        "Cleared {0} ({1}★) · +{2} Shards{5} · Total ★ {3}/48{4}",
                         result.Stage.StageCode,
                         result.StarsEarned,
                         result.ShardsGranted,
                         session.TotalStars,
-                        milestoneSuffix);
+                        milestoneSuffix,
+                        goldSummarySegment);
                 }
                 else
                 {
