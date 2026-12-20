@@ -79,6 +79,7 @@ namespace Test.Client.Combat
         internal bool AdventureReady => IsReady && uguiHud != null;
         internal bool AdventureLoadFailed { get; private set; }
         internal AdventureRegionId? ActiveAdventureRegion => adventureActive ? adventure.CurrentRegion : (AdventureRegionId?)null;
+        internal RainPassAdventureSession AdventureSession => adventure;
         internal bool CanLeaveAdventure => adventureActive && !Playing && adventureSave.IsCompleted;
 
         internal bool StartAdventure()
@@ -186,8 +187,11 @@ namespace Test.Client.Combat
             if (!adventure.ShouldPracticeDefense)
             {
                 AdventureRegionSpec region = RainPassAdventureRules.GetRegion(regionId);
+                string heading = adventure.NgPlusTier > 0
+                    ? $"NG+{adventure.NgPlusTier}  ·  CHAPTER {region.ChapterNumber}  ·  {region.Name.ToUpperInvariant()}"
+                    : $"CHAPTER {region.ChapterNumber}  ·  {region.Name.ToUpperInvariant()}";
                 uguiHud?.ShowTitleBanner(
-                    $"CHAPTER {region.ChapterNumber}  ·  {region.Name.ToUpperInvariant()}",
+                    heading,
                     region.Subtitle,
                     new Color(0.95f, 0.72f, 0.34f, 1f),
                     2.8f);
@@ -1049,21 +1053,38 @@ namespace Test.Client.Combat
             bool deflect = cue.Result == ContactResult.Deflect;
             bool bowInterrupt = cue.IsArrow && cue.Attacker == 0 && run.LastContactWasBowInterrupt;
             bool playerTarget = cue.Target == 0;
+            bool perfectDodge = cue.Result == ContactResult.Dodge && playerTarget && run.PracticeStage == AdventurePracticeStage.None;
+            bool shadowStepCounter = cue.Attacker == 0 && !cue.IsArrow && run.LastContactWasPerfectDodgeCounter;
             if (playerTarget && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Fall))
                 uguiHud?.TriggerDamageVignette(cue.Result == ContactResult.Hit ? 0.68f : 0.90f);
             if ((cue.Attacker == 0 && (cue.Result == ContactResult.Hit || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish || cue.Result == ContactResult.Fall)) ||
-                (deflect && playerTarget))
+                (deflect && playerTarget) || perfectDodge)
             {
-                Color hitColor = deflect || bowInterrupt || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish
+                Color hitColor = deflect || bowInterrupt || perfectDodge || shadowStepCounter || cue.Result == ContactResult.Break || cue.Result == ContactResult.Finish
                     ? new Color(1f, 0.84f, 0.38f, 1f)
                     : Color.white;
-                uguiHud?.TriggerHitConfirm(hitColor, deflect || bowInterrupt ? 0.22f : 0.16f);
+                uguiHud?.TriggerHitConfirm(hitColor, deflect || bowInterrupt || perfectDodge || shadowStepCounter ? 0.24f : 0.16f);
             }
             if (bowInterrupt && cue.Target > 0 && cue.Target < run.Count)
                 effects?.TriggerShockwave(space.Fighter(cue.Target).Focus, new Color(1f, 0.82f, 0.34f, 1f), 0.30f, 2.8f, 0.34f);
+            if (perfectDodge)
+            {
+                PassFighter playerFighter = space.Fighter(0);
+                effects?.TriggerShockwave(playerFighter.Focus, new Color(1f, 0.86f, 0.36f, 0.92f), 0.24f, 2.5f, 0.28f);
+                playerFighter.TriggerHitFlash(new Color(2.4f, 1.9f, 0.65f), 0.24f);
+                audio?.PlayPerfectDodge(playerFighter.Focus, cashedIn: false);
+            }
+            else if (shadowStepCounter && cue.Target > 0 && cue.Target < run.Count)
+            {
+                Vector3 targetFocus = space.Fighter(cue.Target).Focus;
+                effects?.TriggerShockwave(targetFocus, new Color(1f, 0.84f, 0.34f, 0.95f), 0.32f, 3.0f, 0.34f);
+                audio?.PlayPerfectDodge(targetFocus, cashedIn: true);
+            }
 
             bool streakDeflect = deflect && playerTarget && run.RunDeflectStreak >= 2;
             notice = bowInterrupt ? "BOW INTERRUPT!"
+                : shadowStepCounter ? (cue.Result == ContactResult.Break ? "SHADOW STEP · POSTURE BROKEN!" : "SHADOW STEP!")
+                : perfectDodge ? "PERFECT DODGE! · SHADOW STEP"
                 : streakDeflect
                     ? (run.HasDeflectMomentum
                         ? $"DEFLECT x{run.RunDeflectStreak} · MOMENTUM!"
@@ -1076,8 +1097,10 @@ namespace Test.Client.Combat
                 : cue.Result == ContactResult.Hit && playerTarget && run.PracticeStage != AdventurePracticeStage.None ? "TRY AGAIN" : "";
             if (notice.Length > 0)
             {
-                noticeColor = deflect || bowInterrupt || cue.Result == ContactResult.Finish ? new Color(1f, .77f, .39f) : new Color(.95f, .56f, .43f);
-                noticeUntil = Time.unscaledTime + (bowInterrupt || streakDeflect ? .85f : .64f);
+                noticeColor = deflect || bowInterrupt || perfectDodge || shadowStepCounter || cue.Result == ContactResult.Finish
+                    ? new Color(1f, .77f, .39f)
+                    : new Color(.95f, .56f, .43f);
+                noticeUntil = Time.unscaledTime + (bowInterrupt || streakDeflect || perfectDodge || shadowStepCounter ? .90f : .64f);
             }
             else noticeUntil = 0;
 
@@ -1098,6 +1121,15 @@ namespace Test.Client.Combat
                 {
                     feedback.TriggerImpact(shake: .52f, hitStopSeconds: 0.048f, fovPunchDegrees: 3.6f);
                     feedback.TriggerDirectionalPunch(impactDir * .15f, rollDegrees: 0.8f);
+                }
+                else if (shadowStepCounter)
+                {
+                    feedback.TriggerImpact(shake: .50f, hitStopSeconds: 0.046f, fovPunchDegrees: 3.5f);
+                    feedback.TriggerDirectionalPunch(impactDir * .15f, rollDegrees: 0.85f);
+                }
+                else if (perfectDodge)
+                {
+                    feedback.TriggerImpact(shake: .34f, hitStopSeconds: 0.036f, fovPunchDegrees: 2.8f);
                 }
                 else if (cue.Result == ContactResult.Finish)
                 {
@@ -1125,9 +1157,9 @@ namespace Test.Client.Combat
                     feedback.TriggerDirectionalPunch(impactDir * .11f, rollDegrees: playerTarget ? -0.9f : 0.4f);
                 }
             }
-            else if (deflect || bowInterrupt || playerTarget)
+            else if (deflect || bowInterrupt || perfectDodge || shadowStepCounter || playerTarget)
             {
-                feedback.TriggerShake(deflect || bowInterrupt ? .54f : .32f);
+                feedback.TriggerShake(deflect || bowInterrupt || perfectDodge || shadowStepCounter ? .54f : .32f);
             }
         }
 

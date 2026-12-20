@@ -171,6 +171,18 @@ namespace Test.Client.Combat
             Play(bow ? PassSoundId.TechniqueBow : PassSoundId.TechniqueSword, .88f, worldPosition, 1.04f);
         }
 
+        internal void PlayPerfectDodge(Vector3? worldPosition = null, bool cashedIn = false)
+        {
+            if (cashedIn)
+            {
+                Play(PassSoundId.TechniqueSword, .90f, worldPosition, 1.18f);
+                PlayClip(deflectClangClip, .66f, worldPosition, 1.14f);
+                return;
+            }
+            Play(PassSoundId.Dodge, .82f, worldPosition, 1.28f);
+            PlayClip(deflectClangClip, .54f, worldPosition, 1.32f);
+        }
+
         internal void Step(CombatRun run, PassSpace space = null)
         {
             if (clips == null) return;

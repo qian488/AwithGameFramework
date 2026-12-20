@@ -96,6 +96,12 @@ namespace Test.Client.Combat
         private Image deflectStreakBg;
         private Image deflectStreakAccent;
         private Text deflectStreakText;
+        private GameObject shadowStepRoot;
+        private Text shadowStepText;
+        private GameObject lowHpTonicRoot;
+        private CanvasGroup lowHpTonicGroup;
+        private Image lowHpTonicBg;
+        private Text lowHpTonicText;
 
         // Center Impact Banner, Title Banner, Finish Hold & Reticles
         private GameObject impactBannerRoot;
@@ -145,6 +151,8 @@ namespace Test.Client.Combat
         private Text encounterSaveStatus;
         private Button encounterPrimary;
         private Text encounterPrimaryLabel;
+        private Button victoryAscendNgPlusButton;
+        private Text victoryAscendNgPlusLabel;
         private Button encounterBack;
         private Text encounterBackLabel;
         private Button skipDefensePractice;
@@ -226,6 +234,8 @@ namespace Test.Client.Combat
                 if (hitConfirmGroup != null) hitConfirmGroup.alpha = 0f;
                 if (titleBannerRoot != null) titleBannerRoot.SetActive(false);
                 if (deflectStreakRoot != null) deflectStreakRoot.SetActive(false);
+                if (shadowStepRoot != null) shadowStepRoot.SetActive(false);
+                if (lowHpTonicRoot != null) lowHpTonicRoot.SetActive(false);
                 if (encounterMenuRoot != null) encounterMenuRoot.SetActive(false);
                 if (ownedEventSystem != null) ownedEventSystem.SetActive(false);
             }
@@ -350,15 +360,19 @@ namespace Test.Client.Combat
             encounterPerformanceRoot.SetActive(showPerformance);
             if (showPerformance)
             {
-                string rank = RainPassAdventureRules.EvaluateCombatRank(
-                    run.RunDeflectCount, run.RunFinishCount, run.RunBowInterruptCount, run.RunDamageTaken);
+                string rank = RainPassAdventureSession.EvaluateCombatRank(
+                    run.RunDeflectCount, run.RunFinishCount, run.RunBowInterruptCount, run.RunDamageTaken,
+                    run.RunPerfectDodgeCount);
                 SetText(encounterPerformanceText,
-                    $"Rank {rank}  |  Deflects: {run.RunDeflectCount}  |  Finishes: {run.RunFinishCount}  |  Bow Interrupts: {run.RunBowInterruptCount}  |  Dmg Taken: {run.RunDamageTaken}");
+                    $"Rank {rank}  |  Deflects: {run.RunDeflectCount}  |  Perfect Dodges: {run.RunPerfectDodgeCount}  |  Finishes: {run.RunFinishCount}  |  Bow Interrupts: {run.RunBowInterruptCount}  |  Dmg Taken: {run.RunDamageTaken}");
                 encounterPerformanceText.color = rank == "S" ? AmberColor
                     : rank == "A" ? AccentColor
                     : rank == "B" ? InkColor
                     : new Color(0.95f, 0.56f, 0.43f, 1f);
             }
+
+            encounterPrimary.gameObject.SetActive(true);
+            victoryAscendNgPlusButton.gameObject.SetActive(false);
 
             switch (status)
             {
@@ -387,11 +401,15 @@ namespace Test.Client.Combat
                     break;
             }
 
+            Button activePrimary = victoryAscendNgPlusButton.gameObject.activeSelf
+                ? victoryAscendNgPlusButton
+                : encounterPrimary;
             var selected = EventSystem.current?.currentSelectedGameObject;
             if (opening || selected == null || !selected.transform.IsChildOf(encounterMenuRoot.transform) ||
+                !selected.activeInHierarchy ||
                 selected.TryGetComponent<Button>(out var button) && !button.interactable)
             {
-                SetMenuFocus(encounterPrimary.interactable ? encounterPrimary : encounterBack);
+                SetMenuFocus(activePrimary.interactable ? activePrimary : encounterBack);
             }
         }
 
@@ -404,11 +422,28 @@ namespace Test.Client.Combat
             if (clear.UnlockedTechniqueId != null) detail += $"   ·   {RainPassAdventureRules.FindTechnique(clear.UnlockedTechniqueId).Name}";
             if (clear.UnlockedNextRegion.HasValue)
                 detail += $"\n{RainPassAdventureRules.GetRegion(clear.UnlockedNextRegion.Value).Name} unlocked";
-            encounterDetail.text = detail;
             bool hasNext = RainPassAdventureRules.TryGetNextRegion(clear.RegionId, out AdventureRegionId next);
-            encounterPrimaryLabel.text = saveFailed ? "Retry save" : hasNext
-                ? $"Continue to {RainPassAdventureRules.GetRegion(next).Name}" : $"Begin NG+{adventure.NgPlusTier + 1}";
-            encounterPrimary.interactable = !saving && (saveFailed || hasNext || clear.CanAscendNgPlus);
+            bool showNgPlusButton = !hasNext && !saveFailed && adventure.CanAscendNgPlus;
+            if (!hasNext && adventure.CanAscendNgPlus)
+            {
+                int nextTier = adventure.NgPlusTier + 1;
+                detail += $"\nNG+{nextTier} Unlocked · +{nextTier * 55}% Seals · +{nextTier * 45}% Enemy HP · +{nextTier * 28}% Enemy DMG";
+            }
+            encounterDetail.text = detail;
+
+            encounterPrimary.gameObject.SetActive(!showNgPlusButton);
+            victoryAscendNgPlusButton.gameObject.SetActive(showNgPlusButton);
+            if (showNgPlusButton)
+            {
+                SetText(victoryAscendNgPlusLabel, FormatNgPlusButtonLabel());
+                victoryAscendNgPlusButton.interactable = !saving;
+            }
+            else
+            {
+                encounterPrimaryLabel.text = saveFailed ? "Retry save" : hasNext
+                    ? $"Continue to {RainPassAdventureRules.GetRegion(next).Name}" : $"Begin NG+{adventure.NgPlusTier + 1}";
+                encounterPrimary.interactable = !saving && (saveFailed || hasNext || clear.CanAscendNgPlus);
+            }
         }
 
         public void Dispose()
@@ -677,6 +712,47 @@ namespace Test.Client.Combat
             deflectStreakText.resizeTextMaxSize = 11;
             deflectStreakRoot = streakPill.gameObject;
             deflectStreakRoot.SetActive(false);
+
+            RectTransform shadowPill = CreatePanel(safeAreaRoot, "Shadow Step Pill", new Color(0.24f, 0.16f, 0.05f, 0.94f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(24f, 224f), new Vector2(286f, 28f));
+            shadowPill.GetComponent<Image>().raycastTarget = false;
+            RectTransform shadowAccent = CreatePanel(shadowPill, "Shadow Step Accent", new Color(1f, 0.88f, 0.40f, 1f),
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(4f, 0f));
+            shadowAccent.offsetMin = Vector2.zero;
+            shadowAccent.offsetMax = new Vector2(4f, 0f);
+            shadowAccent.GetComponent<Image>().raycastTarget = false;
+            shadowStepText = CreateText(shadowPill, "Shadow Step Text", "", 11, FontStyle.Bold, new Color(1f, 0.90f, 0.46f, 1f),
+                TextAnchor.MiddleLeft, new Vector2(12f, 0f), new Vector2(266f, 28f), new Vector2(0f, 0.5f));
+            shadowStepText.resizeTextForBestFit = true;
+            shadowStepText.resizeTextMinSize = 8;
+            shadowStepText.resizeTextMaxSize = 11;
+            shadowStepRoot = shadowPill.gameObject;
+            shadowStepRoot.SetActive(false);
+
+            RectTransform lowHpPanel = CreatePanel(safeAreaRoot, "Low HP Tonic Prompt", new Color(0.36f, 0.09f, 0.09f, 0.95f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(404f, 112f), new Vector2(224f, 36f));
+            lowHpTonicBg = lowHpPanel.GetComponent<Image>();
+            lowHpTonicBg.raycastTarget = false;
+            lowHpTonicGroup = lowHpPanel.gameObject.AddComponent<CanvasGroup>();
+            lowHpTonicGroup.alpha = 1f;
+            lowHpTonicGroup.blocksRaycasts = false;
+            lowHpTonicGroup.interactable = false;
+            RectTransform lowHpAccent = CreatePanel(lowHpPanel, "Low HP Accent", DangerColor,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(4f, 0f));
+            lowHpAccent.offsetMin = Vector2.zero;
+            lowHpAccent.offsetMax = new Vector2(4f, 0f);
+            lowHpAccent.GetComponent<Image>().raycastTarget = false;
+            lowHpTonicText = CreateText(lowHpPanel, "Low HP Tonic Text", "LOW HP · [Q] TONIC", 13, FontStyle.Bold, new Color(1f, 0.88f, 0.78f, 1f),
+                TextAnchor.MiddleCenter, new Vector2(4f, 0f), new Vector2(212f, 32f), new Vector2(0.5f, 0.5f));
+            lowHpTonicText.resizeTextForBestFit = true;
+            lowHpTonicText.resizeTextMinSize = 10;
+            lowHpTonicText.resizeTextMaxSize = 13;
+            lowHpTonicRoot = lowHpPanel.gameObject;
+            lowHpTonicRoot.SetActive(false);
         }
 
         private void BuildCenterIndicators()
@@ -875,24 +951,29 @@ namespace Test.Client.Combat
             topBar.offsetMin = new Vector2(0f, -3f);
             topBar.offsetMax = Vector2.zero;
 
-            CreateText(modal, "Drawer Title", "CAMPFIRE & CHARMS", 23, FontStyle.Bold, InkColor,
-                TextAnchor.MiddleLeft, new Vector2(22f, -12f), new Vector2(262f, 30f), new Vector2(0f, 1f));
+            CreateText(modal, "Drawer Title", "CAMPFIRE & CHARMS", 21, FontStyle.Bold, InkColor,
+                TextAnchor.MiddleLeft, new Vector2(22f, -12f), new Vector2(228f, 30f), new Vector2(0f, 1f));
 
             shortcutButton = CreateButton(modal, "Rain Pass Shortcut Button", "SHORTCUT TO BOSS",
                 new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
-                new Vector2(292f, -14f), new Vector2(218f, 34f), 12, HandleShortcutToBoss, out shortcutButtonLabel);
+                new Vector2(258f, -14f), new Vector2(180f, 34f), 11, HandleShortcutToBoss, out shortcutButtonLabel);
             shortcutButtonLabel.color = AmberColor;
             shortcutButton.gameObject.SetActive(false);
 
             upgradeCampfireButton = CreateButton(modal, "Upgrade Campfire", "KINDLE (+1 RANK)",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-342f, -14f), new Vector2(176f, 34f), 12, HandleUpgradeCampfire, out upgradeCampfireLabel);
-            ascendNgPlusButton = CreateButton(modal, "Ascend NG+", "ASCEND NG+",
+                new Vector2(-426f, -14f), new Vector2(168f, 34f), 11, HandleUpgradeCampfire, out upgradeCampfireLabel);
+            ascendNgPlusButton = CreateButton(modal, "Rain Pass NG Plus Button", "ASCEND TO NG+1",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-172f, -14f), new Vector2(160f, 34f), 12, HandleAscendNgPlus, out ascendNgPlusLabel);
+                new Vector2(-170f, -14f), new Vector2(246f, 34f), 10, HandleAscendNgPlus, out ascendNgPlusLabel);
+            ascendNgPlusLabel.color = AmberColor;
+            ascendNgPlusLabel.resizeTextForBestFit = true;
+            ascendNgPlusLabel.resizeTextMinSize = 8;
+            ascendNgPlusLabel.resizeTextMaxSize = 11;
+            ascendNgPlusButton.gameObject.SetActive(false);
             closeDrawerButton = CreateButton(modal, "Close Drawer", "RESUME [TAB]",
                 new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
-                new Vector2(-22f, -14f), new Vector2(140f, 34f), 12, () => SetDrawerOpen(false, playSound: true), out _);
+                new Vector2(-22f, -14f), new Vector2(138f, 34f), 12, () => SetDrawerOpen(false, playSound: true), out _);
 
             drawerHeaderMetaText = CreateText(modal, "Drawer Meta", "", 13, FontStyle.Bold, AmberColor,
                 TextAnchor.MiddleLeft, new Vector2(22f, -52f), new Vector2(996f, 22f), new Vector2(0f, 1f));
@@ -984,6 +1065,9 @@ namespace Test.Client.Combat
             encounterDetail = CreateText(panel, "Encounter Summary", "", 16, FontStyle.Normal, MutedColor,
                 TextAnchor.MiddleCenter, new Vector2(0f, -60f), new Vector2(576f, 48f), top);
             encounterDetail.horizontalOverflow = HorizontalWrapMode.Wrap;
+            encounterDetail.resizeTextForBestFit = true;
+            encounterDetail.resizeTextMinSize = 11;
+            encounterDetail.resizeTextMaxSize = 16;
 
             RectTransform perfStrip = CreatePanel(panel, "Encounter Performance", SurfaceColor,
                 top, top, top, new Vector2(0f, -114f), new Vector2(576f, 32f));
@@ -992,7 +1076,7 @@ namespace Test.Client.Combat
             encounterPerformanceText = CreateText(perfStrip, "Encounter Performance Text", "", 12, FontStyle.Bold, AmberColor,
                 TextAnchor.MiddleCenter, Vector2.zero, new Vector2(556f, 26f), center);
             encounterPerformanceText.resizeTextForBestFit = true;
-            encounterPerformanceText.resizeTextMinSize = 10;
+            encounterPerformanceText.resizeTextMinSize = 9;
             encounterPerformanceText.resizeTextMaxSize = 13;
             encounterPerformanceRoot.SetActive(false);
 
@@ -1000,6 +1084,13 @@ namespace Test.Client.Combat
                 TextAnchor.MiddleCenter, new Vector2(0f, -154f), new Vector2(576f, 22f), top);
             encounterPrimary = CreateButton(panel, "Rain Pass Adventure Primary", "", top, top, top,
                 new Vector2(-145f, -186f), new Vector2(270f, 42f), 14, onEncounterPrimary, out encounterPrimaryLabel);
+            victoryAscendNgPlusButton = CreateButton(panel, "Rain Pass NG Plus Button", "ASCEND TO NG+1", top, top, top,
+                new Vector2(-145f, -186f), new Vector2(270f, 42f), 12, HandleAscendNgPlus, out victoryAscendNgPlusLabel);
+            victoryAscendNgPlusLabel.color = AmberColor;
+            victoryAscendNgPlusLabel.resizeTextForBestFit = true;
+            victoryAscendNgPlusLabel.resizeTextMinSize = 9;
+            victoryAscendNgPlusLabel.resizeTextMaxSize = 12;
+            victoryAscendNgPlusButton.gameObject.SetActive(false);
             encounterBack = CreateButton(panel, "Rain Pass Adventure Back", "", top, top, top,
                 new Vector2(145f, -186f), new Vector2(270f, 42f), 14, onLeaveAdventure, out encounterBackLabel);
             skipDefensePractice = CreateButton(panel, "Rain Pass Skip Defense Practice", "Skip defense practice", top, top, top,
@@ -1124,6 +1215,29 @@ namespace Test.Client.Combat
                 Color highlight = momentum ? new Color(1f, 0.88f, 0.40f, 1f) : AmberColor;
                 deflectStreakAccent.color = highlight;
                 deflectStreakText.color = highlight;
+            }
+
+            bool showShadowStep = !drawerOpen && run.PracticeStage == AdventurePracticeStage.None && run.HasPerfectDodgeCounter;
+            shadowStepRoot.SetActive(showShadowStep);
+            if (showShadowStep)
+            {
+                float remainingSeconds = run.PerfectDodgeCounterRemaining / (float)CombatRun.StepsPerSecond;
+                SetText(shadowStepText, $"SHADOW STEP · +20% DMG / +25% POSTURE ({remainingSeconds:0.0}s)");
+            }
+
+            bool showLowHpTonic = !drawerOpen
+                && run.PracticeStage == AdventurePracticeStage.None
+                && (run.Status == RunStatus.Fighting || run.Status == RunStatus.Proceed)
+                && player.Vitality.Alive
+                && player.HealthLimit > 0
+                && player.Vitality.Health * 5 <= player.HealthLimit * 2
+                && adventure.HealingCharges > 0;
+            lowHpTonicRoot.SetActive(showLowHpTonic);
+            if (showLowHpTonic)
+            {
+                SetText(lowHpTonicText, tonicRem > 0
+                    ? $"LOW HP · [Q] TONIC ({tonicRem:0.0}s)"
+                    : "LOW HP · [Q] TONIC");
             }
         }
 
@@ -1383,6 +1497,19 @@ namespace Test.Client.Combat
                 }
             }
 
+            if (lowHpTonicGroup != null && lowHpTonicRoot != null && lowHpTonicRoot.activeSelf)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 7.5f);
+                lowHpTonicGroup.alpha = Mathf.Lerp(0.74f, 1.0f, pulse);
+                if (lowHpTonicBg != null)
+                {
+                    lowHpTonicBg.color = Color.Lerp(
+                        new Color(0.32f, 0.08f, 0.08f, 0.94f),
+                        new Color(0.50f, 0.12f, 0.10f, 0.98f),
+                        pulse);
+                }
+            }
+
             if (titleBannerRoot != null && titleBannerRoot.activeSelf)
             {
                 if (drawerOpen)
@@ -1448,10 +1575,10 @@ namespace Test.Client.Combat
                 upgradeCampfireButton.interactable = false;
             }
 
-            ascendNgPlusButton.interactable = adventure.CanAscendNgPlus;
-            SetText(ascendNgPlusLabel, adventure.CanAscendNgPlus
-                ? $"ASCEND NG+{adventure.NgPlusTier + 1}"
-                : $"CLEAR CH.6 FOR NG+{adventure.NgPlusTier + 1}");
+            bool canAscend = adventure.CanAscendNgPlus;
+            ascendNgPlusButton.gameObject.SetActive(canAscend);
+            ascendNgPlusButton.interactable = canAscend;
+            if (canAscend) SetText(ascendNgPlusLabel, FormatNgPlusButtonLabel());
 
             for (int i = 0; i < RainPassAdventureRules.Regions.Count; i++)
             {
@@ -1538,12 +1665,24 @@ namespace Test.Client.Combat
             onShortcutToBoss?.Invoke();
         }
 
+        private string FormatNgPlusButtonLabel()
+        {
+            int nextTier = adventure.NgPlusTier + 1;
+            int sealBonusPct = nextTier * 55;
+            int enemyHpPct = nextTier * 45;
+            int enemyDmgPct = nextTier * 28;
+            return $"ASCEND TO NG+{nextTier}\n+{sealBonusPct}% SEALS · +{enemyHpPct}% HP · +{enemyDmgPct}% DMG";
+        }
+
         private void HandleAscendNgPlus()
         {
             if (adventure.TryAscendNgPlus())
             {
                 PlaySound(SoundVictoryFanfare, 0.82f);
-                onRegionSelected(adventure.CurrentRegion);
+                SetDrawerOpen(false);
+                if (encounterMenuRoot != null) encounterMenuRoot.SetActive(false);
+                onRegionSelected?.Invoke(adventure.CurrentRegion);
+                RefreshDrawer();
             }
             else
             {

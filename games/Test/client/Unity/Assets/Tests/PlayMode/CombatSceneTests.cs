@@ -498,6 +498,213 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator AdventureLowHpTonicPromptAndNgPlusAscensionWireCleanly()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassIter4-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            saved.RecordRegionVictory(AdventureRegionId.MistwoodBridge, 130);
+            saved.RecordRegionVictory(AdventureRegionId.SaltCauseway, 140);
+            saved.RecordRegionVictory(AdventureRegionId.TidalBastion, 150);
+            saved.RecordRegionVictory(AdventureRegionId.EmberFoundry, 160);
+            for (int rank = 0; rank < 4; rank++)
+                Assert.That(saved.TryUpgradeCampfire(), Is.True);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.AshSovereignSanctum), Is.True);
+            Assert.That(saved.CanAscendNgPlus, Is.False);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                int baselineAudioSources = showcase.GetComponentsInChildren<AudioSource>(true).Length;
+
+                Assert.That(showcase.StartAdventure(), Is.True);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                RainPassAdventureSession session = showcase.AdventureSession;
+                Assert.That(session, Is.Not.Null);
+                Assert.That(session.NgPlusTier, Is.Zero);
+                Assert.That(session.CanAscendNgPlus, Is.False);
+
+                var allTransforms = showcase.GetComponentsInChildren<Transform>(true);
+                var allRects = showcase.GetComponentsInChildren<RectTransform>(true);
+                Transform campfireModal = allTransforms.Single(t => t.name == "Campfire Modal");
+                Transform encounterPanel = allTransforms.Single(t => t.name == "Encounter Panel");
+                Button drawerNgPlusBtn = campfireModal.GetComponentsInChildren<Button>(true)
+                    .Single(b => b.name == "Rain Pass NG Plus Button");
+                Button victoryNgPlusBtn = encounterPanel.GetComponentsInChildren<Button>(true)
+                    .Single(b => b.name == "Rain Pass NG Plus Button");
+
+                // 1. Before Ch.6 clear, Campfire Drawer hides the NG+ Ascension button.
+                var drawerToggle = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(b => b.name == "Campfire Drawer Toggle");
+                drawerToggle.onClick.Invoke();
+                yield return null;
+                Assert.That(drawerNgPlusBtn.gameObject.activeInHierarchy, Is.False,
+                    "NG+ Ascension button must stay hidden before Ch.6 is cleared.");
+                var closeDrawer = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(b => b.name == "Close Drawer");
+                closeDrawer.onClick.Invoke();
+                yield return null;
+
+                // 2. Verify Low-HP Tonic prompt stays hidden at full HP, appears at <= 40% HP without HUD overlap,
+                //    hides after healing > 40% HP, and stays hidden when tonic charges reach 0.
+                RectTransform lowHpPrompt = allRects.Single(rt => rt.name == "Low HP Tonic Prompt");
+                Text lowHpText = lowHpPrompt.GetComponentInChildren<Text>(true);
+                RectTransform regionHeader = allRects.Single(rt => rt.name == "Region Header");
+                RectTransform bossBar = allRects.Single(rt => rt.name == "Boss Bar Panel");
+                RectTransform playerVitality = allRects.Single(rt => rt.name == "Player Vitality Panel");
+
+                Assert.That(lowHpPrompt.gameObject.activeInHierarchy, Is.False,
+                    "Low HP Tonic Prompt must stay hidden at full HP.");
+
+                CombatRun run = showcase.Run;
+                Vector3 guardPos = showcase.Space.Fighter(1).Root.localPosition;
+                showcase.Space.Fighter(0).Root.localPosition = guardPos - Vector3.forward * 1.45f;
+                Physics.SyncTransforms();
+
+                for (int tick = 0; tick < 800 && run.View(0).Vitality.Health * 5 > run.View(0).HealthLimit * 2; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+
+                FighterView wounded = run.View(0);
+                Assert.That(wounded.Vitality.Alive, Is.True);
+                Assert.That(wounded.Vitality.Health * 5, Is.LessThanOrEqualTo(wounded.HealthLimit * 2));
+                Assert.That(session.HealingCharges, Is.GreaterThan(0));
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(lowHpPrompt.gameObject.activeInHierarchy, Is.True,
+                    "Low HP Tonic Prompt must appear when alive, HP <= 40%, and tonic charges > 0.");
+                StringAssert.Contains("LOW HP · [Q] TONIC", lowHpText.text);
+                Assert.That(RectsOverlap(lowHpPrompt, regionHeader), Is.False,
+                    "Low HP Tonic Prompt must not overlap Top-Left Region Header.");
+                Assert.That(RectsOverlap(lowHpPrompt, bossBar), Is.False,
+                    "Low HP Tonic Prompt must not overlap Top-Center Boss Bar.");
+                Assert.That(RectsOverlap(lowHpPrompt, playerVitality), Is.False,
+                    "Low HP Tonic Prompt must not overlap Bottom-Left Player Vitality Panel.");
+
+                // Healing above 40% HP hides the prompt cleanly.
+                Assert.That(run.ApplyPlayerTonic(healthRestore: 60, postureRelief: 40), Is.True);
+                Assert.That(run.View(0).Vitality.Health * 5, Is.GreaterThan(run.View(0).HealthLimit * 2));
+                yield return null;
+                Assert.That(lowHpPrompt.gameObject.activeInHierarchy, Is.False,
+                    "Low HP Tonic Prompt must hide once HP is restored above 40%.");
+
+                // Drop HP back <= 40% and drain tonic charges to 0 to confirm prompt hides when out of charges.
+                for (int tick = 0; tick < 600 && run.View(0).Vitality.Health * 5 > run.View(0).HealthLimit * 2; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.View(0).Vitality.Alive, Is.True);
+                yield return null;
+                Assert.That(lowHpPrompt.gameObject.activeInHierarchy, Is.True);
+
+                while (session.HealingCharges > 0)
+                {
+                    session.Tick(RainPassAdventureSession.TonicCooldownSeconds + 0.5);
+                    Assert.That(session.TryUseCampfireTonic(), Is.True);
+                }
+                yield return null;
+                Assert.That(lowHpPrompt.gameObject.activeInHierarchy, Is.False,
+                    "Low HP Tonic Prompt must hide when tonic charges are exhausted.");
+
+                // 3. Clear Ch.6 Ash Sovereign Sanctum and ascend to NG+1 via the Ch.6 Victory panel button.
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                showcase.Space.Fighter(0).Root.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(run.ApplyPlayerTechniqueBurst(5000, 0, reach: 30f), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Victory));
+
+                yield return AwaitAdventure(() => victoryNgPlusBtn.gameObject.activeInHierarchy && victoryNgPlusBtn.interactable);
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(session.CanAscendNgPlus, Is.True);
+                string victoryNgLabel = victoryNgPlusBtn.GetComponentInChildren<Text>(true).text;
+                StringAssert.Contains("ASCEND TO NG+1", victoryNgLabel);
+                StringAssert.Contains("+55% SEALS", victoryNgLabel);
+
+                RectTransform perfRect = allRects.Single(rt => rt.name == "Encounter Performance");
+                Text perfText = perfRect.GetComponentInChildren<Text>(true);
+                StringAssert.Contains("Perfect Dodges:", perfText.text);
+                Assert.That(RectsOverlap((RectTransform)victoryNgPlusBtn.transform, perfRect), Is.False,
+                    "Ch.6 Victory NG+ button must not overlap Combat Performance strip.");
+
+                victoryNgPlusBtn.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(session.NgPlusTier, Is.EqualTo(1));
+                Assert.That(session.CanAscendNgPlus, Is.False);
+                Assert.That(showcase.ActiveAdventureRegion, Is.EqualTo(AdventureRegionId.CedarOutskirts));
+                Assert.That(showcase.Run.Encounter, Is.EqualTo(Encounter.Courtyard));
+                Assert.That(showcase.Run.Status, Is.EqualTo(RunStatus.Fighting));
+
+                Text challengeBadgeText = showcase.GetComponentsInChildren<Text>(true)
+                    .Single(t => t.name == "Challenge Badge Text");
+                Assert.That(challengeBadgeText.gameObject.activeInHierarchy, Is.True);
+                StringAssert.Contains("NG+1", challengeBadgeText.text);
+
+                // 4. Verify Campfire Drawer NG+ Ascension button appears cleanly when CanAscendNgPlus is true again.
+                session.RecordRegionVictory(AdventureRegionId.AshSovereignSanctum, elapsedTicks: 300);
+                Assert.That(session.CanAscendNgPlus, Is.True);
+
+                drawerToggle.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(drawerNgPlusBtn.gameObject.activeInHierarchy, Is.True);
+                Assert.That(drawerNgPlusBtn.interactable, Is.True);
+                string drawerNgLabel = drawerNgPlusBtn.GetComponentInChildren<Text>(true).text;
+                StringAssert.Contains("ASCEND TO NG+2", drawerNgLabel);
+                StringAssert.Contains("+110% SEALS", drawerNgLabel);
+
+                RectTransform drawerNgRect = (RectTransform)drawerNgPlusBtn.transform;
+                RectTransform drawerMeta = allRects.Single(rt => rt.name == "Drawer Meta");
+                RectTransform upgradeBtn = allRects.Single(rt => rt.name == "Upgrade Campfire");
+                RectTransform closeRect = (RectTransform)closeDrawer.transform;
+                Assert.That(RectsOverlap(drawerNgRect, drawerMeta), Is.False,
+                    "Campfire Drawer NG+ button must not overlap Drawer Meta.");
+                Assert.That(RectsOverlap(drawerNgRect, upgradeBtn), Is.False,
+                    "Campfire Drawer NG+ button must not overlap Upgrade Campfire button.");
+                Assert.That(RectsOverlap(drawerNgRect, closeRect), Is.False,
+                    "Campfire Drawer NG+ button must not overlap Close Drawer button.");
+
+                drawerNgPlusBtn.onClick.Invoke();
+                yield return null;
+
+                Assert.That(session.NgPlusTier, Is.EqualTo(2));
+                Assert.That(session.CanAscendNgPlus, Is.False);
+                Assert.That(drawerNgPlusBtn.gameObject.activeInHierarchy, Is.False);
+
+                // 5. Leave adventure cleanly and verify zero AudioSource leaks.
+                showcase.Run.TogglePause();
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                showcase.ShowTrialSelection();
+                yield return null;
+                Assert.That(showcase.GetComponentsInChildren<AudioSource>(true).Length, Is.EqualTo(baselineAudioSources),
+                    "Exiting Adventure after Low-HP Tonic & NG+ test leaked AudioSource instances.");
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Unloading CombatShowcase after Iteration 4 test leaked AudioSource instances.");
+        }
+
+        [UnityTest]
         public IEnumerator NewRoutesLoadDistinctNativeLayoutsAndRestoreTheOriginalSelection()
         {
             yield return SceneManager.LoadSceneAsync("CombatShowcase");

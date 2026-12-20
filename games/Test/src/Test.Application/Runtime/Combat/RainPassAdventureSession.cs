@@ -219,6 +219,37 @@ namespace Test.Application.Combat
             return StatusCatalog.TryGetValue(statusId, out var spec) ? spec : null;
         }
 
+        public static string EvaluateCombatRank(
+            int deflects,
+            int finishes,
+            int bowInterrupts,
+            int damageTaken,
+            int perfectDodges = 0)
+        {
+            int safePerfectDodges = Math.Max(0, perfectDodges);
+            if (safePerfectDodges == 0)
+            {
+                return RainPassAdventureRules.EvaluateCombatRank(deflects, finishes, bowInterrupts, damageTaken);
+            }
+
+            int safeDeflects = Math.Max(0, deflects);
+            int safeFinishes = Math.Max(0, finishes);
+            int safeInterrupts = Math.Max(0, bowInterrupts);
+            int safeDamage = Math.Max(0, damageTaken);
+
+            int score = 60
+                + safeDeflects * 15
+                + safeFinishes * 20
+                + safeInterrupts * 18
+                + safePerfectDodges * 14
+                - (int)Math.Round(safeDamage * 0.6);
+
+            if (score >= 95 && safeDamage <= 35) return "S";
+            if (score >= 70) return "A";
+            if (score >= 40) return "B";
+            return "C";
+        }
+
         public async Task OpenAsync(CancellationToken cancellationToken = default)
         {
             if (saves == null)

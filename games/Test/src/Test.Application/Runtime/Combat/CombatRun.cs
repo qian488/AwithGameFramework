@@ -95,6 +95,7 @@ namespace Test.Application.Combat
         public const int FinishHoldTicks = 21;
         public const int BowInterruptBonusPosture = 18;
         public const int DeflectMomentumThreshold = 3;
+        public const int PerfectDodgeCounterTicks = 120;
         private const int BufferTicks = 12;
         private const float FinishReach = 2.65f;
         private static readonly Strike[] PlayerMoves = { new Strike(11, 5, 18, 14, 15, 2.25f, 105) };
@@ -157,8 +158,13 @@ namespace Test.Application.Combat
         public bool HasDeflectMomentum => RunDeflectStreak >= DeflectMomentumThreshold;
         public int RunFinishCount { get; private set; }
         public int RunBowInterruptCount { get; private set; }
+        public int RunPerfectDodgeCount { get; private set; }
+        public bool HasPerfectDodgeCounter => perfectDodgeCounterUntil > Tick;
+        public int PerfectDodgeCounterRemaining => Math.Max(0, perfectDodgeCounterUntil - Tick);
         public int RunDamageTaken { get; private set; }
         public bool LastContactWasBowInterrupt { get; private set; }
+        public bool LastContactWasPerfectDodgeCounter { get; private set; }
+        private int perfectDodgeCounterUntil;
         private int? expeditionArrows;
         private int expeditionPosture;
         private int expeditionPostureLimit = 100;
@@ -227,6 +233,7 @@ namespace Test.Application.Combat
             defender.Life = outcome.Defender;
             player.LastContact = defender.LastContact = Tick;
             LastContactWasBowInterrupt = false;
+            LastContactWasPerfectDodgeCounter = false;
             if (!defender.Life.Alive || defender.Life.Broken(Tick)) Cancel(target);
             if (Locked == target && !defender.Life.Alive) Locked = Closest(14);
             Cue?.Invoke(new CombatCue(0, target, outcome.Result, Weapon == PlayerWeapon.Bow));
@@ -385,8 +392,11 @@ namespace Test.Application.Combat
             RunBestDeflectStreak = 0;
             RunFinishCount = 0;
             RunBowInterruptCount = 0;
+            RunPerfectDodgeCount = 0;
             RunDamageTaken = 0;
+            perfectDodgeCounterUntil = 0;
             LastContactWasBowInterrupt = false;
+            LastContactWasPerfectDodgeCounter = false;
         }
 
         public void Step(Vector3 move, Vector3 look, bool guard, Vector3? arrowAim = null)
@@ -436,6 +446,7 @@ namespace Test.Application.Combat
             {
                 Status = RunStatus.Defeated;
                 finishHoldTarget = 0;
+                perfectDodgeCounterUntil = 0;
                 ReleaseAttacks();
                 arrows.Clear();
                 return;
@@ -469,7 +480,9 @@ namespace Test.Application.Combat
             nextEnemy = 1;
             pending = requested = CombatButtons.None;
             finishHoldTarget = 0;
+            perfectDodgeCounterUntil = 0;
             LastContactWasBowInterrupt = false;
+            LastContactWasPerfectDodgeCounter = false;
             Weapon = PlayerWeapon.Sword;
             if (expeditionArrows.HasValue && !carryExpeditionKit)
                 ArrowsRemaining = expeditionArrows.Value;
@@ -540,6 +553,7 @@ namespace Test.Application.Combat
             player.ActionUntil = Tick + 20;
             RunFinishCount++;
             LastContactWasBowInterrupt = false;
+            LastContactWasPerfectDodgeCounter = false;
             Cue?.Invoke(new CombatCue(0, target, ContactResult.Finish));
         }
 
@@ -766,6 +780,14 @@ namespace Test.Application.Combat
                 strike = new Strike(strike.Windup, strike.Active, strike.Recovery, strike.Damage,
                     strike.Pressure + Math.Max(1, strike.Pressure / 5), strike.Reach, strike.Arc, strike.Kind);
             }
+            bool perfectDodgeCounter = actor == 0 && !isArrow && HasPerfectDodgeCounter && PracticeStage == AdventurePracticeStage.None;
+            if (perfectDodgeCounter)
+            {
+                int bonusDamage = Math.Max(1, (int)Math.Round(strike.Damage * 0.20));
+                int bonusPosture = Math.Max(1, (int)Math.Round(strike.Pressure * 0.25));
+                strike = new Strike(strike.Windup, strike.Active, strike.Recovery,
+                    strike.Damage + bonusDamage, strike.Pressure + bonusPosture, strike.Reach, strike.Arc, strike.Kind);
+            }
             bool bowInterrupt = isArrow && actor == 0 && target > 0 && PracticeStage == AdventurePracticeStage.None &&
                 Phase(defender) == AttackPhase.Windup;
             if (bowInterrupt)
@@ -780,6 +802,7 @@ namespace Test.Application.Combat
             if (PracticeStage != AdventurePracticeStage.None)
             {
                 LastContactWasBowInterrupt = false;
+                LastContactWasPerfectDodgeCounter = false;
                 ObservePracticeContact(actor, target, outcome.Result);
                 return;
             }
@@ -787,6 +810,10 @@ namespace Test.Application.Combat
                 (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall);
             LastContactWasBowInterrupt = effectiveBowInterrupt;
             if (effectiveBowInterrupt) RunBowInterruptCount++;
+            bool effectivePerfectDodgeCounter = perfectDodgeCounter &&
+                (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall);
+            LastContactWasPerfectDodgeCounter = effectivePerfectDodgeCounter;
+            if (effectivePerfectDodgeCounter) perfectDodgeCounterUntil = 0;
             if (target == 0)
             {
                 if (outcome.Result == ContactResult.Deflect)
@@ -794,6 +821,11 @@ namespace Test.Application.Combat
                     RunDeflectCount++;
                     RunDeflectStreak++;
                     if (RunDeflectStreak > RunBestDeflectStreak) RunBestDeflectStreak = RunDeflectStreak;
+                }
+                else if (outcome.Result == ContactResult.Dodge)
+                {
+                    RunPerfectDodgeCount++;
+                    perfectDodgeCounterUntil = Tick + PerfectDodgeCounterTicks;
                 }
                 else if (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall)
                 {

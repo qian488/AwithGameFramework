@@ -757,6 +757,134 @@ namespace Test.Application.Tests
             Assert.That(RainPassAdventureRules.EvaluateCombatRank(-5, -2, -1, -50), Is.EqualTo("B"));
         }
 
+        [Test]
+        public void PerfectDodgeCounterTriggersBonusDamagePostureConsumesOnHitAndResetsOnRestart()
+        {
+            var opponent = new TrialOpponent(98, "Shadow Step Sentinel", "Perfect dodge probe",
+                health: 300, posture: 300, attackIntervalTicks: 15,
+                strike: new Strike(20, 4, 14, 12, 15, 2.8f, 90f));
+
+            // 1. Baseline sword strike without Shadow Step deals standard damage (14) and posture (15).
+            var baselineSpace = new StubCombatSpace { EnablePlayerHits = true };
+            var baselineRun = new CombatRun(baselineSpace);
+            baselineRun.StartTrial(opponent);
+            baselineSpace.Move(1, new Vector3(0f, 0f, -1.4f));
+            bool baselineHit = false;
+            baselineRun.Cue += cue =>
+            {
+                if (cue.Attacker == 0 && cue.Target == 1 && cue.Result == ContactResult.Hit) baselineHit = true;
+            };
+            Assert.That(baselineRun.RunPerfectDodgeCount, Is.Zero);
+            Assert.That(baselineRun.HasPerfectDodgeCounter, Is.False);
+            Assert.That(baselineRun.LastContactWasPerfectDodgeCounter, Is.False);
+
+            baselineRun.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 30 && !baselineHit; tick++)
+                baselineRun.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(baselineHit, Is.True);
+            int baselineDamage = opponent.Health - baselineRun.View(1).Vitality.Health;
+            int baselinePosture = baselineRun.View(1).Vitality.Posture;
+            Assert.That(baselineDamage, Is.EqualTo(14));
+            Assert.That(baselinePosture, Is.EqualTo(15));
+
+            // 2. Evade an incoming strike via dodge i-frames to trigger Shadow Step counter window.
+            var space = new StubCombatSpace { EnableEnemyHits = true, EnablePlayerHits = true };
+            var run = new CombatRun(space);
+            run.StartTrial(opponent);
+            bool sawDodgeCue = false;
+            bool sawCounterHit = false;
+            bool counterFlagOnHit = false;
+            run.Cue += cue =>
+            {
+                if (cue.Target == 0 && cue.Result == ContactResult.Dodge) sawDodgeCue = true;
+                if (cue.Attacker == 0 && cue.Target == 1 && cue.Result == ContactResult.Hit)
+                {
+                    sawCounterHit = true;
+                    counterFlagOnHit = run.LastContactWasPerfectDodgeCounter;
+                }
+            };
+
+            for (int tick = 0; tick < 200 && run.RunPerfectDodgeCount == 0; tick++)
+            {
+                FighterView enemy = run.View(1);
+                bool strikeSoon = enemy.Phase == AttackPhase.Windup && enemy.PhaseProgress >= 0.88f;
+                if (strikeSoon && !run.View(0).Dodging) run.Queue(CombatButtons.Dodge);
+                run.Step(strikeSoon ? Vector3.UnitZ : Vector3.Zero, Vector3.UnitZ, guard: false);
+            }
+
+            Assert.That(sawDodgeCue, Is.True);
+            Assert.That(run.RunPerfectDodgeCount, Is.EqualTo(1));
+            Assert.That(run.HasPerfectDodgeCounter, Is.True);
+            Assert.That(run.PerfectDodgeCounterRemaining, Is.EqualTo(CombatRun.PerfectDodgeCounterTicks));
+            Assert.That(run.RunDamageTaken, Is.Zero);
+
+            // 3. Finish dodge animation and land a melee sword hit to cash in +20% HP and +25% posture damage.
+            for (int tick = 0; tick < 30 && run.View(0).Dodging; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(run.HasPerfectDodgeCounter, Is.True);
+
+            int enemyHpBefore = run.View(1).Vitality.Health;
+            int enemyPostureBefore = run.View(1).Vitality.Posture;
+            run.Queue(CombatButtons.Attack);
+            for (int tick = 0; tick < 30 && !sawCounterHit; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+
+            Assert.That(sawCounterHit, Is.True);
+            Assert.That(counterFlagOnHit, Is.True);
+            Assert.That(run.HasPerfectDodgeCounter, Is.False);
+            Assert.That(run.PerfectDodgeCounterRemaining, Is.Zero);
+            int expectedBonusDamage = Math.Max(1, (int)Math.Round(baselineDamage * 0.20));
+            int expectedBonusPosture = Math.Max(1, (int)Math.Round(baselinePosture * 0.25));
+            Assert.That(enemyHpBefore - run.View(1).Vitality.Health, Is.EqualTo(baselineDamage + expectedBonusDamage));
+            Assert.That(run.View(1).Vitality.Posture - enemyPostureBefore, Is.EqualTo(baselinePosture + expectedBonusPosture));
+
+            // 4. Trigger a second Perfect Dodge and verify the counter window expires cleanly after PerfectDodgeCounterTicks.
+            for (int tick = 0; tick < 240 && run.RunPerfectDodgeCount < 2; tick++)
+            {
+                FighterView enemy = run.View(1);
+                bool strikeSoon = enemy.Phase == AttackPhase.Windup && enemy.PhaseProgress >= 0.88f;
+                if (strikeSoon && !run.View(0).Dodging) run.Queue(CombatButtons.Dodge);
+                run.Step(strikeSoon ? Vector3.UnitX : Vector3.Zero, Vector3.UnitZ, guard: false);
+            }
+            Assert.That(run.RunPerfectDodgeCount, Is.EqualTo(2));
+            Assert.That(run.HasPerfectDodgeCounter, Is.True);
+
+            space.EnableEnemyHits = false;
+            for (int tick = 0; tick < CombatRun.PerfectDodgeCounterTicks; tick++)
+                run.Step(Vector3.Zero, Vector3.UnitZ, guard: false);
+            Assert.That(run.HasPerfectDodgeCounter, Is.False);
+            Assert.That(run.PerfectDodgeCounterRemaining, Is.Zero);
+            Assert.That(run.RunPerfectDodgeCount, Is.EqualTo(2));
+
+            // 5. Restart() resets RunPerfectDodgeCount and counter state.
+            run.Restart();
+            Assert.That(run.RunPerfectDodgeCount, Is.Zero);
+            Assert.That(run.HasPerfectDodgeCounter, Is.False);
+            Assert.That(run.PerfectDodgeCounterRemaining, Is.Zero);
+            Assert.That(run.LastContactWasPerfectDodgeCounter, Is.False);
+        }
+
+        [Test]
+        public void SessionEvaluateCombatRankIntegratesPerfectDodgesAndPreservesDefaultOverload()
+        {
+            // Backwards-compatible 4-argument overload matches RainPassAdventureRules.EvaluateCombatRank
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 3, finishes: 1, bowInterrupts: 1, damageTaken: 0), Is.EqualTo("S"));
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 2, finishes: 0, bowInterrupts: 0, damageTaken: 20), Is.EqualTo("A"));
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0), Is.EqualTo("B"));
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 100), Is.EqualTo("C"));
+
+            // Perfect dodges contribute +14 points each and elevate rank deterministically
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0, perfectDodges: 1), Is.EqualTo("A"));
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0, perfectDodges: 3), Is.EqualTo("S"));
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 1, finishes: 0, bowInterrupts: 0, damageTaken: 20, perfectDodges: 3), Is.EqualTo("S"));
+
+            // High damage still caps S down to A even with many perfect dodges
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 60, perfectDodges: 4), Is.EqualTo("A"));
+
+            // Negative perfect dodge count clamps safely to zero
+            Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0, perfectDodges: -3), Is.EqualTo("B"));
+        }
+
         private sealed class SpreadStubCombatSpace : ICombatSpace
         {
             private Vector3[] positions = Array.Empty<Vector3>();
