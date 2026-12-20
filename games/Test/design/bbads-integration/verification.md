@@ -46,6 +46,12 @@ Android 用同一验证脚本的 `-PlayerTarget Android` 构建 APK。Android �
 
 PlayMode 的 `BBadsDragInputTests` 使用战斗场景的 EventSystem 执行放置、拒绝、合并和失焦，还检查商店购买从部署到托盘的流程。设计参考选取背包摆放对实际效果的反馈。 [Backpack Battles](https://store.steampowered.com/app/2427700/Backpack_Battles/) · [Backpack Hero](https://store.steampowered.com/app/1970580/Backpack_Hero/) · [GitHub 社区放置求解器](https://github.com/ottoblep/backpack-battles-solver)
 
+## 首次鱼猫连线
+
+用新档进入 **BBads Battle → Shop**，领取 **Claim Free Starter** 后选择 **Arrange Pair**。首波倒计时等你摆放，托盘里可直接拖出鱼和火箭猫。试试把竖向占两格的鱼和猫放在背包左、右两列，再把猫移到中间一列。猫贴到鱼的边时可看到蓝色充能预览，松手后按钮变为 **Start Waves**，布局沿用到首关实战。
+
+**Deploy Stage** 可直接开战。进入摆放引导后，**Skip Layout** 会回到普通部署，首批鱼猫按原时间轴摆放。首关尚未通关时，回来仍可选择练习。PlayMode 从领取补给和原生拖拽验证未连通、移动后连通、第一波前实际召唤，以及坚持到三波结束和取得首关星级。跳过路径也检查首波前鱼猫自动落在默认位置。
+
 ## 战役首两关验收
 
 从 **Campaign / Shop → Deploy Stage** 开始第一关。前 12 秒可整理首批鱼猫，随后开始刷敌。第一关三波分别出 1、1、2 个敌人，第二关为 1、2、2 个，并提升敌军生命和伤害。存活至最后一波结束获得星级，回到商店可以进入下一关。部署下一关时使用该关的波次和难度；初次打开 `BBadsBattle` 时的自由演示继续读取原 CSV。
@@ -57,6 +63,20 @@ PlayMode 的 `BBadsDragInputTests` 使用战斗场景的 EventSystem 执行放�
 进入第 6 关 **Frozen Breakwater** 前，在 **Campaign / Shop** 查看 Frost Mist 提示。开战前 45 个战斗秒，鱼的周期速度降低 6.25 个百分点。未加成的 1 级鱼由每 2.60 秒一次变为每 2.77 秒一次。拖动鱼时看牌面上的实际周期，靠近猫时查看充能连线。可给关键猫再接一条相邻鱼，或从商店选带 Tide Charge 的装备补偿充能。风暴关的开场鱼充能加速也使用同一周期。
 
 对照暂停前后，确认鱼的进度和霜雾计时冻结。战斗时间届满后，HUD 会显示 Frost Mist cleared，鱼以当前构筑倍率继续累积进度。PlayMode 回归验证真实鱼周期、暂停和到期恢复，应用层检查潮汐羁绊叠加及到期后保留。
+
+## 毒雾关的商店取舍
+
+在第 8 关 **Blighted Drydock** 休整时打开 **Shop**。Venom Spore 在开战后的 45 秒让新召唤猫的攻击与生命分别少 5.4 和 3.6 个百分点。可购买的 **[VENOM]** 卡片显示买入该装备后开场召唤的攻击倍率、生命倍率和护甲。背包已满或金币不足时，卡片会照常显示购买限制。
+
+已有一件 Iron Bastion 和一件 Alchemist Venom 装备时，买第二件 Iron Bastion 可以增加猫生命和护甲，买第二件 Alchemist Venom 则可以提高攻击。摆好同一组相邻的鱼与火箭猫再部署，比较召唤后猫的属性和受击掉血。毒雾消退后，后续召唤的猫恢复正常词缀前属性。对照沿用背包构筑游戏中在开战前比较装备实际效果的做法。 [Backpack Battles](https://store.steampowered.com/app/2427700/Backpack_Battles/) · [Backpack Hero](https://store.steampowered.com/app/1970580/Backpack_Hero/)
+
+自动复测使用种子 25，验证同一份商店的 Iron Crate 和 Alchemist Flask，购入后按普通入口部署，检查实际火箭猫面板和同一伤害输入的生命差。后续关卡的整体胜率仍需连续试玩。
+
+## 首领集火与晋级
+
+从第 5 关 **Wharf Overlord** 进场即可复跑。商店切到 **Shop Items: Tray** 再部署。下方两排从左到右竖放鱼、火箭猫、鱼，上方一排左侧放手榴弹猫，中间和右侧横放棒球猫。最后一波的首领出现后，点 **Focus Boss**，已进入攻击距离的猫会等当前攻击结束再改打首领。首领较远时，猫照常应对附近敌人。再点一次可取消集火，让近处的敌人重新成为优先目标。
+
+首领关需要守完原有波次并击败首领。最后一波计时走完时，场上若仍有首领，最多再给 20 个战斗秒。期间鱼继续充能，按钮显示剩余首领生命与倒计时。超时显示 **Boss Escaped**，本关不发星、不开放下一关。第 10 关 **Frost Bear Matriarch** 同样适用；可在最后一波看范围内与范围外的目标选择。普通关仍按基地是否存活结算。构筑参考沿用装备位置与真实战斗效果的对应关系。 [Backpack Battles](https://store.steampowered.com/app/2427700/Backpack_Battles/) · [Backpack Hero](https://store.steampowered.com/app/1970580/Backpack_Hero/)
 
 ## 本机续玩
 

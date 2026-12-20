@@ -86,10 +86,10 @@ try {
     }
 
     $lines.Add('')
-    $lines.Add('## Actionable Next Gate')
+    $lines.Add('## Interpreting the results')
     $lines.Add('')
-    $lines.Add('- All automated balance gates and soft-lock checks passed; no manual playtest block required for routine code iteration.')
-    $lines.Add('- Escalate to human taste review only on milestone transitions or when any gate flips to `FAIL`.')
+    $lines.Add('- PASS means the configured automated thresholds were met. Check first-clear and progress distributions to locate friction when the full-campaign win rate is low.')
+    $lines.Add('- Simulated seconds describe the test model. Player onboarding, physical controls, and effective playtime require separate human playtest evidence.')
 
     $content = ($lines -join [Environment]::NewLine) + [Environment]::NewLine
     [IO.File]::WriteAllText($digestPath, $content, [Text.UTF8Encoding]::new($false))

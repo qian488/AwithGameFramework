@@ -12,6 +12,8 @@ namespace Test.Domain.Combat
         private static readonly Vector3 Gravity = new Vector3(0, -12f, 0);
         public static Strike Shot { get; } = new Strike(23, 1, 25, 18, 7, AimDistance, 0);
 
+        public static double EstimateFlightTime(double distance) => Math.Min(distance, AimDistance) / Speed;
+
         public static ArrowFlight Launch(Vector3 origin, Vector3 target, Vector3 forward)
         {
             var offset = target - origin;
@@ -21,7 +23,7 @@ namespace Test.Domain.Combat
                 offset = forward * AimDistance;
                 distance = AimDistance;
             }
-            double flightTime = Math.Min(distance, AimDistance) / Speed;
+            double flightTime = EstimateFlightTime(distance);
             double scale = Speed / distance;
             var velocity = new Vector3((float)(offset.X * scale),
                 (float)(offset.Y * scale - Gravity.Y * (.5d * flightTime)), (float)(offset.Z * scale));

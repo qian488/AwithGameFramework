@@ -111,7 +111,8 @@ namespace Test.Client.TrunkDuel
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
                 BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing, ScoutEnemy,
                 CycleBattleSpeed, uiSound, sharedSpriteCache, AutoArrangeCampaignFormation,
-                AdvanceToNextCampaignStage, HoverEnemy, OpenCampaignRelicDraft);
+                AdvanceToNextCampaignStage, HoverEnemy, OpenCampaignRelicDraft, CheckOrApplyFormationMove, CompareCampaignRelics,
+                ToggleCampaignSquadComparison, ApplyCampaignSquadOption);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
@@ -138,6 +139,8 @@ namespace Test.Client.TrunkDuel
             float dt = Time.unscaledDeltaTime;
             board?.Tick(dt);
             campaignOverlay?.Tick(dt);
+            TickFormationAdvice();
+            TickSquadComparison();
             if (mounted && (Keyboard.current?.escapeKey.wasPressedThisFrame == true ||
                 Gamepad.current?.buttonEast.wasPressedThisFrame == true))
             {

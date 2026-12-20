@@ -832,17 +832,20 @@ namespace Test.Domain.BBads
                 }
             }
 
-            float masteryScale = 1f + ComputeTalentBonus(BBadsTalentKind.SynergyMastery, synergyMasteryRank);
             var results = new List<BBadsSynergyBonus>(5);
             for (int i = 0; i < 5; i++)
             {
-                BBadsSynergyTag tag = (BBadsSynergyTag)i;
-                int count = counts[i];
-                int tier = count >= 6 ? 6 : (count >= 4 ? 4 : (count >= 2 ? 2 : 0));
-                results.Add(BuildSynergyBonus(tag, count, tier, masteryScale));
+                results.Add(EvaluateSynergyBonus((BBadsSynergyTag)i, counts[i], synergyMasteryRank));
             }
 
             return results.AsReadOnly();
+        }
+
+        public static BBadsSynergyBonus EvaluateSynergyBonus(BBadsSynergyTag tag, int activeCount, int masteryRank = 0)
+        {
+            int tier = activeCount >= 6 ? 6 : activeCount >= 4 ? 4 : activeCount >= 2 ? 2 : 0;
+            float masteryScale = 1f + ComputeTalentBonus(BBadsTalentKind.SynergyMastery, masteryRank);
+            return BuildSynergyBonus(tag, activeCount, tier, masteryScale);
         }
 
         public static IReadOnlyList<BBadsTalentDefinition> GetAllTalents()
@@ -1009,7 +1012,7 @@ namespace Test.Domain.BBads
                     hazardHint = "Frenzy Swarm shreds Armor — reinforce with Iron Bastion & AoE cats.";
                     break;
                 case BBadsHazardKind.VenomSpore:
-                    hazardHint = "Venom Spore saps ATK & HP — counter with Iron Bastion & Venom.";
+                    hazardHint = "Iron Bastion keeps cats alive. Alchemist Venom helps cats hit harder.";
                     break;
                 case BBadsHazardKind.ThunderStorm:
                     hazardHint = "Thunder Storm surges Charge, cuts HP — add Iron Bastion & rush cats.";
@@ -1020,7 +1023,7 @@ namespace Test.Domain.BBads
             }
 
             return stage.IsBossStage
-                ? hazardHint + " Boss wave: bring Tier 2+ merges & high Hull."
+                ? hazardHint + " Boss wave: defeat the boss to advance. Focus cats already in range."
                 : hazardHint;
         }
 

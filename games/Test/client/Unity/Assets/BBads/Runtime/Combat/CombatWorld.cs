@@ -30,6 +30,7 @@ namespace BBads.Combat
         readonly Dictionary<CombatActor, EngagementReservation> engagementReservations =
             new Dictionary<CombatActor, EngagementReservation>();
         int nextSpawnOrder;
+        internal CombatActor FocusedBoss { get; set; }
 
         const int EngagementRowsPerColumn = 7;
         const int MaxEngagementSlots = 63;
@@ -51,6 +52,16 @@ namespace BBads.Combat
         public int BehaviorRevision { get; private set; }
 
         public void SetPlayerBase(PlayerBase value) => playerBase = value;
+
+        internal CombatActor GetBossInAttackRange(CombatActor seeker)
+        {
+            CombatActor boss = FocusedBoss;
+            if (seeker.Camp != UnitCamp.Player || boss == null || !boss.IsAlive)
+                return null;
+
+            float range = seeker.GetAttackDistance(boss);
+            return (boss.Position - seeker.Position).sqrMagnitude <= range * range ? boss : null;
+        }
 
         public void SetImprovedEngagementAvoidance(bool value)
         {

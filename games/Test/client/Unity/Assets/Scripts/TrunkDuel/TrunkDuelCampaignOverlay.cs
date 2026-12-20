@@ -70,6 +70,8 @@ namespace Test.Client.TrunkDuel
         private TrunkDuelCampaignSession session;
         private TrunkDuelStageClearResult lastBattleResult;
         private TrunkDuelBattleReport lastBattleReport;
+        private TrunkDuelCampaignBattle relicComparisonBattle;
+        private Action<TrunkDuelCampaignBattle> retryWithDraftedRelic;
         private string lastBattleSummaryHeading = string.Empty;
         private string lastBattleBreakdown = string.Empty;
         private OverlayTab activeTab = OverlayTab.Campaign;
@@ -172,9 +174,14 @@ namespace Test.Client.TrunkDuel
                 RefreshAll();
                 focus(tabButtons[(int)activeTab].gameObject);
             }
+            else
+            {
+                ClearRelicComparison();
+            }
         }
 
-        internal void OpenRelicDraftTab()
+        internal void OpenRelicDraftTab(TrunkDuelCampaignBattle comparison = null,
+            Action<TrunkDuelCampaignBattle> retry = null)
         {
             if (disposed || modalScrim == null)
             {
@@ -186,8 +193,16 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
+            relicComparisonBattle = comparison;
+            retryWithDraftedRelic = retry;
             activeTab = OverlayTab.Relics;
             SetOpen(true);
+        }
+
+        private void ClearRelicComparison()
+        {
+            relicComparisonBattle = null;
+            retryWithDraftedRelic = null;
         }
 
         internal TrunkDuelCampaignBattle CreateBattle(int stageNumber, DuelRules layout) =>
@@ -198,6 +213,7 @@ namespace Test.Client.TrunkDuel
             session.EquippedRelicIds.Count);
 
         internal Task FlushPersistenceAsync() => persistTask;
+        internal void SaveSquadChange() => RequestPersist();
 
         internal void Tick(float deltaSeconds)
         {
@@ -540,6 +556,7 @@ namespace Test.Client.TrunkDuel
                 soundPlayer.PlayOneShot(SfxUiConfirm, 0.62f);
             }
 
+            if (tab != OverlayTab.Relics) ClearRelicComparison();
             activeTab = tab;
             RefreshAll();
         }
@@ -1955,6 +1972,7 @@ namespace Test.Client.TrunkDuel
             barLayout.childForceExpandWidth = false;
 
             bool hasPending = session.HasPendingRelicDraft;
+            bool comparing = relicComparisonBattle != null;
             string rollCaption = hasPending
                 ? string.Format(CultureInfo.InvariantCulture, "Draft Pending (R{0}) · Pick 1 Below", session.DraftRound)
                 : "Roll 3-Choice Relic Draft";
@@ -1986,7 +2004,7 @@ namespace Test.Client.TrunkDuel
                 rollBtn.GetComponent<Image>().color = PendingDraftHighlight;
             }
 
-            CreateStyledButton(topBar, "ClearRunRelics", "Reset Equipped Relics", 184f, 36f, () =>
+            Button clearButton = CreateStyledButton(topBar, "ClearRunRelics", "Reset Equipped Relics", 184f, 36f, () =>
             {
                 if (loading)
                 {
@@ -1999,11 +2017,15 @@ namespace Test.Client.TrunkDuel
                 RequestPersist();
                 RefreshAll();
             }, isDanger: true);
+            clearButton.interactable = !comparing;
 
             Text discovery = CreateText(
                 topBar,
                 "Discovery",
-                string.Format(CultureInfo.InvariantCulture, "Discovered: {0} / 24 Relics  ·  Equipped This Run: {1}", session.OwnedRelicIds.Count, session.EquippedRelicIds.Count),
+                comparing
+                    ? $"{relicComparisonBattle.Stage.StageCode} · Same formation and enemy. Adding one relic."
+                    : string.Format(CultureInfo.InvariantCulture, "Discovered: {0} / 24 Relics  ·  Equipped This Run: {1}",
+                        session.OwnedRelicIds.Count, session.EquippedRelicIds.Count),
                 14,
                 theme.Accent.ToColor32(),
                 FontStyle.Bold,
@@ -2199,11 +2221,24 @@ namespace Test.Client.TrunkDuel
             nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 24f;
             EnableBestFit(nameText, 12, 16);
 
-            int powerDelta = session.PreviewRelicPowerDelta(relic.Id);
-            string deltaLabel = powerDelta >= 0
-                ? string.Format(CultureInfo.InvariantCulture, "+{0} Deck Power", powerDelta)
-                : string.Format(CultureInfo.InvariantCulture, "{0} Deck Power", powerDelta);
-            Text deltaText = CreateText(titleCol, "PowerDelta", deltaLabel, 13, VictoryColor, FontStyle.Bold, TextAnchor.MiddleLeft);
+            TrunkDuelFormationProjection projection = default;
+            bool projected = relicComparisonBattle != null && relicComparisonBattle.TryPreviewDraftRelic(relic.Id, out projection);
+            string deltaLabel;
+            Color32 deltaColor;
+            if (projected)
+            {
+                deltaLabel = projection.Victory
+                    ? $"Projected victory · {projection.AllyHealthPercent}% squad HP"
+                    : $"Projected defeat · {projection.EnemiesAlive} enemies left · {projection.EnemyHealth:n0} HP";
+                deltaColor = projection.Victory ? VictoryColor : DefeatColor;
+            }
+            else
+            {
+                int powerDelta = session.PreviewRelicPowerDelta(relic.Id);
+                deltaLabel = powerDelta.ToString("+0;-0;0", CultureInfo.InvariantCulture) + " Deck Power";
+                deltaColor = VictoryColor;
+            }
+            Text deltaText = CreateText(titleCol, "PowerDelta", deltaLabel, 13, deltaColor, FontStyle.Bold, TextAnchor.MiddleLeft);
             deltaText.gameObject.AddComponent<LayoutElement>().preferredHeight = 20f;
             EnableBestFit(deltaText, 10, 13);
 
@@ -2220,10 +2255,23 @@ namespace Test.Client.TrunkDuel
             descText.gameObject.AddComponent<LayoutElement>().flexibleHeight = 1f;
             EnableBestFit(descText, 10, 13);
 
-            CreateStyledButton(body, "Pick_" + relic.Key, "Draft Relic", 0f, 34f, () =>
+            CreateStyledButton(body, "Pick_" + relic.Key, projected ? "Draft & Retry" : "Draft Relic", 0f, 34f, () =>
             {
                 if (loading)
                 {
+                    return;
+                }
+
+                if (relicComparisonBattle != null)
+                {
+                    if (relicComparisonBattle.TryDraftRelicAndRetry(relic.Id, out TrunkDuelCampaignBattle retry))
+                    {
+                        Action<TrunkDuelCampaignBattle> resume = retryWithDraftedRelic;
+                        soundPlayer.PlayOneShot(SfxShopBuy, 0.75f);
+                        RequestPersist();
+                        SetOpen(false);
+                        resume?.Invoke(retry);
+                    }
                     return;
                 }
 

@@ -36,6 +36,8 @@ namespace BBads.Combat
         int peakUnits;
         (int Created, int Rents, int Returns, int Active, int Idle, int Peak)? finalPoolCounts;
 
+        internal event Action<CombatActor> ActorSpawned;
+
         public (int Created, int Rents, int Returns, int Active, int Idle, int Peak) UnitPoolCounts
         {
             get
@@ -222,6 +224,7 @@ namespace BBads.Combat
             actor.Initialize(definition, world, arena, presentationPool, armor);
             if (definition.camp == UnitCamp.Player)
                 presentationPool?.SpawnSummonBurst(spawnPosition, definition.camp);
+            ActorSpawned?.Invoke(actor);
             return actor;
         }
 

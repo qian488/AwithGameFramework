@@ -57,7 +57,7 @@ namespace Test.Client.TrunkDuel
             if (!keepScout) scoutedEnemySlot = -1;
             hoveredEnemySlot = -1;
             Render();
-            FocusControl(board.ReadyButton.gameObject);
+            FocusControl(next.IsRetryAfterDefeat ? board.FormationAdviceButton.gameObject : board.ReadyButton.gameObject);
         }
 
         private void ReturnToCampaign()
@@ -76,6 +76,8 @@ namespace Test.Client.TrunkDuel
 
         private void ResetCampaignBoardInput()
         {
+            ClearFormationAdvice();
+            ClearSquadComparison();
             ResetDrag();
             selectedCell = -1;
             hoveredEnemySlot = -1;
@@ -161,6 +163,20 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
+            ExitBattleToRelicDraft();
+        }
+
+        private void CompareCampaignRelics()
+        {
+            if (campaignBattle?.Result?.Victory != false || ProgressionOpen || !campaignOverlay.HasPendingRelicDraft)
+                return;
+
+            TrunkDuelCampaignBattle lostBattle = campaignBattle;
+            ExitBattleToRelicDraft(lostBattle);
+        }
+
+        private void ExitBattleToRelicDraft(TrunkDuelCampaignBattle comparison = null)
+        {
             uiSound?.PlayOneShot(SfxSynergyUnlock, 0.72f);
             Match = suspendedPractice;
             elapsed = suspendedElapsed;
@@ -170,8 +186,16 @@ namespace Test.Client.TrunkDuel
             hoveredEnemySlot = -1;
             ResetCampaignBoardInput();
             board.SetTitle("M001 Duel");
-            campaignOverlay.OpenRelicDraftTab();
+            campaignOverlay.OpenRelicDraftTab(comparison, ResumeWithDraftedRelic);
             Render();
+        }
+
+        private void ResumeWithDraftedRelic(TrunkDuelCampaignBattle retry)
+        {
+            EnterCampaignBattle(retry, keepScout: false);
+            feedback = "Relic equipped. Your formation and food are ready for another attempt.";
+            Render();
+            FocusControl(board.ReadyButton.gameObject);
         }
 
         private void AutoArrangeCampaignFormation()
@@ -204,6 +228,7 @@ namespace Test.Client.TrunkDuel
 
         private void RenderCampaignBattle()
         {
+            InvalidateFormationAdvice();
             if (Match.Phase == DuelPhase.Finished && campaignBattle.Result == null)
                 campaignOverlay.CompleteBattle(campaignBattle);
 
@@ -212,7 +237,14 @@ namespace Test.Client.TrunkDuel
                 campaignOverlay.FormatActiveBuild(),
                 feedback,
                 ActiveScoutedEnemySlot,
-                campaignBattle.FormatStarChecklist());
+                campaignBattle.FormatStarChecklist(),
+                FormationAdviceText(),
+                formationSearch != null,
+                formationSearch == null ? suggestedFormationMove : null,
+                searchedFormation != null,
+                showingSquadComparison,
+                squadSearch != null,
+                squadOptions);
         }
     }
 }

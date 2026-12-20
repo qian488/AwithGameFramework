@@ -12,6 +12,7 @@ using BBads.Timeline;
 using BBads.UI;
 using NUnit.Framework;
 using Test.Application.BBads;
+using Test.Application.BBads.Session;
 using Test.Client.BBads;
 using Test.Domain.BBads;
 using UnityEngine;
@@ -515,6 +516,200 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator FirstCampaignBossFallsToDeployedCatsAndUnlocksTheNextStage()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            BBadsCampaignSession session = PrepareCampaignShop(hud, 5);
+            Assert.That(session.TryGrantBonusItem("fish_koi", false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_rocket", false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_grenade", false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("iron_crate", false, out _, out _), Is.True);
+            CampaignButton(hud, "ClaimWelcomeCrateBtn").onClick.Invoke();
+            Assert.That(session.HasClaimedWelcomeCrate, Is.True);
+            CampaignButton(hud, "PlacementModeButton").onClick.Invoke();
+            CampaignButton(hud, "DeployStageBtn").onClick.Invoke();
+
+            PlaceCampaignItem("Fish2", new Vector2Int(2, 1));
+            PlaceCampaignItem("CatRocket1", new Vector2Int(3, 1));
+            PlaceCampaignItem("Fish1", new Vector2Int(4, 1));
+            PlaceCampaignItem("CatGrenade1", new Vector2Int(2, 3));
+            PlaceCampaignItem("CatBaseball1", new Vector2Int(3, 3));
+            var bossButton = CampaignButton(hud, "BossFocusBtn");
+            Assert.That(bossButton.gameObject.activeInHierarchy, Is.False);
+
+            float playback = backpack.Clock.PlaybackSpeed;
+            backpack.Clock.SetPlaybackSpeed(4f);
+            yield return Await(() => bossButton.gameObject.activeInHierarchy || !hud.IsCampaignStageActive,
+                "first chapter reaches the actual boss battle", 27f);
+            Assert.That(hud.IsCampaignStageActive, Is.True, "the base holds until the boss arrives");
+            CombatActor boss = hud.BoundCombatWorld.Actors.Single(actor =>
+                actor.Camp == UnitCamp.Enemy && actor.Definition.id == session.CurrentStage.BossUnitId);
+            bossButton.onClick.Invoke();
+            Assert.That(ReadButtonLabel(bossButton), Does.Contain("Boss Focus On"));
+            float openingHealth = boss.CurrentHealth;
+            yield return Await(() => !boss.IsAlive || boss.CurrentHealth < openingHealth,
+                "real cats deal damage to the chapter boss", 6f);
+            yield return Await(() => !hud.IsCampaignStageActive, "first boss stage settles", 16f);
+            backpack.Clock.SetPlaybackSpeed(playback);
+
+            Assert.That(session.GetStageStars(5), Is.Positive);
+            Assert.That(session.CurrentStageNumber, Is.EqualTo(6));
+            Assert.That(hud.BoundPlayerBase.IsAlive, Is.True);
+            yield return ExitBattle();
+        }
+
+        [UnityTest]
+        public IEnumerator FrostBearDeadlinePreventsAnUnearnedPromotion()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            BBadsCampaignSession session = PrepareCampaignShop(hud, 10);
+            CampaignButton(hud, "DeployStageBtn").onClick.Invoke();
+            ScenarioRunner runner = hud.BoundScenarioRunner;
+            ScenarioDefinition scenario = runner.Scenario;
+            var bossButton = CampaignButton(hud, "BossFocusBtn");
+            Assert.That(scenario.Duration - scenario.CampaignWaveDuration,
+                Is.EqualTo(BBadsCampaignWaves.BossOvertimeSeconds));
+
+            for (int wave = 0; wave < scenario.CampaignWaveCount; wave++)
+            {
+                runner.Tick(BBadsCampaignWaves.WaveSeconds);
+                yield return null;
+            }
+            yield return Await(() => bossButton.gameObject.activeInHierarchy, "real Frost Bear spawns");
+
+            Assert.That(hud.IsCampaignStageActive, Is.True, "a living boss extends the final wave");
+            Assert.That(hud.BoundPlayerBase.IsAlive, Is.True);
+            Assert.That(session.GetStageStars(10), Is.Zero);
+            Assert.That(session.HighestUnlockedStage, Is.EqualTo(10));
+            Assert.That(ReadButtonLabel(bossButton), Does.EndWith("s"));
+
+            var world = hud.BoundCombatWorld;
+            var boss = world.Actors.Single(actor => actor.Camp == UnitCamp.Enemy &&
+                actor.Definition.id == session.CurrentStage.BossUnitId);
+            var escort = world.Actors.First(actor => actor.Camp == UnitCamp.Enemy && actor != boss);
+            CombatActor cat = Object.FindFirstObjectByType<CombatSpawner>().Spawn("CatRocket1", new Vector2(-2f, 0f));
+            Assert.That(cat, Is.Not.Null);
+            escort.transform.position = new Vector2(-1f, 0f);
+            boss.transform.position = new Vector2(2.45f, 0f);
+            bossButton.onClick.Invoke();
+            yield return Await(() => ReferenceEquals(cat.CurrentTarget, escort),
+                "focused cats still engage a nearby enemy while the boss is outside attack range");
+            boss.transform.position = new Vector2(0.35f, 0f);
+            yield return Await(() => ReferenceEquals(cat.CurrentTarget, boss),
+                "the same cat switches when the focused boss comes into attack range");
+            bossButton.onClick.Invoke();
+            yield return Await(() => ReferenceEquals(cat.CurrentTarget, escort),
+                "releasing focus returns to normal targeting");
+
+            runner.Tick(BBadsCampaignWaves.BossOvertimeSeconds);
+
+            Assert.That(hud.IsCampaignStageActive, Is.False);
+            Assert.That(hud.BoundPlayerBase.IsAlive, Is.True);
+            Assert.That(session.GetStageStars(10), Is.Zero);
+            Assert.That(session.HighestUnlockedStage, Is.EqualTo(10));
+            Text result = hud.GetComponentsInChildren<Text>(true).Single(label => label.name == "PostStageTitle");
+            Assert.That(result.text, Is.EqualTo("Boss Escaped"));
+            yield return ExitBattle();
+        }
+
+        static BBadsCampaignSession PrepareCampaignShop(BBadsCampaignHud hud, int targetStage)
+        {
+            var session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun();
+            for (int stage = 1; stage < targetStage; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(1f);
+            }
+            hud.Configure(session, startOpen: true);
+            hud.SelectStage(targetStage);
+            return session;
+        }
+
+        void PlaceCampaignItem(string itemId, Vector2Int anchor)
+        {
+            BackpackTrayItem item = backpack.TrayItems.Single(entry => entry.Definition.id == itemId);
+            Assert.That(backpack.TryPlaceFromTray(item.TrayId, anchor), Is.True, itemId);
+        }
+
+        [UnityTest]
+        public IEnumerator VenomShopChoicesTradeRealCatDamageForSurvivability()
+        {
+            var combat = new (float Damage, float Health, float Taken)[2];
+            for (int build = 0; build < combat.Length; build++)
+            {
+                if (build != 0)
+                {
+                    Assert.That(BBadsSceneActions.TryEnterBattle(), Is.True);
+                    yield return Await(() => !BBadsSceneActions.IsTransitioning, "BBads reentry completes", 15f);
+                }
+
+                var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+                var csv = Object.FindFirstObjectByType<CsvRuntimeData>();
+                var stageBackpack = hud.BoundBackpack;
+                Assert.That(csv.Units.TryGet("CatRocket1", out UnitDefinition baseCat), Is.True);
+                BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+                session.StartRun(seed: 25u);
+                for (int stage = 1; stage < 8; stage++)
+                {
+                    Assert.That(session.BeginStageCombat(), Is.True);
+                    session.CompleteStageVictory(1f);
+                }
+
+                Assert.That(session.TryGrantBonusItem("iron_crate", false, out _, out _), Is.True);
+                Assert.That(session.TryGrantBonusItem("venom_flask", false, out _, out _), Is.True);
+                hud.Configure(session, startOpen: true);
+                hud.SelectStage(8);
+                CampaignButton(hud, "PlacementModeButton").onClick.Invoke();
+                Text briefing = hud.GetComponentsInChildren<Text>().Single(label => label.name == "StageInfoText");
+                Assert.That(briefing.text, Does.Contain("ATK -5.4%"));
+                Assert.That(briefing.text, Does.Contain("HP -3.6%"));
+
+                string itemId = build == 0 ? "iron_crate" : "venom_flask";
+                int slot = session.Shop.Offers.Single(offer => offer.ItemId == itemId).SlotIndex;
+                var offerCard = hud.GetComponentsInChildren<RectTransform>()
+                    .Single(rect => rect.name == $"OfferCard_{slot}");
+                var title = offerCard.GetComponentsInChildren<Text>().Single(label => label.name == "Title");
+                Assert.That(title.text, Does.Contain("[VENOM]"));
+                var preview = session.PreviewVenomSporePurchase(slot);
+                Assert.That(preview.HasValue, Is.True);
+                var stats = offerCard.GetComponentsInChildren<Text>().Single(label => label.name == "Stats");
+                Assert.That(stats.text, Does.Contain(FormattableString.Invariant($"HP x{preview.Value.HealthMultiplier:0.00}")));
+
+                Button buy = CampaignButton(hud, $"BuyBtn_{slot}");
+                Assert.That(buy.interactable, Is.True);
+                buy.onClick.Invoke();
+                Assert.That(session.Shop.Offers[slot].IsPurchased, Is.True);
+                Assert.That(session.PreviewVenomSporePurchase(slot), Is.Null);
+                CampaignButton(hud, "DeployStageBtn").onClick.Invoke();
+                Assert.That(hud.IsCampaignStageActive, Is.True);
+                Assert.That(stageBackpack.Model.Items, Is.Empty);
+                Assert.That(stageBackpack.TryPlaceNew("Fish1", FishAnchor, out _), Is.True);
+                Assert.That(stageBackpack.TryPlaceNew("CatRocket1", CatAnchor, out _), Is.True);
+
+                float playback = stageBackpack.Clock.PlaybackSpeed;
+                stageBackpack.Clock.SetPlaybackSpeed(4f);
+                yield return Await(() => hud.BoundCombatWorld.Actors.Any(actor =>
+                    actor.Camp == UnitCamp.Player && actor.Definition.id == "CatRocket1"), "placed fish charges a real cat", 6f);
+                stageBackpack.Clock.SetPlaybackSpeed(playback);
+                CombatActor cat = hud.BoundCombatWorld.Actors.First(actor =>
+                    actor.Camp == UnitCamp.Player && actor.Definition.id == "CatRocket1");
+                Assert.That(cat.Definition.attack, Is.EqualTo(baseCat.attack * preview.Value.AttackMultiplier).Within(0.01f));
+                Assert.That(cat.Definition.maxHealth, Is.EqualTo(baseCat.maxHealth * preview.Value.HealthMultiplier).Within(0.01f));
+                Assert.That(cat.Armor, Is.EqualTo(preview.Value.Armor).Within(0.01f));
+                float beforeHit = cat.CurrentHealth;
+                cat.ReceiveDamage(20f);
+                combat[build] = (cat.Definition.attack, cat.Definition.maxHealth, beforeHit - cat.CurrentHealth);
+
+                yield return ExitBattle();
+            }
+
+            Assert.That(combat[0].Health, Is.GreaterThan(combat[1].Health), "Iron Bastion raises live max HP");
+            Assert.That(combat[0].Taken, Is.LessThan(combat[1].Taken), "Iron Bastion reduces real hit damage");
+            Assert.That(combat[1].Damage, Is.GreaterThan(combat[0].Damage), "Alchemist Venom boosts live attack");
+        }
+
+        [UnityTest]
         public IEnumerator BattleSpeedToggleAcceleratesClockRespectsPauseResetsOnRestartAndLeaksZeroAudioSources()
         {
             int previousRate = Time.captureFramerate;
@@ -593,6 +788,124 @@ namespace Test.Client.Tests
             {
                 Time.captureFramerate = previousRate;
             }
+        }
+
+        [UnityTest]
+        public IEnumerator StarterPairTeachesAdjacentPlacementBeforeAHonestFirstStageClear()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            var runner = hud.BoundScenarioRunner;
+            var spawns = new List<EnemySpawnEvent>();
+            runner.EnemySpawnRequested += spawns.Add;
+            backpack.SetAutoPlaceItems(true);
+
+            CampaignButton(hud, BBadsCampaignHud.ToggleButtonName).onClick.Invoke();
+            Button arrange = CampaignButton(hud, "ArrangeStarterPairBtn");
+            Assert.That(arrange.gameObject.activeInHierarchy, Is.False);
+            CampaignButton(hud, "ClaimWelcomeCrateBtn").onClick.Invoke();
+            Assert.That(arrange.gameObject.activeInHierarchy && arrange.interactable, Is.True);
+            arrange.onClick.Invoke();
+            Button start = CampaignButton(hud, "StartStarterWavesBtn");
+            Text guide = hud.GetComponentsInChildren<Text>(true).Single(label => label.name == "StarterGuideText");
+            Assert.That(hud.IsOverlayOpen, Is.False);
+            Assert.That(guide.text, Does.Contain("Place a fish beside a cat"));
+            Assert.That(runner.IsPlaying, Is.False);
+            Assert.That(runner.Elapsed, Is.Zero);
+            Assert.That(backpack.Clock.IsPaused, Is.False, "only the wave schedule is paused while arranging");
+            Assert.That(backpack.TrayItems.Count(item => item.Definition.id == "Fish1"), Is.EqualTo(2),
+                "the purchased crate fish and authored opening fish are available immediately");
+            int crateFishId = backpack.TrayItems[0].TrayId;
+            ItemView crateFish = null;
+            ItemView trayCat = null;
+            yield return Await(() =>
+            {
+                var visibleTray = presenter.GetComponentsInChildren<ItemView>()
+                    .Where(view => view.Origin == ItemViewOrigin.Tray);
+                crateFish = visibleTray.SingleOrDefault(view => view.SourceId == crateFishId);
+                trayCat = visibleTray.SingleOrDefault(view => view.Definition.id == "CatRocket1");
+                return crateFish != null && trayCat != null &&
+                    Mathf.Abs(crateFish.RectTransform.anchoredPosition.y) < 1f &&
+                    Mathf.Abs(trayCat.RectTransform.anchoredPosition.y) < 1f;
+            },
+                "opening items settle before pointer input");
+
+            var fishSlot = new Vector2Int(2, 2);
+            Drag(crateFish, ItemCenter(fishSlot));
+            Drag(trayCat, ItemCenter(CatAnchor));
+            Assert.That(ReadButtonLabel(start), Is.EqualTo("Skip Layout"));
+            Assert.That(backpack.HasConnectedCat(), Is.False);
+
+            var cat = FindItem("CatRocket1", ItemViewOrigin.Grid);
+            yield return Await(() => Vector2.Distance(ScreenCenter(cat.RectTransform), ItemCenter(CatAnchor)) < 1f,
+                "the first attempt settles before moving the cat again");
+            var connectedCatSlot = new Vector2Int(3, 1);
+            Vector2 connectedTarget = ItemCenter(connectedCatSlot);
+            BeginDrag(cat, connectedTarget);
+            Assert.That(card.DropHint, Does.Contain("charged by 1 fish"));
+            SendMouse(connectedTarget, up: true);
+            Assert.That(backpack.HasConnectedCat(), Is.True);
+            Assert.That(ReadButtonLabel(start), Is.EqualTo("Start Waves"));
+            Assert.That(guide.text, Does.Contain("connected"));
+            Assert.That(runner.Elapsed, Is.Zero);
+            Assert.That(spawns, Is.Empty);
+            Assert.That(summons, Is.Empty);
+
+            start.onClick.Invoke();
+            Assert.That(hud.IsCampaignStageActive, Is.True);
+            Assert.That(start.gameObject.activeInHierarchy, Is.False);
+            Assert.That(runner.IsPlaying, Is.True);
+            float playback = backpack.Clock.PlaybackSpeed;
+            backpack.Clock.SetPlaybackSpeed(4f);
+            yield return Await(() => summons.Contains("CatRocket1"), "the manually connected cat summons", 6f);
+            Assert.That(runner.Elapsed, Is.LessThan(runner.Scenario.EnemySpawns[0].time),
+                "the player's pair must summon before any enemy arrives");
+            yield return Await(() => !hud.IsCampaignStageActive, "the unchanged first stage reaches its result", 22f);
+            backpack.Clock.SetPlaybackSpeed(playback);
+            Assert.That(spawns, Has.Count.EqualTo(4), "the standard first stage runs all three waves");
+            Assert.That(hud.BoundPlayerBase.IsAlive, Is.True);
+            Assert.That(hud.Session.GetStageStars(1), Is.Positive);
+        }
+
+        [UnityTest]
+        public IEnumerator SkippingStarterLayoutStartsTheOriginalFirstWaveClock()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            ScenarioRunner runner = hud.BoundScenarioRunner;
+            backpack.SetAutoPlaceItems(true);
+            yield return Await(() => backpack.TrayItems[0].IsAutoPlacing, "practice fish begins its automatic flight");
+            CampaignButton(hud, BBadsCampaignHud.ToggleButtonName).onClick.Invoke();
+            CampaignButton(hud, "ClaimWelcomeCrateBtn").onClick.Invoke();
+            CampaignButton(hud, "ArrangeStarterPairBtn").onClick.Invoke();
+            Button start = CampaignButton(hud, "StartStarterWavesBtn");
+            Assert.That(ReadButtonLabel(start), Is.EqualTo("Skip Layout"));
+            runner.Tick(30f);
+            Assert.That(runner.Elapsed, Is.Zero, "no waves or reissued starter items during layout");
+            Assert.That(backpack.TrayItems, Has.Count.EqualTo(3));
+            Assert.That(backpack.Model.Items, Is.Empty);
+            yield return new WaitForSeconds(0.5f);
+            Assert.That(backpack.TrayItems, Has.Count.EqualTo(3), "previous practice flight cannot consume new tray items");
+            Assert.That(backpack.Model.Items, Is.Empty);
+
+            Drag(FindItem("CatRocket1", ItemViewOrigin.Tray), ItemCenter(new Vector2Int(2, 2)));
+            Assert.That(ReadButtonLabel(start), Is.EqualTo("Skip Layout"));
+            start.onClick.Invoke();
+            Assert.That(runner.IsPlaying, Is.True);
+            Assert.That(runner.Elapsed, Is.Zero);
+            Assert.That(hud.IsCampaignStageActive, Is.True);
+            Assert.That(start.gameObject.activeInHierarchy, Is.False);
+            Assert.That(runner.Scenario.EnemySpawns[0].time, Is.EqualTo(12f));
+            Assert.That(backpack.TrayItems, Is.Empty, "skip uses deployment rather than carrying the practice tray");
+            Assert.That(backpack.Model.Items.Values.Single().Definition.id, Is.EqualTo("Fish1"),
+                "usual auto deployment places the claimed crate item");
+
+            float playback = backpack.Clock.PlaybackSpeed;
+            backpack.Clock.SetPlaybackSpeed(4f);
+            yield return Await(() => backpack.HasConnectedCat(), "normal scheduled fish and cat land after skipping", 6f);
+            backpack.Clock.SetPlaybackSpeed(playback);
+            Assert.That(runner.Elapsed, Is.LessThan(runner.Scenario.EnemySpawns[0].time));
+            AssertOccupancy("Fish1", FishAnchor);
+            AssertOccupancy("CatRocket1", CatAnchor);
+            yield return ExitBattle();
         }
 
         [UnityTest]
@@ -783,6 +1096,16 @@ namespace Test.Client.Tests
         ItemView FindItem(string id, ItemViewOrigin origin) =>
             presenter.GetComponentsInChildren<ItemView>(true).Single(view =>
                 view.gameObject.activeInHierarchy && view.Origin == origin && view.Definition.id == id);
+
+        static Button CampaignButton(BBadsCampaignHud hud, string name) =>
+            hud.GetComponentsInChildren<Button>(true).Single(button => button.name == name);
+
+        static IEnumerator ExitBattle()
+        {
+            Assert.That(BBadsSceneActions.TryExit(), Is.True);
+            yield return Await(() => !BBadsSceneActions.IsTransitioning, "BBads exit completes", 15f);
+            Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(BBadsSceneActions.ExitScene));
+        }
 
         RectTransform Cell(Vector2Int address) => (RectTransform)grid.Find($"Cell_{address.x}_{address.y}");
 

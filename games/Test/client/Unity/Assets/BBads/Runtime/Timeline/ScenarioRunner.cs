@@ -54,8 +54,11 @@ namespace BBads.Timeline
             authoredScenario = value;
         }
 
-        internal bool PrepareCampaignStage(BBadsStageDefinition stage)
+        internal bool PrepareCampaignStage(BBadsStageDefinition stage, bool arrangeOpeningPair,
+            out ItemSpawnEvent openingFish, out ItemSpawnEvent openingCat)
         {
+            openingFish = null;
+            openingCat = null;
             ScenarioDefinition source = authoredScenario != null ? authoredScenario : scenario;
             if (source == null)
                 return false;
@@ -69,7 +72,12 @@ namespace BBads.Timeline
             next.LoadCampaignData(source, $"campaign_{stage.StageNumber}", enemies.Select(ToEnemySpawnEvent),
                 stage.WaveCount, stage.WaveCount * BBadsCampaignWaves.WaveSeconds,
                 stage.EnemyHealthMultiplier, stage.EnemyAttackMultiplier,
-                stage.IsBossStage, stage.BossUnitId);
+                stage.IsBossStage, stage.BossUnitId, stage.IsBossStage ? BBadsCampaignWaves.BossOvertimeSeconds : 0f);
+            if (arrangeOpeningPair && !next.TryTakeOpeningPair(out openingFish, out openingCat))
+            {
+                Destroy(next);
+                return false;
+            }
             schedule?.Dispose();
             schedule = null;
             authoredScenario = source;

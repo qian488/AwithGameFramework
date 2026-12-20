@@ -77,6 +77,14 @@ namespace Test.Client.TrunkDuel
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
         private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing, nextStageLabel, draftRelicLabel;
+        private readonly Text formationAdviceLabel, formationSourceLabel, formationTargetLabel;
+        private readonly Button formationAdviceButton;
+        private readonly Button compareRelicsButton;
+        private readonly Button compareSquadButton;
+        private readonly Text compareSquadLabel, squadComparisonContext;
+        private readonly RectTransform squadComparisonPanel;
+        private readonly Button[] squadOptionButtons = new Button[2];
+        private readonly Text[] squadOptionLabels = new Text[2];
         private readonly RectTransform draftRelicRect;
         private readonly Image campaignContextPill;
         private readonly Text campaignContext;
@@ -144,7 +152,8 @@ namespace Test.Client.TrunkDuel
             Action<int> chooseBlessing, Action<int> scoutEnemy, Action cycleSpeed = null,
             UnityUiSoundPlayer soundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null,
             Action autoArrange = null, Action nextStage = null, Action<int> hoverEnemy = null,
-            Action draftRelic = null)
+            Action draftRelic = null, Action formationAdvice = null, Action compareRelics = null,
+            Action compareSquad = null, Action<int> useSquadOption = null)
         {
             this.rules = rules;
             this.soundPlayer = soundPlayer;
@@ -275,6 +284,24 @@ namespace Test.Client.TrunkDuel
             draftRelicRect = DraftRelicButton.GetComponent<RectTransform>();
             DraftRelicButton.gameObject.SetActive(false);
 
+            formationAdviceButton = MakeButton("M001 Formation Advice", "Suggest Move", 368, -224, 196,
+                () => formationAdvice?.Invoke(), Cyan, out formationAdviceLabel, height: 32f);
+            formationAdviceLabel.fontSize = 14;
+            EnableBestFit(formationAdviceLabel, 10, 14);
+            formationAdviceButton.gameObject.SetActive(false);
+            compareRelicsButton = MakeButton("M001 Compare Relics", "Compare Relics", 368, -224, 196,
+                () => compareRelics?.Invoke(), Gold, out Text compareRelicsLabel, height: 32f);
+            compareRelicsLabel.fontSize = 14;
+            EnableBestFit(compareRelicsLabel, 10, 14);
+            compareRelicsButton.gameObject.SetActive(false);
+            compareSquadButton = MakeButton("M001 Compare Squad", "Compare Squad", 368, -224, 196,
+                () => compareSquad?.Invoke(), Cyan, out compareSquadLabel, height: 32f);
+            compareSquadLabel.fontSize = 14;
+            EnableBestFit(compareSquadLabel, 10, 14);
+            compareSquadButton.gameObject.SetActive(false);
+            formationSourceLabel = CreateFormationMarker("M001 Move From", "MOVE FROM", Cyan);
+            formationTargetLabel = CreateFormationMarker("M001 Move To", "MOVE TO", Gold);
+
             campaignContextPill = Paint(Place(root, "M001 Boss Rule Pill", -564, -222, 1128, 28), BossPillFill);
             campaignContextPill.gameObject.SetActive(false);
 
@@ -332,6 +359,23 @@ namespace Test.Client.TrunkDuel
             combatReportRoot = CreateCombatReportPanel(fieldRight + 10f, fieldBottom, rightPanelWidth, fieldTotalHeight,
                 out combatReportHeader, out combatReportChecklist, out combatReportDiagnosis, out reportBars);
             combatReportRoot.gameObject.SetActive(false);
+            squadComparisonPanel = Place(root, "M001 Squad Comparison", fieldLeft + 36f, fieldBottom + 34f,
+                fieldTotalWidth - 72f, 246f);
+            Paint(squadComparisonPanel, Panel);
+            float comparisonWidth = squadComparisonPanel.sizeDelta.x;
+            squadComparisonContext = Label(squadComparisonPanel, "M001 Squad Comparison Context", "", 16, Pale,
+                new Rect(18f, 165f, comparisonWidth - 36f, 65f), FontStyle.Bold, TextAnchor.MiddleCenter);
+            EnableBestFit(squadComparisonContext, 12, 16);
+            for (int i = 0; i < squadOptionButtons.Length; i++)
+            {
+                int index = i;
+                squadOptionButtons[index] = MakeButton($"M001 Squad Option {i + 1}", "", 18f, 96f - 70f * i,
+                    comparisonWidth - 36f, () => useSquadOption?.Invoke(index), Pale, out squadOptionLabels[index],
+                    parent: squadComparisonPanel, height: 58f);
+                squadOptionLabels[index].fontSize = 16;
+                EnableBestFit(squadOptionLabels[index], 11, 16);
+            }
+            squadComparisonPanel.gameObject.SetActive(false);
 
             // Cursor-following drag ghost (rendered above battlefield & cells, non-blocking).
             dragGhostRect = CreateDragGhost(out dragGhostFrame, out dragGhostPortrait, out dragGhostName, out dragGhostStars);
@@ -352,6 +396,9 @@ namespace Test.Client.TrunkDuel
         internal Button AutoArrangeButton { get; }
         internal Button NextStageButton { get; }
         internal Button DraftRelicButton { get; }
+        internal Button FormationAdviceButton => formationAdviceButton;
+        internal Button CompareSquadButton => compareSquadButton;
+        internal Button FirstSquadOptionButton => squadOptionButtons[0];
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
@@ -445,7 +492,14 @@ namespace Test.Client.TrunkDuel
             string build,
             string feedback,
             int scoutedSlot,
-            string starChecklist = null)
+            string starChecklist = null,
+            string formationAdvice = null,
+            bool formationAdviceBusy = false,
+            TrunkDuelFormationMove formationAdviceMove = null,
+            bool formationAdviceReady = false,
+            bool showingSquadComparison = false,
+            bool squadComparisonBusy = false,
+            IReadOnlyList<TrunkDuelRosterSwap> squadOptions = null)
         {
             leaveCaption.text = "Back to Campaign";
             bool preparing = battle.Match.Phase == DuelPhase.Preparing;
@@ -453,10 +507,18 @@ namespace Test.Client.TrunkDuel
             bool hasNextStage = battle.Result != null && battle.Result.Victory && battle.TryGetNextStage(out nextStage);
             string nextStageCaption = hasNextStage ? TrunkDuelCampaignSession.FormatNextStageLabel(nextStage) : null;
             bool showDraftRelic = battle.Result != null && battle.Result.Victory && battle.HasPendingRelicDraft;
+            bool showCompareRelics = battle.Result?.Victory == false && battle.HasPendingRelicDraft;
+            bool showCompareSquad = battle.CanCompareRoster;
             string draftRelicCaption = showDraftRelic
                 ? string.Format(CultureInfo.InvariantCulture, "Draft Relic ({0})", battle.PendingRelicDraftCount)
                 : null;
-            SetCampaignStripButtons(preparing, hasNextStage, nextStageCaption, showDraftRelic, draftRelicCaption);
+            bool showFormationAdvice = preparing && formationAdvice != null;
+            SetCampaignStripButtons(preparing, hasNextStage, nextStageCaption, showDraftRelic, draftRelicCaption,
+                showFormationAdvice || showCompareRelics || showCompareSquad);
+            ShowFormationAdvice(showFormationAdvice, formationAdviceBusy, formationAdviceMove, formationAdviceReady);
+            compareRelicsButton.gameObject.SetActive(showCompareRelics);
+            compareSquadButton.gameObject.SetActive(showCompareSquad);
+            RenderSquadComparison(showCompareSquad && showingSquadComparison, squadComparisonBusy, squadOptions);
             restartCaption.text = preparing ? "Reset" : battle.Result?.Victory == true ? "Rematch" : "Retry";
             RestartButton.interactable = preparing || battle.Result != null;
             phase.text = preparing ? "Prepare formation" : battle.Result == null ? "Battle" : "Stage complete";
@@ -506,7 +568,7 @@ namespace Test.Client.TrunkDuel
                     competitiveProgress.text = $"Opening stats: {stats.HealthFor(enemy)} HP  ·  {stats.DamageFor(enemy)} ATK  ·  " +
                         $"{stats.Hero.Range} range  ·  {stats.Armor} armor";
                 }
-                hint.text = feedback.Length != 0 ? feedback :
+                hint.text = feedback.Length != 0 ? feedback : formationAdvice ??
                     "Hover or select an enemy to scout. Move or merge your heroes, then choose Ready.";
             }
             else if (battle.Result != null)
@@ -538,7 +600,11 @@ namespace Test.Client.TrunkDuel
                         : hasNextStage
                             ? $"Choose {nextStageCaption} to continue, or Back to Campaign to upgrade your roster."
                             : "Back to Campaign to view progression or choose your next stage.")
-                    : "Retry to adjust positions, or go Back to Campaign to change the roster.";
+                    : showCompareRelics
+                        ? "Compare Relics to test your pending draft, or Retry to adjust positions."
+                        : showCompareSquad
+                            ? "Compare Squad to test an unlocked substitute, or Retry to adjust positions."
+                            : "Retry to compare a single move, or go Back to Campaign to change the roster.";
             }
             else
             {
@@ -556,6 +622,10 @@ namespace Test.Client.TrunkDuel
             campaignContext.fontStyle = FontStyle.Normal;
             competitiveResult.color = Pale;
             SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
+            ShowFormationAdvice(false, false, null, false);
+            compareRelicsButton.gameObject.SetActive(false);
+            compareSquadButton.gameObject.SetActive(false);
+            squadComparisonPanel.gameObject.SetActive(false);
             pinnedSynergyId = null;
             hoveredSynergyId = null;
             ClearSynergyBoardHighlight();
@@ -567,7 +637,8 @@ namespace Test.Client.TrunkDuel
             bool nextStageVisible,
             string nextStageCaption = null,
             bool draftRelicVisible = false,
-            string draftRelicCaption = null)
+            string draftRelicCaption = null,
+            bool comparisonButtonVisible = false)
         {
             if (AutoArrangeButton != null)
             {
@@ -603,12 +674,64 @@ namespace Test.Client.TrunkDuel
             float left = autoArrangeVisible ? -406f : -564f;
             float right = draftRelicVisible
                 ? (nextStageVisible ? 182f : 388f)
-                : nextStageVisible ? 358f : 564f;
+                : nextStageVisible || comparisonButtonVisible ? 358f : 564f;
             float width = Mathf.Max(120f, right - left);
             campaignContext.rectTransform.anchoredPosition = new Vector2(left, -222f);
             campaignContext.rectTransform.sizeDelta = new Vector2(width, 28f);
             campaignContextPill.rectTransform.anchoredPosition = new Vector2(left, -222f);
             campaignContextPill.rectTransform.sizeDelta = new Vector2(width, 28f);
+        }
+
+        private void ShowFormationAdvice(bool visible, bool busy, TrunkDuelFormationMove move, bool checkedFormation)
+        {
+            formationAdviceButton.gameObject.SetActive(visible);
+            formationAdviceButton.interactable = visible && !busy && (!checkedFormation || move != null);
+            formationAdviceLabel.text = busy ? "Checking Moves…" : move != null ? "Apply Suggested Move"
+                : checkedFormation ? "No Better Move" : "Suggest Move";
+            PositionFormationMarker(formationSourceLabel, visible ? move?.Source : null);
+            PositionFormationMarker(formationTargetLabel, visible ? move?.Target : null);
+        }
+
+        private void RenderSquadComparison(bool visible, bool busy, IReadOnlyList<TrunkDuelRosterSwap> options)
+        {
+            compareSquadLabel.text = visible ? "Close Comparison" : "Compare Squad";
+            squadComparisonPanel.gameObject.SetActive(visible);
+            if (!visible) return;
+            string setup = "Default deployment and two summons. You can reposition before Ready.";
+            squadComparisonContext.text = busy ? "Checking one substitution at a time…\n" + setup :
+                options[0] == null ? "No unlocked substitute improved this opening.\n" + setup :
+                $"Current squad: {FormatSquadProjection(options[0].Before)}\n{setup}";
+            for (int i = 0; i < squadOptionButtons.Length; i++)
+            {
+                TrunkDuelRosterSwap option = busy ? null : options[i];
+                squadOptionButtons[i].gameObject.SetActive(option != null);
+                if (option == null) continue;
+                TrunkDuelHeroSpec incoming = TrunkDuelExtendedCatalog.GetHero(option.IncomingHeroId);
+                squadOptionLabels[i].text = $"Field {incoming.Name} ({incoming.HeroClass}) for " +
+                    $"{GetHeroName(option.OutgoingHeroId)}\n{FormatSquadProjection(option.After)}";
+            }
+        }
+
+        private static string FormatSquadProjection(TrunkDuelFormationProjection projection) => projection.Victory
+            ? $"Projected victory · {projection.AllyHealthPercent}% squad HP"
+            : $"Projected defeat · {projection.EnemiesAlive} enemies left · {projection.EnemyHealth:n0} HP";
+
+        private Text CreateFormationMarker(string name, string caption, Color color)
+        {
+            RectTransform marker = Place(field, name, 0f, 0f, slotSize, 18f);
+            Paint(marker, CaptionStripColor);
+            Text label = Label(marker, "Caption", caption, 11, color,
+                new Rect(0f, 0f, slotSize, 18f), FontStyle.Bold, TextAnchor.MiddleCenter);
+            marker.gameObject.SetActive(false);
+            return label;
+        }
+
+        private void PositionFormationMarker(Text label, int? slot)
+        {
+            var marker = (RectTransform)label.transform.parent;
+            marker.gameObject.SetActive(slot.HasValue);
+            if (slot.HasValue)
+                marker.anchoredPosition = CellPosition(slot.Value % columns, slot.Value / columns) + new Vector2(0f, slotSize - 18f);
         }
 
         internal GameObject TutorialFocus(DuelTutorialStep step) => step switch

@@ -820,11 +820,16 @@ namespace Test.Application.TrunkDuel
             return ComputeHeroCombatSnapshotCore(heroId, cachedSynergies, extraBattleStatuses, simulateElapsedSeconds);
         }
 
+        internal TrunkDuelHeroCombatSnapshot ComputeCampaignCombatSnapshot(
+            int heroId, TrunkDuelSynergyEvaluation synergies, TrunkDuelRelicSpec draftRelic) =>
+            ComputeHeroCombatSnapshotCore(heroId, synergies, null, 0d, draftRelic);
+
         private TrunkDuelHeroCombatSnapshot ComputeHeroCombatSnapshotCore(
             int heroId,
             TrunkDuelSynergyEvaluation synergies,
             IReadOnlyList<TrunkDuelBattleStatusSpec> extraBattleStatuses,
-            double simulateElapsedSeconds)
+            double simulateElapsedSeconds,
+            TrunkDuelRelicSpec draftRelic = null)
         {
             TrunkDuelHeroSpec hero = TrunkDuelExtendedCatalog.GetHero(heroId);
             int starLevel = GetHeroStarLevel(heroId);
@@ -864,16 +869,10 @@ namespace Test.Application.TrunkDuel
                     continue;
                 }
 
-                for (int b = 0; b < relic.StatBonuses.Count; b++)
-                {
-                    stats.AddOrReplaceModifier(ToStatModifier(relic.StatBonuses[b]));
-                }
-
-                if (relic.BattleStartStatus != null)
-                {
-                    statuses.Apply(ToStatusEffectSpec(relic.BattleStartStatus), stacks: 1, sourceId: "relic:" + relic.Id.ToString(CultureInfo.InvariantCulture));
-                }
+                ApplyRelic(relic);
             }
+
+            if (draftRelic != null && !data.EquippedRelicIds.Contains(draftRelic.Id)) ApplyRelic(draftRelic);
 
             if (extraBattleStatuses != null)
             {
@@ -892,6 +891,15 @@ namespace Test.Application.TrunkDuel
             }
 
             return new TrunkDuelHeroCombatSnapshot(hero, starLevel, stats, statuses);
+
+            void ApplyRelic(TrunkDuelRelicSpec relic)
+            {
+                foreach (TrunkDuelStatBonus bonus in relic.StatBonuses)
+                    stats.AddOrReplaceModifier(ToStatModifier(bonus));
+                if (relic.BattleStartStatus != null)
+                    statuses.Apply(ToStatusEffectSpec(relic.BattleStartStatus), stacks: 1,
+                        sourceId: "relic:" + relic.Id.ToString(CultureInfo.InvariantCulture));
+            }
         }
 
         private int ComputeDeckPowerForSynergies(IReadOnlyList<int> heroIds, TrunkDuelSynergyEvaluation synergies)

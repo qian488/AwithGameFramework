@@ -241,7 +241,39 @@ namespace Test.Application.Combat
             return true;
         }
         public IReadOnlyList<ArrowFlight> AirborneArrows { get; }
-        public bool CanFinish => CanStartFinish(fighters[0]) && FindFinish() > 0;
+        public bool CanFinish => CanStartSwordAction(fighters[0]) && FindFinish() > 0;
+
+        public bool CanStartSwordCounter(int target)
+        {
+            if (Status != RunStatus.Fighting || target <= 0 || target >= Count || !CanStartSwordAction(fighters[0]))
+                return false;
+
+            Fighter opponent = fighters[target];
+            if (Phase(opponent) != AttackPhase.Recovery || opponent.Segment + 1 != opponent.Moves.Length) return false;
+
+            Strike sword = PlayerMoves[0];
+            Strike opponentStrike = opponent.Moves[opponent.Segment];
+            int recoveryTicksLeft = opponentStrike.Duration - (Tick - opponent.AttackStart);
+            // The queued input starts on the next simulation tick.
+            return recoveryTicksLeft > sword.Windup + 1 && Distance(target) <= sword.Reach;
+        }
+
+        public bool CanStartBowShotDuringEnemyWindup()
+        {
+            if (Status != RunStatus.Fighting || Weapon != PlayerWeapon.Bow || ArrowsRemaining <= 0 ||
+                Locked == 0 || Locked != AttackOwner || !CanStartWeaponAction(fighters[0]))
+                return false;
+
+            Fighter opponent = fighters[Locked];
+            if (Phase(opponent) != AttackPhase.Windup) return false;
+
+            float distance = Distance(Locked);
+            if (distance > BowRules.AimDistance) return false;
+            int flightTicks = (int)Math.Ceiling(BowRules.EstimateFlightTime(distance) * StepsPerSecond);
+            int windupTicksLeft = opponent.Moves[opponent.Segment].Windup - (Tick - opponent.AttackStart);
+            return windupTicksLeft > BowRules.Shot.Windup + 1 + flightTicks;
+        }
+
         public bool IsHoldingFinish => finishHoldTarget != 0;
         public float FinishHoldProgress => IsHoldingFinish ? (Tick - finishHoldStarted) / (float)FinishHoldTicks : 0;
         private int PlayerDeflectWindow => adventureBalance?.PlayerDeflectTicks ?? CombatRules.DeflectTicks;
@@ -517,14 +549,14 @@ namespace Test.Application.Combat
         {
             if ((pressed & CombatButtons.AttackPressed) != 0)
             {
-                finishHoldTarget = CanStartFinish(player) ? FindFinish() : 0;
+                finishHoldTarget = CanStartSwordAction(player) ? FindFinish() : 0;
                 if (finishHoldTarget == 0) return pressed | CombatButtons.Attack;
                 finishHoldStarted = Tick;
                 pending &= ~CombatButtons.Attack;
             }
 
             if (finishHoldTarget == 0) return pressed;
-            if (!CanStartFinish(player) || !IsFinishTarget(finishHoldTarget) ||
+            if (!CanStartSwordAction(player) || !IsFinishTarget(finishHoldTarget) ||
                 ((pressed | pending) & (CombatButtons.Dodge | CombatButtons.Attack | CombatButtons.Finish)) != 0)
             {
                 finishHoldTarget = 0;
@@ -543,7 +575,9 @@ namespace Test.Application.Combat
             return pressed;
         }
 
-        private bool CanStartFinish(Fighter player) => Weapon == PlayerWeapon.Sword && player.Moves == null &&
+        private bool CanStartSwordAction(Fighter player) => Weapon == PlayerWeapon.Sword && CanStartWeaponAction(player);
+
+        private bool CanStartWeaponAction(Fighter player) => player.Moves == null &&
             player.Life.Alive && !player.Life.Broken(Tick) && Tick >= player.DodgeUntil && Tick >= player.ActionUntil;
 
         private void Finish(Fighter player, int target)
@@ -568,7 +602,7 @@ namespace Test.Application.Combat
             {
                 if ((pending & CombatButtons.Finish) != 0)
                 {
-                    int target = CanStartFinish(player) ? FindFinish() : 0;
+                    int target = CanStartSwordAction(player) ? FindFinish() : 0;
                     if (target != 0) Finish(player, target);
                     pending &= ~CombatButtons.Finish;
                 }

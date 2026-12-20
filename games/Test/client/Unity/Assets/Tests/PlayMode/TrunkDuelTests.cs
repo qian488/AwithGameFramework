@@ -26,6 +26,192 @@ namespace Test.Client.Tests
         private ShowcaseHub campaignHub;
 
         [UnityTest]
+        public IEnumerator CampaignComparesTwoUnlockedSquadsWhenNoRelicDraftIsPending()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-squad-comparison-" + Guid.NewGuid().ToString("N"));
+            yield return Await(SeedChapterTwoBossReadyAsync(campaignData));
+            var seed = TrunkDuelCampaignSession.LoadOrCreateAsync(campaignData);
+            yield return Await(seed);
+            Assert.That(seed.Result.TryUnlockHero(109, out _), Is.True);
+            Assert.That(seed.Result.TryUnlockHero(110, out _), Is.True);
+            yield return Await(seed.Result.SaveAsync());
+
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Chapter 2"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 2-4"));
+            Click(Find<Button>(duel, "Challenge 2-4"));
+            Click(Find<Button>(duel, "Summon"));
+            Click(Find<Button>(duel, "Summon"));
+            var lost = duel.Match;
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Defeat"));
+
+            Button compare = Find<Button>(duel, "M001 Compare Squad");
+            Click(compare);
+            yield return Await(WaitForControl<Button>(duel, "M001 Squad Option 2"));
+            Assert.That(Find<Text>(duel, "M001 Squad Comparison Context").text, Does.Contain("Projected defeat"));
+            StringAssert.Contains("Vex Railshot (Marksman)", Caption(Find<Button>(duel, "M001 Squad Option 1")));
+            StringAssert.Contains("50% squad HP", Caption(Find<Button>(duel, "M001 Squad Option 1")));
+            Button vanguard = Find<Button>(duel, "M001 Squad Option 2");
+            StringAssert.Contains("Kael Voltguard (Vanguard)", Caption(vanguard));
+            StringAssert.Contains("47% squad HP", Caption(vanguard));
+            Assert.That(duel.Match, Is.SameAs(lost));
+            Click(vanguard);
+            Assert.That(duel.Match, Is.Not.SameAs(lost));
+            Assert.That(duel.Match.Player.Food, Is.Zero);
+            Assert.That(duel.Match.Player.Cells.Any(piece => piece?.HeroId == 109), Is.True);
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Victory"));
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain("47% squad HP"));
+
+            Click(Find<Button>(duel, "Return to Showcase"));
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            var reopened = TrunkDuelCampaignSession.LoadOrCreateAsync(campaignData);
+            yield return Await(reopened);
+            Assert.That(reopened.Result.ActiveDeckHeroIds, Contains.Item(109));
+            Assert.That(reopened.Result.ActiveDeckHeroIds.Contains(116), Is.False);
+            Assert.That(reopened.Result.HighestClearedStage, Is.EqualTo(8));
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignComparesPendingRelicsAndDraftsOneForTheEclipseRetry()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-relic-comparison-" + Guid.NewGuid().ToString("N"));
+            yield return Await(SeedEclipseReadyAsync(campaignData));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Tab Relics"));
+            yield return Await(WaitForControl<Button>(duel, "RollDraft"));
+            Click(Find<Button>(duel, "RollDraft"));
+            yield return Await(WaitForControl<Button>(duel, "Pick_relic_sovereign_banner"));
+            Click(Find<Button>(duel, "Tab Campaign"));
+            yield return Await(WaitForControl<Button>(duel, "Chapter 4"));
+            Click(Find<Button>(duel, "Chapter 4"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 4-4"));
+            Click(Find<Button>(duel, "Challenge 4-4"));
+            Click(Find<Button>(duel, "Summon"));
+            Click(Find<Button>(duel, "Summon"));
+            DuelSession lost = duel.Match;
+            var formation = lost.Player.Cells.ToArray();
+            int food = lost.Player.Food;
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Defeat"));
+
+            Click(Find<Button>(duel, "M001 Compare Relics"));
+            yield return Await(WaitForControl<Button>(duel, "Pick_relic_sovereign_banner"));
+            string Projection(string id) => Find<RectTransform>(duel, "Draft_" + id)
+                .GetComponentsInChildren<Text>().Single(label => label.name == "PowerDelta").text;
+            Assert.That(Projection("relic_amber_lens"), Does.Contain("Projected defeat"));
+            Assert.That(Projection("relic_sovereign_banner"), Is.EqualTo("Projected victory · 10% squad HP"));
+            Assert.That(Projection("relic_feather_pin"), Does.Contain("Projected defeat"));
+            Assert.That(Find<Button>(duel, "ClearRunRelics").interactable, Is.False);
+
+            var equipped = TrunkDuelCampaignSession.LoadOrCreateAsync(campaignData);
+            yield return Await(equipped);
+            Assert.That(equipped.Result.EquippedRelicIds, Is.EqualTo(new[] { 206, 217 }));
+            Button relic = Find<Button>(duel, "Pick_relic_sovereign_banner");
+            Assert.That(Caption(relic), Is.EqualTo("Draft & Retry"));
+            Click(relic);
+            Assert.That(duel.Match, Is.Not.SameAs(lost));
+            Assert.That(duel.Match.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(duel.Match.Player.Cells, Is.EqualTo(formation));
+            Assert.That(duel.Match.Player.Food, Is.EqualTo(food));
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Victory"));
+            Assert.That(Find<Text>(duel, "M001 Competitive Result").text, Does.Contain("10% squad HP"));
+
+            Click(Find<Button>(duel, "Return to Showcase"));
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            var reopened = TrunkDuelCampaignSession.LoadOrCreateAsync(campaignData);
+            yield return Await(reopened);
+            Assert.That(reopened.Result.EquippedRelicIds, Is.EqualTo(new[] { 206, 217, 223 }));
+            Assert.That(reopened.Result.DraftRound, Is.EqualTo(3));
+            Assert.That(reopened.Result.HighestClearedStage, Is.EqualTo(16));
+        }
+
+        [UnityTest]
+        public IEnumerator CampaignDefeatOffersAProjectedMoveThatCanWinTheRetry()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-formation-advice-" + Guid.NewGuid().ToString("N"));
+            yield return Await(SeedChapterTwoBossReadyAsync(campaignData));
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 1-1"));
+            Click(Find<Button>(duel, "Chapter 2"));
+            yield return Await(WaitForControl<Button>(duel, "Challenge 2-4"));
+            Click(Find<Button>(duel, "Challenge 2-4"));
+            Click(Find<Button>(duel, "Summon"));
+            Click(Find<Button>(duel, "Summon"));
+            var original = duel.Match.Player.Cells.ToArray();
+            int food = duel.Match.Player.Food;
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Defeat"));
+
+            Click(Find<Button>(duel, "Restart"));
+            Assert.That(duel.Match.Player.Cells, Is.EqualTo(original));
+            Button advice = Find<Button>(duel, "M001 Formation Advice");
+            Assert.That(EventSystem.current.currentSelectedGameObject, Is.SameAs(advice.gameObject));
+            Click(advice);
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() => Caption(advice) == "Apply Suggested Move", "projected formation move"));
+            Assert.That(Find<Text>(duel, "Action feedback").text, Does.Contain("Projected victory"));
+            Assert.That(Find<RectTransform>(duel, "M001 Move From").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Find<RectTransform>(duel, "M001 Move To").gameObject.activeInHierarchy, Is.True);
+            Assert.That(duel.Match.Player.Cells, Is.EqualTo(original));
+
+            int source = Enumerable.Range(0, original.Length).First(i => original[i] != null);
+            int empty = Array.FindIndex(original, piece => piece == null);
+            DragMerge(duel, source, empty, Array.Empty<int>());
+            Assert.That(Caption(advice), Is.EqualTo("Suggest Move"));
+            Assert.That(duel.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<RectTransform>())
+                .Any(rect => rect.name == "M001 Move To"), Is.False);
+            DragMerge(duel, empty, source, Array.Empty<int>());
+            Assert.That(duel.Match.Player.Cells, Is.EqualTo(original));
+
+            Click(advice);
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() => Caption(advice) == "Apply Suggested Move", "recalculated formation move"));
+            Click(advice);
+            var updated = duel.Match.Player.Cells;
+            Assert.That(updated.Where(piece => piece != null), Is.EquivalentTo(original.Where(piece => piece != null)));
+            int changed = Enumerable.Range(0, original.Length).Count(i => !ReferenceEquals(updated[i], original[i]));
+            Assert.That(changed, Is.EqualTo(2));
+            Assert.That(duel.Match.Player.Food, Is.EqualTo(food));
+
+            yield return PlayMatch(duel, prepareBoard: false);
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Victory"));
+        }
+
+        [UnityTest]
         public IEnumerator CampaignDeploysOnTheLiveBoardAndSavesAfterVictory()
         {
             campaignData = Path.Combine(Path.GetTempPath(), "trunk-campaign-" + Guid.NewGuid().ToString("N"));
@@ -941,6 +1127,32 @@ namespace Test.Client.Tests
                 session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 26);
             }
 
+            await session.SaveAsync();
+        }
+
+        private static async Task SeedChapterTwoBossReadyAsync(string saveDirectory)
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(saveDirectory);
+            for (int stage = 1; stage <= 7; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 26);
+                if (stage == 4)
+                    Assert.That(session.TryPickDraftRelic(206, out _), Is.True, "Runic Chalk");
+            }
+            await session.SaveAsync();
+        }
+
+        private static async Task SeedEclipseReadyAsync(string saveDirectory)
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(saveDirectory);
+            for (int stage = 1; stage < 16; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 10);
+                if (stage == 4) Assert.That(session.TryPickDraftRelic(206, out _), Is.True);
+                if (stage == 8) Assert.That(session.TryPickDraftRelic(217, out _), Is.True);
+            }
+            foreach (int heroId in new[] { 101, 102, 105 })
+                Assert.That(session.TryPromoteHeroStar(heroId), Is.True);
             await session.SaveAsync();
         }
 

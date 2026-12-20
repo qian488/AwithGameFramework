@@ -8,6 +8,7 @@ namespace Test.Application.BBads.Session
     public static class BBadsCampaignWaves
     {
         public const float WaveSeconds = 16f;
+        public const float BossOvertimeSeconds = 20f;
 
         private const float FirstFormationTime = 12f;
         private const float ReinforcementDelay = 2f;

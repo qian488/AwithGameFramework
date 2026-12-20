@@ -9,7 +9,7 @@
 | **L1 · 无头画像机器人压测** | `AwithGameFrame.Gameplay.Diagnostics.PersonaPlaytestRunner` + `PlaytestBalanceGate` | 数值失衡、难度断层、经济死局、软锁；1 秒内跑完上百局全战役 | 每次改规则/数值/AI 时必跑 |
 | **L2 · 可量化手感遥测断言** | `AwithGameFrame.Gameplay.Diagnostics.GameFeelTelemetryMonitor` + `AwithGameFrame.Unity.Diagnostics.UnityGameFeelProbe` | 输入延迟、敌人前摇预警时间窗、3D 镜头穿墙/抽搐、帧时 P95、音频并发爆音 | 每次改动作/镜头/音频/UI 时跑 |
 | **L3 · 真实 Player 视觉与防死锁检查** | `com.awithgameframe.unity.verification` + Player 离屏截图与多模态评审 | 真实引擎 Raycast/物理死锁、洋红 Shader、文字重叠截断、跨场景资源泄漏 | 里程碑收口或 UI 改动时跑 |
-| **L4 · 一分钟试玩摘要包** | [playtest.ps1](../../tools/playtest.ps1) 输出 `artifacts/PlaytestDigest/latest.md` | 把小时级人工试玩压缩为 1 分钟数据/截图速览，人类只在品味决策或红线告警时介入 | 自动聚合生成 |
+| **L4 · 一分钟试玩摘要包** | [playtest.ps1](../../tools/playtest.ps1) 输出 `artifacts/PlaytestDigest/latest.md` | 汇总自动测试的关卡进度、手感测量与门禁结果 | 自动聚合生成 |
 
 ## 核心 API
 
@@ -48,9 +48,10 @@ powershell -File tools/playtest.ps1 -Name Test
 powershell -File tools/playtest.ps1 -Name Test -WithUnity -EditorPath '<Unity.exe>'
 ```
 
-## 人类何时介入
+## 读报告与试玩验收
 
-- 常规功能/数值/表现迭代：**零人工试玩阻塞**，由 L1–L3 自动化门禁与 Agent 自检闭环推进。
-- 仅在以下两种情况通知人类开发者：
-  1. 某条平衡或手感红线反复触发且涉及核心设计取舍；
-  2. 完成大里程碑，开发者只需花 1 分钟浏览 `artifacts/PlaytestDigest/latest.md` 或按兴趣抽查 5 分钟体验品味。
+常规迭代用 L1–L3 回归。画像 `PASS` 代表满足该画像的门槛。Test 报告同时给出新手通过首章或首关的局数和通关进度分布，方便追查下一次卡点。
+
+Test 的 `l1-persona-summary.json` 包含每局种子、已通过关卡数、停止原因与规则指标。对照同一批种子的结果可以复查停在哪个关卡，Rain Pass 的记录还区分庭院和首领战。
+
+里程碑验收用真人试玩判断首局能否独立上手、实体设备手感和有效游玩时长。记录版本、停留关卡、玩家选择与重试结果，模拟秒数用于复跑对照。

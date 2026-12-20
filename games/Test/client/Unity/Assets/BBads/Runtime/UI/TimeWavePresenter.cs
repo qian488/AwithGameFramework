@@ -86,7 +86,9 @@ namespace BBads.UI
             if (scenarioChanged)
                 lastScenario = scenario;
 
-            float duration = Mathf.Max(0.001f, scenario.Duration);
+            float duration = Mathf.Max(0.001f, scenario.CampaignWaveCount > 0
+                ? scenario.CampaignWaveDuration
+                : scenario.Duration);
             float overallProgress = Mathf.Clamp01(scenarioRunner.Elapsed / duration);
             int campaignWaves = scenario.CampaignWaveCount;
             int totalWaves = campaignWaves > 0 ? campaignWaves : waveCount;
@@ -136,7 +138,7 @@ namespace BBads.UI
             if (calloutBanner == null || calloutLabel == null || calloutBackground == null)
                 return;
 
-            bool isBossEmphasis = isFinalWave || (isBossStage && wave >= totalWaves);
+            bool isBossEmphasis = isFinalWave && isBossStage;
             calloutBossMode = isBossEmphasis;
             calloutElapsed = 0f;
             calloutDuration = isBossEmphasis ? 2.25f : 1.35f;
@@ -144,8 +146,8 @@ namespace BBads.UI
             {
                 string bossName = isBossStage ? FormatBossName(bossUnitId) : string.Empty;
                 calloutLabel.text = string.IsNullOrEmpty(bossName)
-                    ? "BOSS WAVE — HOLD THE LINE!"
-                    : $"BOSS WAVE · {bossName.ToUpperInvariant()} — HOLD THE LINE!";
+                    ? "BOSS WAVE — DEFEAT THE BOSS!"
+                    : $"BOSS WAVE · {bossName.ToUpperInvariant()}";
                 calloutLabel.color = BossLabelColor;
                 calloutBackground.color = BossBackgroundColor;
             }

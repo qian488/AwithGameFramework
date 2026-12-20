@@ -427,6 +427,9 @@ namespace Test.Application.Combat
             return bossKills.TryGetValue(region, out var record) ? record : null;
         }
 
+        public bool IsFirstClearPending(AdventureRegionId region) =>
+            CurrentRegion == region && GetBossKillRecord(region) == null;
+
         public WeaponTechniqueSpec GetEquippedTechnique(PlayerWeapon weapon)
         {
             string id = weapon == PlayerWeapon.Bow ? EquippedBowTechnique : EquippedSwordTechnique;

@@ -72,6 +72,7 @@ namespace BBads.Backpack
         public event Action<BackpackItemInstance> GridChanged;
         public event Action TrayChanged;
         public event Action GridLayoutChanged;
+        internal event Action RuntimeReset;
         public event Action<string, Vector2> SummonRequested;
         public event Action<BackpackPlacementRequest> AutoPlacementRequested;
         public event Action<BackpackPlacementResult> PlacementCompleted;
@@ -150,6 +151,14 @@ namespace BBads.Backpack
                 if (def != null && def.type == ItemType.Fish && def.activationAmount > 0f && def.cooldown > 0f)
                     return true;
             }
+            return false;
+        }
+
+        internal bool HasConnectedCat()
+        {
+            foreach (BackpackItemInstance item in Model.Items.Values)
+                if (HasAdjacentActiveFish(item))
+                    return true;
             return false;
         }
 
@@ -543,6 +552,7 @@ namespace BBads.Backpack
             nextTrayId = 1;
             activeAutoPlacementTrayId = 0;
             ResetSummonPositions();
+            RuntimeReset?.Invoke();
             TrayChanged?.Invoke();
             GridLayoutChanged?.Invoke();
         }
@@ -571,7 +581,9 @@ namespace BBads.Backpack
             boundScenario = scenario;
         }
 
-        void HandleItemSpawn(ItemSpawnEvent spawnEvent)
+        void HandleItemSpawn(ItemSpawnEvent spawnEvent) => QueueScheduledItem(spawnEvent);
+
+        internal void QueueScheduledItem(ItemSpawnEvent spawnEvent)
         {
             if (spawnEvent == null || string.IsNullOrWhiteSpace(spawnEvent.itemId) || itemCatalog == null) return;
             if (!itemCatalog.TryGet(spawnEvent.itemId, out ItemDefinition definition)) return;

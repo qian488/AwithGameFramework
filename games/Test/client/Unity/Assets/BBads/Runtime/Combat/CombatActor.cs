@@ -26,6 +26,7 @@ namespace BBads.Combat
         CombatPresentationPool presentationPool;
         bool dying;
         bool attackLocked;
+        bool followingBossFocus;
         Vector2 lastDamageDirection;
         CombatBehaviorProfile activeProfile;
         EngagementIntent currentIntent;
@@ -96,6 +97,7 @@ namespace BBads.Combat
             separationForce = Vector2.zero;
             dying = false;
             attackLocked = false;
+            followingBossFocus = false;
             activeProfile = null;
             currentIntent = EngagementIntent.At(transform.position);
             behaviorRevisionSeen = world != null ? world.BehaviorRevision : -1;
@@ -166,7 +168,18 @@ namespace BBads.Combat
             attackCooldown = Mathf.Max(0f, attackCooldown - deltaTime);
             activeProfile = world.GetProfile(Camp);
             ITargetingStrategy targeting = activeProfile.Targeting;
-            if (ShouldSearchForTarget(targeting))
+            CombatActor boss = world.GetBossInAttackRange(this);
+            if (boss != null)
+            {
+                followingBossFocus = true;
+                SetTarget(boss);
+            }
+            else if (followingBossFocus)
+            {
+                followingBossFocus = false;
+                SetTarget(targeting.SelectTarget(this, world));
+            }
+            else if (ShouldSearchForTarget(targeting))
                 SetTarget(targeting.SelectTarget(this, world));
             else if (target == null || !target.IsAlive || target.Camp == Camp || !IsTargetInSearchRange())
             {

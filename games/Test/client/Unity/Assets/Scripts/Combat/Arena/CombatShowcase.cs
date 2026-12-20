@@ -42,6 +42,8 @@ namespace Test.Client.Combat
         private RainPassCombatUguiHud uguiHud;
         private bool adventureActive;
         private AdventureClearSummary adventureClear;
+        private bool encounterPlayerPostureBroke;
+        private bool marshalFollowUpHit;
         private Task adventureSave = Task.CompletedTask;
         private bool adventureSaveFailed;
         private Action returnToHub;
@@ -172,7 +174,30 @@ namespace Test.Client.Combat
         {
             uguiHud.Refresh(run, space, lens, Time.unscaledTime < noticeUntil ? notice : "", noticeColor, delta);
             uguiHud.RefreshEncounterMenu(run, adventureClear, !adventureSave.IsCompleted,
-                adventureSaveFailed, returnToHub != null);
+                adventureSaveFailed, returnToHub != null, AdventureRetryTip());
+        }
+
+        private bool IsFirstAdventureCourtyard => adventureActive && run.Encounter == Encounter.Courtyard &&
+            adventure.CurrentRegion == AdventureRegionId.CedarOutskirts &&
+            !adventure.IsRegionUnlocked(AdventureRegionId.MistwoodBridge);
+
+        private bool IsFirstSaltCauseway => adventureActive &&
+            adventure.IsFirstClearPending(AdventureRegionId.SaltCauseway);
+
+        private string AdventureRetryTip()
+        {
+            if (run.Status != RunStatus.Defeated || !(IsFirstAdventureCourtyard || IsFirstSaltCauseway)) return null;
+            if (marshalFollowUpHit)
+                return "The Marshal's follow-up caught you. Sidestep the thrust, then wait out the full combo before striking.";
+            if (encounterPlayerPostureBroke)
+                return "Your posture broke. As it fills, dodge a strike with Space / X to make room.";
+            if (adventure.HealingCharges == adventure.MaxHealingCharges)
+                return "You still had all your tonics. Step back and heal with Q / D-pad Up before your vitality runs out.";
+            if (IsFirstSaltCauseway)
+                return run.Encounter == Encounter.Courtyard
+                    ? "The lancers reach far ahead. Move across the spear line when a lancer winds up."
+                    : "Step across the Marshal's thrust. Stop and read the next windup before countering.";
+            return "Click the mouse wheel / right stick to lock one scout. Keep that scout in front of you and watch the windup.";
         }
 
         private void OpenAdventureRegion(AdventureRegionId regionId)
@@ -1017,6 +1042,8 @@ namespace Test.Client.Combat
             stickCycleLatched = false;
             feedback.Reset();
             noticeUntil = 0;
+            encounterPlayerPostureBroke = false;
+            marshalFollowUpHit = false;
             effects.Reset();
             audio.Reset(run);
             for (int actor = 0; actor < run.Count; actor++)
@@ -1044,6 +1071,14 @@ namespace Test.Client.Combat
         private void ReceiveCue(CombatCue cue)
         {
             if (adventureActive && run.PracticeStage == AdventurePracticeStage.None) adventure.NotifyCombatCue(cue);
+            if (cue.Target == 0)
+            {
+                if (cue.Result == ContactResult.Break && (IsFirstAdventureCourtyard || IsFirstSaltCauseway))
+                    encounterPlayerPostureBroke = true;
+                if ((cue.Result is ContactResult.Hit or ContactResult.Break or ContactResult.Fall) &&
+                    run.Encounter == Encounter.Gate && IsFirstSaltCauseway && run.View(cue.Attacker).ComboStep > 1)
+                    marshalFollowUpHit = true;
+            }
             if (cue.Result == ContactResult.Fall || cue.Result == ContactResult.Finish)
                 space.Fighter(cue.Target).Controller.enabled = false;
             space.TriggerHitFlash(cue);
@@ -1052,6 +1087,8 @@ namespace Test.Client.Combat
 
             bool deflect = cue.Result == ContactResult.Deflect;
             bool bowInterrupt = cue.IsArrow && cue.Attacker == 0 && run.LastContactWasBowInterrupt;
+            bool cinderWindupHit = bowInterrupt && adventureActive && run.Encounter == Encounter.Gate &&
+                adventure.IsFirstClearPending(AdventureRegionId.EmberFoundry) && cue.Target == 1;
             bool playerTarget = cue.Target == 0;
             bool perfectDodge = cue.Result == ContactResult.Dodge && playerTarget && run.PracticeStage == AdventurePracticeStage.None;
             bool shadowStepCounter = cue.Attacker == 0 && !cue.IsArrow && run.LastContactWasPerfectDodgeCounter;
@@ -1082,7 +1119,13 @@ namespace Test.Client.Combat
             }
 
             bool streakDeflect = deflect && playerTarget && run.RunDeflectStreak >= 2;
-            notice = bowInterrupt ? "BOW INTERRUPT!"
+            notice = cinderWindupHit ? cue.Result switch
+                {
+                    ContactResult.Break => "POSTURE BROKEN · HAMMER STOPPED",
+                    ContactResult.Fall => "CINDER SMITH DEFEATED",
+                    _ => "POSTURE BONUS · HAMMER STILL COMING"
+                }
+                : bowInterrupt ? "BOW INTERRUPT!"
                 : shadowStepCounter ? (cue.Result == ContactResult.Break ? "SHADOW STEP · POSTURE BROKEN!" : "SHADOW STEP!")
                 : perfectDodge ? "PERFECT DODGE! · SHADOW STEP"
                 : streakDeflect

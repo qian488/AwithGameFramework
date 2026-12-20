@@ -1,10 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Numerics;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using AwithGameFrame.Gameplay.Diagnostics;
 using NUnit.Framework;
@@ -21,11 +21,18 @@ namespace Test.Application.Tests
     public sealed class BoutiquePersonaPlaytestTests
     {
         private static readonly List<PersonaPlaytestReport> CollectedReports = new List<PersonaPlaytestReport>();
+        private static readonly Dictionary<(string Scenario, PlaytestPersonaKind Persona), List<TrialEvidence>> CollectedTrials =
+            new Dictionary<(string, PlaytestPersonaKind), List<TrialEvidence>>();
+
+        private sealed record TrialEvidence(
+            int Seed, int ClearedCheckpoints, bool Cleared, bool SoftLocked, double SimulatedSeconds,
+            int Decisions, string FailureReason, IReadOnlyDictionary<string, double> Metrics);
 
         [OneTimeSetUp]
         public void ClearCollectedReports()
         {
             CollectedReports.Clear();
+            CollectedTrials.Clear();
         }
 
         [OneTimeTearDown]
@@ -36,55 +43,91 @@ namespace Test.Application.Tests
                 return;
 
             Directory.CreateDirectory(digestDir);
-            string markdown = PersonaPlaytestRunner.FormatMarkdownSummary(CollectedReports);
-            File.WriteAllText(Path.Combine(digestDir, "l1-persona-summary.md"), markdown, Encoding.UTF8);
-
-            var sb = new StringBuilder();
-            sb.AppendLine("{");
-            sb.AppendLine("  \"reports\": [");
-            for (int i = 0; i < CollectedReports.Count; i++)
+            var reports = CollectedReports.Select(report =>
             {
-                PersonaPlaytestReport r = CollectedReports[i];
-                sb.AppendFormat(
-                    CultureInfo.InvariantCulture,
-                    "    {{ \"scenario\": \"{0}\", \"persona\": \"{1}\", \"trials\": {2}, \"winRate\": {3:F4}, \"softLockRate\": {4:F4}, \"avgSeconds\": {5:F2}, \"p95Seconds\": {6:F2}, \"avgDecisions\": {7:F2}, \"passed\": {8} }}{9}",
-                    r.ScenarioId,
-                    r.Persona,
-                    r.TrialCount,
-                    r.WinRate,
-                    r.SoftLockRate,
-                    r.AverageSimulatedSeconds,
-                    r.P95SimulatedSeconds,
-                    r.AverageDecisions,
-                    r.Passed ? "true" : "false",
-                    i + 1 < CollectedReports.Count ? "," : string.Empty);
-                sb.AppendLine();
+                var trials = CollectedTrials[(report.ScenarioId, report.Persona)];
+                var counts = new SortedDictionary<int, int>(
+                    trials.GroupBy(trial => trial.ClearedCheckpoints).ToDictionary(group => group.Key, group => group.Count()));
+                return new
+                {
+                    scenario = report.ScenarioId,
+                    persona = report.Persona.ToString(),
+                    trials = report.TrialCount,
+                    winRate = report.WinRate,
+                    softLockRate = report.SoftLockRate,
+                    avgSeconds = report.AverageSimulatedSeconds,
+                    p95Seconds = report.P95SimulatedSeconds,
+                    avgDecisions = report.AverageDecisions,
+                    passed = report.Passed,
+                    firstClearCount = report.TrialCount - counts.GetValueOrDefault(0),
+                    trialsByClearedCheckpoints = counts,
+                    trialEvidence = trials
+                };
+            }).ToArray();
+
+            var markdown = new StringBuilder(PersonaPlaytestRunner.FormatMarkdownSummary(CollectedReports));
+            markdown.AppendLine();
+            markdown.AppendLine("### First checkpoint and progress distribution");
+            markdown.AppendLine();
+            markdown.AppendLine("The first checkpoint is Chapter 1 for Rain Pass and Stage 1 for BBads and M001. The distribution shows cleared checkpoints → trial count.");
+            markdown.AppendLine();
+            markdown.AppendLine("| Scenario | Persona | First checkpoint | Cleared checkpoints → trials |");
+            markdown.AppendLine("| --- | --- | ---: | --- |");
+            foreach (var report in reports.OrderBy(report => report.scenario, StringComparer.Ordinal))
+            {
+                string distribution = string.Join(", ", report.trialsByClearedCheckpoints.Select(
+                    pair => FormattableString.Invariant($"{pair.Key} → {pair.Value}")));
+                markdown.AppendLine(FormattableString.Invariant(
+                    $"| {report.scenario} | {report.persona} | {report.firstClearCount}/{report.trials} | {distribution} |"));
             }
-            sb.AppendLine("  ]");
-            sb.AppendLine("}");
-            File.WriteAllText(Path.Combine(digestDir, "l1-persona-summary.json"), sb.ToString(), Encoding.UTF8);
+            markdown.AppendLine();
+            markdown.AppendLine("The JSON companion includes each trial's seed, stopping reason and scenario metrics.");
+            File.WriteAllText(Path.Combine(digestDir, "l1-persona-summary.md"), markdown.ToString(), Encoding.UTF8);
+            File.WriteAllText(Path.Combine(digestDir, "l1-persona-summary.json"),
+                JsonSerializer.Serialize(new { reports }, new JsonSerializerOptions
+                {
+                    PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+                    WriteIndented = true
+                }), Encoding.UTF8);
+        }
+
+        private static PersonaPlaytestReport RunScenario(string scenario, PlaytestPersonaKind persona, int trialCount, int baseSeed,
+            Func<int, PlaytestTrialResult> executeTrial, PlaytestBalanceGate gate, string progressMetric = "stagesCleared")
+        {
+            var trials = new List<TrialEvidence>(trialCount);
+            CollectedTrials.Add((scenario, persona), trials);
+            return PersonaPlaytestRunner.Run(scenario, persona, trialCount, baseSeed, seed =>
+            {
+                PlaytestTrialResult result = executeTrial(seed);
+                trials.Add(new TrialEvidence(result.Seed, (int)result.Metrics[progressMetric],
+                    result.Cleared, result.SoftLocked, result.SimulatedSeconds, result.DecisionsCount,
+                    result.FailureReason, result.Metrics));
+                return result;
+            }, gate);
         }
 
         [Test]
         public void RainPassPersonaBotsValidateSixChapterProgressionAndZeroSoftLocks()
         {
-            PersonaPlaytestReport novice = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport novice = RunScenario(
                 "RainPass-6Ch",
                 PlaytestPersonaKind.Novice,
                 trialCount: 6,
                 baseSeed: 101,
                 seed => RunRainPassCampaignTrial(seed, PlaytestPersonaKind.Novice),
-                new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 1.0, maxSoftLockRate: 0.0, minAverageSimulatedSeconds: 15.0));
+                new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 1.0, maxSoftLockRate: 0.0, minAverageSimulatedSeconds: 15.0),
+                progressMetric: "chaptersCleared");
 
-            PersonaPlaytestReport standard = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport standard = RunScenario(
                 "RainPass-6Ch",
                 PlaytestPersonaKind.Standard,
                 trialCount: 8,
                 baseSeed: 202,
                 seed => RunRainPassCampaignTrial(seed, PlaytestPersonaKind.Standard),
-                new PlaytestBalanceGate(minWinRate: 0.75, maxWinRate: 1.0, maxSoftLockRate: 0.0, minAverageSimulatedSeconds: 30.0));
+                new PlaytestBalanceGate(minWinRate: 0.75, maxWinRate: 1.0, maxSoftLockRate: 0.0, minAverageSimulatedSeconds: 30.0),
+                progressMetric: "chaptersCleared");
 
-            PersonaPlaytestReport optimal = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport optimal = RunScenario(
                 "RainPass-6Ch",
                 PlaytestPersonaKind.Optimal,
                 trialCount: 8,
@@ -95,15 +138,17 @@ namespace Test.Application.Tests
                     maxWinRate: 1.0,
                     maxSoftLockRate: 0.0,
                     minAverageSimulatedSeconds: 20.0,
-                    minMetricAverages: new Dictionary<string, double> { ["deflects"] = 6.0, ["chaptersCleared"] = 6.0 }));
+                    minMetricAverages: new Dictionary<string, double> { ["deflects"] = 6.0, ["chaptersCleared"] = 6.0 }),
+                progressMetric: "chaptersCleared");
 
-            PersonaPlaytestReport fuzzer = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport fuzzer = RunScenario(
                 "RainPass-6Ch",
                 PlaytestPersonaKind.Fuzzer,
                 trialCount: 6,
                 baseSeed: 404,
                 seed => RunRainPassCampaignTrial(seed, PlaytestPersonaKind.Fuzzer),
-                new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 1.0, maxSoftLockRate: 0.0));
+                new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 1.0, maxSoftLockRate: 0.0),
+                progressMetric: "chaptersCleared");
 
             CollectedReports.AddRange(new[] { novice, standard, optimal, fuzzer });
 
@@ -118,7 +163,7 @@ namespace Test.Application.Tests
         [Test]
         public void BBadsPersonaBotsValidateFifteenStageEconomyAndMonotonicProgression()
         {
-            PersonaPlaytestReport novice = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport novice = RunScenario(
                 "BBads-15Stg",
                 PlaytestPersonaKind.Novice,
                 trialCount: 15,
@@ -126,7 +171,7 @@ namespace Test.Application.Tests
                 seed => RunBBadsCampaignTrial(seed, PlaytestPersonaKind.Novice),
                 new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 0.90, maxSoftLockRate: 0.0));
 
-            PersonaPlaytestReport standard = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport standard = RunScenario(
                 "BBads-15Stg",
                 PlaytestPersonaKind.Standard,
                 trialCount: 20,
@@ -138,7 +183,7 @@ namespace Test.Application.Tests
                     maxSoftLockRate: 0.0,
                     minMetricAverages: new Dictionary<string, double> { ["stagesCleared"] = 10.0 }));
 
-            PersonaPlaytestReport optimal = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport optimal = RunScenario(
                 "BBads-15Stg",
                 PlaytestPersonaKind.Optimal,
                 trialCount: 20,
@@ -150,7 +195,7 @@ namespace Test.Application.Tests
                     maxSoftLockRate: 0.0,
                     minMetricAverages: new Dictionary<string, double> { ["stagesCleared"] = 14.0, ["activeSynergies"] = 1.5 }));
 
-            PersonaPlaytestReport fuzzer = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport fuzzer = RunScenario(
                 "BBads-15Stg",
                 PlaytestPersonaKind.Fuzzer,
                 trialCount: 15,
@@ -173,7 +218,7 @@ namespace Test.Application.Tests
         {
             DuelRules layout = await DuelCatalog.LoadAsync();
 
-            PersonaPlaytestReport novice = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport novice = RunScenario(
                 "M001-16Stg",
                 PlaytestPersonaKind.Novice,
                 trialCount: 6,
@@ -181,7 +226,7 @@ namespace Test.Application.Tests
                 seed => RunM001CampaignTrial(seed, PlaytestPersonaKind.Novice, layout),
                 new PlaytestBalanceGate(minWinRate: 0.0, maxWinRate: 1.0, maxSoftLockRate: 0.0));
 
-            PersonaPlaytestReport standard = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport standard = RunScenario(
                 "M001-16Stg",
                 PlaytestPersonaKind.Standard,
                 trialCount: 8,
@@ -193,7 +238,7 @@ namespace Test.Application.Tests
                     maxSoftLockRate: 0.0,
                     minMetricAverages: new Dictionary<string, double> { ["stagesCleared"] = 10.0 }));
 
-            PersonaPlaytestReport optimal = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport optimal = RunScenario(
                 "M001-16Stg",
                 PlaytestPersonaKind.Optimal,
                 trialCount: 8,
@@ -205,7 +250,7 @@ namespace Test.Application.Tests
                     maxSoftLockRate: 0.0,
                     minMetricAverages: new Dictionary<string, double> { ["stagesCleared"] = 15.0, ["activeSynergies"] = 3.0 }));
 
-            PersonaPlaytestReport fuzzer = PersonaPlaytestRunner.Run(
+            PersonaPlaytestReport fuzzer = RunScenario(
                 "M001-16Stg",
                 PlaytestPersonaKind.Fuzzer,
                 trialCount: 6,
@@ -414,7 +459,7 @@ namespace Test.Application.Tests
                 }
                 else if (run.Status == RunStatus.Defeated)
                 {
-                    failureReason = "Defeated in " + region.Name;
+                    failureReason = $"Defeated in {region.Name} ({run.Encounter})";
                     break;
                 }
                 else

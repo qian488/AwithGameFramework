@@ -10,6 +10,7 @@ using AwithGameFrame.Unity.Audio;
 using AwithGameFrame.Unity.Presentation;
 using BBads.Backpack;
 using BBads.Combat;
+using BBads.Data;
 using BBads.Timeline;
 using Test.Application.BBads;
 using Test.Domain.BBads;
@@ -102,6 +103,18 @@ namespace BBads.UI
         private Button sellReserveButton;
         private Text sellReserveLabel;
         private Button deployStageButton;
+        private Button arrangeStarterButton;
+        private Button bossFocusButton;
+        private Text bossFocusLabel;
+        private CombatActor campaignBoss;
+        private bool campaignBossDefeated;
+        private bool focusBoss;
+        private int displayedBossHealth = -1;
+        private int displayedBossSeconds = -1;
+        private RectTransform starterGuide;
+        private Text starterGuideText;
+        private Button startWavesButton;
+        private Text startWavesLabel;
         private Button saveButton;
         private Text saveButtonLabel;
         private Button placementModeButton;
@@ -118,6 +131,7 @@ namespace BBads.UI
         private CombatWorld liveCombatWorld;
         private CombatSpawner liveCombatSpawner;
         private bool isCampaignStageActive;
+        private bool arrangingStarterPair;
         private bool allowToastWhileCollapsed;
         private bool queueShopItems;
         private bool clearFinishedBattle;
@@ -263,6 +277,10 @@ namespace BBads.UI
             {
                 livePlayerBase.Destroyed += OnLivePlayerBaseDestroyed;
             }
+            if (liveBackpack != null)
+                liveBackpack.PlacementCompleted += OnStarterPlacementCompleted;
+            if (liveCombatSpawner != null)
+                liveCombatSpawner.ActorSpawned += OnLiveActorSpawned;
 
             if (initialized)
             {
@@ -272,6 +290,9 @@ namespace BBads.UI
 
         public void SetOverlayOpen(bool open)
         {
+            if (open && arrangingStarterPair)
+                return;
+
             EnsureInitialized(Session);
             IsOverlayOpen = open;
             if (open)
@@ -290,6 +311,7 @@ namespace BBads.UI
                 overlayPanel.SetActive(open);
             }
             UpdateToggleButtonBadge();
+            UpdateBossFocus();
             if (open)
             {
                 RefreshView();
@@ -506,6 +528,7 @@ namespace BBads.UI
             Session.Tick(effectDelta, notificationDelta);
             UpdateChargeHazard();
             UpdateToggleButtonBadge();
+            UpdateBossFocus();
         }
 
         private void OnDestroy()
@@ -609,12 +632,14 @@ namespace BBads.UI
 
             // Framed Stage Hazard Banner (top-right, showing all 5 hazards + countdown)
             BuildHazardBanner(safeRect);
+            BuildBossFocusButton(safeRect);
 
             // Toast Notification Banner (below BattleHUD, hidden when idle)
             BuildToastBanner(safeRect);
 
             // Post-Stage Result / Intermission Banner
             BuildPostStageBanner(safeRect);
+            BuildStarterGuide(safeRect);
 
             // Collapsible Main Overlay Panel (collapsed by default)
             BuildOverlayPanel(safeRect);
@@ -745,6 +770,41 @@ namespace BBads.UI
             postStageBanner.SetActive(false);
         }
 
+        private void BuildStarterGuide(RectTransform parent)
+        {
+            starterGuide = CreatePanelSection(parent, "StarterGuide", 56f);
+            starterGuide.anchorMin = new Vector2(0.5f, 1f);
+            starterGuide.anchorMax = new Vector2(0.5f, 1f);
+            starterGuide.pivot = new Vector2(0.5f, 1f);
+            var layout = starterGuide.gameObject.AddComponent<HorizontalLayoutGroup>();
+            layout.padding = new RectOffset(12, 12, 6, 6);
+            layout.spacing = 10f;
+            layout.childControlWidth = true;
+            layout.childControlHeight = true;
+            layout.childForceExpandHeight = true;
+            layout.childForceExpandWidth = false;
+
+            starterGuideText = CreateText(starterGuide, "StarterGuideText", string.Empty, Theme.CaptionFontSize,
+                TextAnchor.MiddleLeft, Theme.TextPrimary.ToColor());
+            starterGuideText.raycastTarget = false;
+            AddLayoutElement(starterGuideText.gameObject, flexibleWidth: 1f);
+            startWavesButton = CreateButton(starterGuide, "StartStarterWavesBtn", "Skip Layout",
+                OnStartStarterWavesClicked, out startWavesLabel);
+            AddLayoutElement(startWavesButton.gameObject, preferredWidth: 120f);
+            starterGuide.gameObject.SetActive(false);
+        }
+
+        private void BuildBossFocusButton(RectTransform parent)
+        {
+            bossFocusButton = CreateButton(parent, "BossFocusBtn", "Focus Boss", OnBossFocusClicked, out bossFocusLabel);
+            var rect = (RectTransform)bossFocusButton.transform;
+            rect.anchorMin = new Vector2(0.5f, 1f);
+            rect.anchorMax = rect.anchorMin;
+            rect.pivot = new Vector2(0.5f, 1f);
+            rect.sizeDelta = new Vector2(230f, 34f);
+            bossFocusButton.gameObject.SetActive(false);
+        }
+
         private void ApplyResponsiveLayout()
         {
             lastScreenWidth = Screen.width;
@@ -788,6 +848,15 @@ namespace BBads.UI
                 postStageBannerRect.sizeDelta = new Vector2(portrait ? 420f : 500f, 124f);
                 postStageBannerRect.anchoredPosition = new Vector2(0f, portrait ? -262f : -168f);
             }
+
+            if (starterGuide != null)
+            {
+                starterGuide.sizeDelta = new Vector2(portrait ? 420f : 526f, 56f);
+                starterGuide.anchoredPosition = new Vector2(0f, portrait ? -84f : -52f);
+            }
+
+            if (bossFocusButton != null)
+                ((RectTransform)bossFocusButton.transform).anchoredPosition = new Vector2(0f, portrait ? -84f : -52f);
 
             if (overlayWindowRect != null)
             {
@@ -946,6 +1015,10 @@ namespace BBads.UI
 
             deployStageButton = CreateButton(navRow, "DeployStageBtn", "Deploy Stage", OnDeployStageClicked, out _);
             AddLayoutElement(deployStageButton.gameObject, preferredWidth: 132f, preferredHeight: 34f);
+
+            arrangeStarterButton = CreateButton(navRow, "ArrangeStarterPairBtn", "Arrange Pair",
+                OnArrangeStarterPairClicked, out _);
+            AddLayoutElement(arrangeStarterButton.gameObject, preferredWidth: 152f, preferredHeight: 34f);
 
             stageInfoText = CreateText(box, "StageInfoText", string.Empty,
                 Math.Max(12, Theme.CaptionFontSize - 3), TextAnchor.MiddleLeft, Theme.TextPrimary.ToColor());
@@ -1227,7 +1300,8 @@ namespace BBads.UI
                 return;
             }
 
-            deployStageButton.interactable = CanChangeCampaign && !isCampaignStageActive;
+            deployStageButton.interactable = CanChangeCampaign && !isCampaignStageActive && !arrangingStarterPair;
+            arrangeStarterButton.gameObject.SetActive(CanArrangeStarterPair());
 
             BBadsStageDefinition stage = BBadsCampaignRules.GetStage(SelectedStageNumber);
             int stars = Session.GetStageStars(stage.StageNumber);
@@ -1243,6 +1317,12 @@ namespace BBads.UI
                 ? FormattableString.Invariant(
                     $"Hazard: {hazardName} (First {BBadsCampaignSession.StageHazardDurationSeconds:0}s: Fish charge {chargeAdjustment:+0.0%;-0.0%})")
                 : string.Format(CultureInfo.InvariantCulture, "Hazard: {0}", hazardName);
+            if (stage.Hazard == BBadsHazardKind.VenomSpore)
+            {
+                var (attack, health) = BBadsCampaignSession.GetVenomSporeAdjustments(stage);
+                hazardDetail = FormattableString.Invariant(
+                    $"Hazard: {hazardName} (First {BBadsCampaignSession.StageHazardDurationSeconds:0}s: ATK {attack:+0.0%;-0.0%}, HP {health:+0.0%;-0.0%})");
+            }
             string counterHint = BBadsCampaignRules.GetStageCounterHint(stage);
 
             stageInfoText.text = string.Format(
@@ -1361,7 +1441,9 @@ namespace BBads.UI
             {
                 string clearedName = BBadsCampaignRules.GetHazardDisplayName(Session.CurrentStage.Hazard);
                 accent = new Color(0.55f, 0.95f, 0.68f, 1f);
-                nextText = FormattableString.Invariant($"{clearedName} cleared · {rate:P1} cycle speed");
+                nextText = Session.CurrentStage.Hazard == BBadsHazardKind.VenomSpore
+                    ? clearedName + " cleared · New cats recover"
+                    : FormattableString.Invariant($"{clearedName} cleared · {rate:P1} cycle speed");
             }
             else
             {
@@ -1525,11 +1607,17 @@ namespace BBads.UI
             string recommendation = inShop
                 ? Session.EvaluateShopRecommendation(out recommendedOfferSlot)
                 : "Clear current wave to reopen shop.";
+            bool venomShop = inShop && SelectedStageNumber == Session.CurrentStageNumber &&
+                Session.CurrentStage.Hazard == BBadsHazardKind.VenomSpore;
+            if (venomShop)
+                recommendedOfferSlot = -1;
 
             if (shopRecommendationText != null)
             {
                 string nextSynergyGoal = inShop ? Session.FormatNextSynergyGoal() : string.Empty;
-                shopRecommendationText.text = string.IsNullOrEmpty(nextSynergyGoal)
+                shopRecommendationText.text = venomShop
+                    ? "<color=#7DFF9B>Vs. Venom:</color> [VENOM] offers show opening cat ATK, HP and armor. Refresh for more choices."
+                    : string.IsNullOrEmpty(nextSynergyGoal)
                     ? string.Format(
                         CultureInfo.InvariantCulture,
                         "<color=#FFE066>Advisor:</color> {0}",
@@ -1560,6 +1648,7 @@ namespace BBads.UI
                 BBadsShopItemDefinition def = BBadsCampaignRules.GetShopItem(offer.ItemId);
                 bool isRecommended = i == recommendedOfferSlot && !offer.IsPurchased;
                 bool isSynergyBreakpoint = !isRecommended && Session.OfferAdvancesSynergyBreakpoint(i);
+                var venomPreview = venomShop ? Session.PreviewVenomSporePurchase(i) : null;
                 if (card.CardBackground != null)
                 {
                     Color baseColor = GetOfferCardSurfaceColor(def.Rarity, offer.IsPurchased);
@@ -1569,11 +1658,13 @@ namespace BBads.UI
                 }
                 if (card.CardOutline != null)
                 {
-                    card.CardOutline.enabled = isRecommended;
+                    card.CardOutline.enabled = isRecommended || venomPreview.HasValue;
                 }
                 string rarityHex = GetRarityColorHex(def.Rarity);
                 string rarityTag = GetRarityLabel(def.Rarity);
-                string badgeTag = isRecommended
+                string badgeTag = venomPreview.HasValue
+                    ? " <color=#7DFF9B>[VENOM]</color>"
+                    : isRecommended
                     ? " <color=#FFE066>[REC]</color>"
                     : (isSynergyBreakpoint ? " <color=#7DFF9B>[SYN]</color>" : string.Empty);
                 card.TitleText.text = string.Format(
@@ -1585,7 +1676,10 @@ namespace BBads.UI
                     badgeTag);
 
                 if (card.StatsText != null)
-                    card.StatsText.text = FormatShopItemStats(def);
+                    card.StatsText.text = venomPreview.HasValue
+                        ? FormattableString.Invariant(
+                            $"ATK x{venomPreview.Value.AttackMultiplier:0.00}  HP x{venomPreview.Value.HealthMultiplier:0.00}  ARM {venomPreview.Value.Armor:0.#}")
+                        : FormatShopItemStats(def);
 
                 string mergeHint = BuildOfferMergeHint(def.Id);
                 string synergyPreview = BuildOfferSynergyPreview(def);
@@ -1905,9 +1999,22 @@ namespace BBads.UI
             }
         }
 
-        public bool DeploySelectedStage()
+        public bool DeploySelectedStage() => PrepareSelectedStage(arrangeOpeningPair: false);
+
+        private bool CanArrangeStarterPair() =>
+            CanChangeCampaign && !isCampaignStageActive && !arrangingStarterPair &&
+            liveBackpack != null && liveScenarioRunner != null &&
+            SelectedStageNumber == 1 && Session.HasClaimedWelcomeCrate && Session.GetStageStars(1) == 0;
+
+        private void OnArrangeStarterPairClicked()
         {
-            if (!CanChangeCampaign || isCampaignStageActive)
+            if (CanArrangeStarterPair())
+                PrepareSelectedStage(arrangeOpeningPair: true);
+        }
+
+        private bool PrepareSelectedStage(bool arrangeOpeningPair)
+        {
+            if (!CanChangeCampaign || isCampaignStageActive || arrangingStarterPair)
                 return false;
 
             EnsureInitialized(Session);
@@ -1931,25 +2038,74 @@ namespace BBads.UI
                 }
             }
 
-            if (liveScenarioRunner != null && !liveScenarioRunner.PrepareCampaignStage(Session.CurrentStage))
+            ItemSpawnEvent openingFish = null;
+            ItemSpawnEvent openingCat = null;
+            if (liveScenarioRunner != null && !liveScenarioRunner.PrepareCampaignStage(Session.CurrentStage,
+                    arrangeOpeningPair, out openingFish, out openingCat))
             {
                 PlaySound(UiCancelAudioKey);
                 return false;
             }
 
-            Session.BeginStageCombat();
             pendingAutoOpenDelay = -1f;
             HidePostStageBanner();
-            ApplyLiveBattleDeployment();
+            ApplyLiveBattleDeployment(arrangeOpeningPair);
+            SetOverlayOpen(false);
+            if (arrangeOpeningPair)
+            {
+                arrangingStarterPair = true;
+                liveBackpack.QueueScheduledItem(openingFish);
+                liveBackpack.QueueScheduledItem(openingCat);
+                toggleButton.interactable = false;
+                starterGuide.gameObject.SetActive(true);
+                RefreshStarterGuide();
+                PlaySound(UiConfirmAudioKey);
+                return true;
+            }
+
+            StartPreparedStage();
+            return true;
+        }
+
+        private void OnStarterPlacementCompleted(BackpackPlacementResult _)
+        {
+            if (arrangingStarterPair)
+                RefreshStarterGuide();
+        }
+
+        private void RefreshStarterGuide()
+        {
+            bool connected = liveBackpack.HasConnectedCat();
+            starterGuideText.text = connected
+                ? "Fish and cat connected. Fish feed the cat as soon as waves start."
+                : "Place a fish beside a cat. Skip uses normal deployment.";
+            startWavesLabel.text = connected ? "Start Waves" : "Skip Layout";
+        }
+
+        private void OnStartStarterWavesClicked()
+        {
+            if (!arrangingStarterPair || leavingBattle)
+                return;
+            arrangingStarterPair = false;
+            starterGuide.gameObject.SetActive(false);
+            toggleButton.interactable = true;
+            if (liveBackpack.HasConnectedCat())
+                StartPreparedStage();
+            else if (!DeploySelectedStage())
+                SetOverlayOpen(true);
+        }
+
+        private void StartPreparedStage()
+        {
+            Session.BeginStageCombat();
             isCampaignStageActive = true;
             UpdateChargeHazard();
+            liveScenarioRunner?.Play();
             TriggerAutoSave();
             PlaySound(UiConfirmAudioKey);
             StageDeployed?.Invoke(Session.CurrentStage);
-            SetOverlayOpen(false);
             allowToastWhileCollapsed = true;
             RefreshView();
-            return true;
         }
 
         private void OnToggleClicked()
@@ -2145,8 +2301,9 @@ namespace BBads.UI
 
         private void TriggerAutoSave() => _ = SaveProgressAsync();
 
-        private void ApplyLiveBattleDeployment()
+        private void ApplyLiveBattleDeployment(bool arrangeOpeningPair)
         {
+            ResetBossFocus();
             clearFinishedBattle = false;
             liveCombatSpawner?.ResetBattle();
             BBadsCombatStatsSnapshot snapshot = Session.GetEffectiveCombatSnapshot();
@@ -2162,11 +2319,10 @@ namespace BBads.UI
             liveBackpack?.ResetRuntime();
             grantedInventoryVersions.Clear();
 
-            GrantPurchasedItemsToLiveBackpack();
-            liveScenarioRunner?.Play();
+            GrantPurchasedItemsToLiveBackpack(queueForPreparation: arrangeOpeningPair);
         }
 
-        private int GrantPurchasedItemsToLiveBackpack(bool forcePlaceOnGrid = false)
+        private int GrantPurchasedItemsToLiveBackpack(bool forcePlaceOnGrid = false, bool queueForPreparation = false)
         {
             if (liveBackpack == null || Session == null)
             {
@@ -2190,7 +2346,8 @@ namespace BBads.UI
                 }
 
                 string liveItemId = ResolveLiveBackpackItemId(owned.ItemId, owned.EvolutionTier);
-                bool placed = (forcePlaceOnGrid || !queueShopItems) && liveBackpack.TryGrantBonusItem(liveItemId, out _);
+                bool placed = !queueForPreparation && (forcePlaceOnGrid || !queueShopItems) &&
+                    liveBackpack.TryGrantBonusItem(liveItemId, out _);
                 if (placed || liveBackpack.TryQueueBonusItem(liveItemId))
                 {
                     grantedInventoryVersions[owned.InstanceId] = owned.EvolutionTier;
@@ -2255,9 +2412,15 @@ namespace BBads.UI
             {
                 return;
             }
+            if (Session.CurrentStage.IsBossStage && !campaignBossDefeated)
+            {
+                FinishStageDefeat(bossEscaped: true);
+                return;
+            }
 
             isCampaignStageActive = false;
             clearFinishedBattle = true;
+            ResetBossFocus();
             BBadsStageDefinition clearedStage = Session.CurrentStage;
             float remainingHullRatio = livePlayerBase != null ? livePlayerBase.HealthRatio : 1f;
             int stars = BBadsCampaignRules.ComputeClearStars(clearedStage.StageNumber, remainingHullRatio);
@@ -2295,9 +2458,14 @@ namespace BBads.UI
             {
                 return;
             }
+            FinishStageDefeat(bossEscaped: false);
+        }
 
+        private void FinishStageDefeat(bool bossEscaped)
+        {
             isCampaignStageActive = false;
             clearFinishedBattle = true;
+            ResetBossFocus();
             BBadsStageDefinition failedStage = Session.CurrentStage;
             Session.CompleteStageDefeat();
             UpdateChargeHazard();
@@ -2305,12 +2473,93 @@ namespace BBads.UI
             PlaySound(UiCancelAudioKey);
             ShowPostStageBanner(
                 victory: false,
-                title: string.Format(CultureInfo.InvariantCulture, "Base Fallen at {0}", FormatStageLabel(failedStage)),
-                body: string.Format(CultureInfo.InvariantCulture, "Tip: {0}", BBadsCampaignRules.GetStageCounterHint(failedStage)),
+                title: bossEscaped ? "Boss Escaped" :
+                    string.Format(CultureInfo.InvariantCulture, "Base Fallen at {0}", FormatStageLabel(failedStage)),
+                body: bossEscaped ? "Focus cats in range to bring down the boss before time runs out." :
+                    string.Format(CultureInfo.InvariantCulture, "Tip: {0}", BBadsCampaignRules.GetStageCounterHint(failedStage)),
                 buttonCaption: "Open Shop / Next");
             pendingAutoOpenDelay = 1.35f;
             RefreshView();
             TriggerAutoSave();
+        }
+
+        private void OnLiveActorSpawned(CombatActor actor)
+        {
+            if (!isCampaignStageActive || !Session.CurrentStage.IsBossStage || campaignBoss != null ||
+                actor.Camp != UnitCamp.Enemy ||
+                !string.Equals(actor.Definition.id, Session.CurrentStage.BossUnitId, StringComparison.OrdinalIgnoreCase))
+                return;
+
+            campaignBoss = actor;
+            campaignBoss.HealthChanged += OnCampaignBossHealthChanged;
+        }
+
+        private void OnCampaignBossHealthChanged(float health, float _)
+        {
+            if (health > 0f)
+                return;
+            campaignBossDefeated = true;
+            campaignBoss.HealthChanged -= OnCampaignBossHealthChanged;
+            campaignBoss = null;
+            if (liveCombatWorld != null)
+                liveCombatWorld.FocusedBoss = null;
+        }
+
+        private void OnBossFocusClicked()
+        {
+            if (campaignBoss == null || !campaignBoss.IsAlive || liveCombatWorld == null || IsOverlayOpen || leavingBattle)
+                return;
+            focusBoss = !focusBoss;
+            liveCombatWorld.FocusedBoss = focusBoss ? campaignBoss : null;
+            displayedBossHealth = -1;
+            UpdateBossFocus();
+        }
+
+        private void UpdateBossFocus()
+        {
+            if (!isCampaignStageActive || !Session.CurrentStage.IsBossStage || liveScenarioRunner == null)
+                return;
+
+            ScenarioDefinition scenario = liveScenarioRunner.Scenario;
+            float elapsed = liveScenarioRunner.Elapsed;
+            bool overtime = elapsed >= scenario.CampaignWaveDuration;
+            if (overtime && campaignBossDefeated)
+            {
+                liveScenarioRunner.Pause();
+                OnLiveScenarioCompleted();
+                return;
+            }
+
+            bool visible = campaignBoss != null && campaignBoss.IsAlive && !IsOverlayOpen;
+            if (bossFocusButton.gameObject.activeSelf != visible)
+                bossFocusButton.gameObject.SetActive(visible);
+            if (!visible)
+                return;
+
+            int health = Mathf.CeilToInt(campaignBoss.CurrentHealth);
+            int seconds = overtime ? Mathf.CeilToInt(scenario.Duration - elapsed) : -1;
+            if (health == displayedBossHealth && seconds == displayedBossSeconds)
+                return;
+
+            displayedBossHealth = health;
+            displayedBossSeconds = seconds;
+            string command = focusBoss ? "Boss Focus On" : "Focus Boss";
+            bossFocusLabel.text = overtime ? $"{command} · {health} HP · {seconds}s" : $"{command} · {health} HP";
+        }
+
+        private void ResetBossFocus()
+        {
+            if (campaignBoss != null)
+                campaignBoss.HealthChanged -= OnCampaignBossHealthChanged;
+            campaignBoss = null;
+            campaignBossDefeated = false;
+            focusBoss = false;
+            displayedBossHealth = -1;
+            displayedBossSeconds = -1;
+            if (liveCombatWorld != null)
+                liveCombatWorld.FocusedBoss = null;
+            if (bossFocusButton != null)
+                bossFocusButton.gameObject.SetActive(false);
         }
 
         private static string FormatStageLabel(BBadsStageDefinition stage)
@@ -2339,6 +2588,11 @@ namespace BBads.UI
 
         private void UnbindLiveBattleEvents()
         {
+            ResetBossFocus();
+            if (liveCombatSpawner != null)
+                liveCombatSpawner.ActorSpawned -= OnLiveActorSpawned;
+            if (liveBackpack != null)
+                liveBackpack.PlacementCompleted -= OnStarterPlacementCompleted;
             if (liveScenarioRunner != null)
             {
                 liveScenarioRunner.Completed -= OnLiveScenarioCompleted;

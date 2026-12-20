@@ -200,17 +200,148 @@ namespace Test.Application.Tests
             Assert.That(original.EnemiesAlive, Is.EqualTo(2));
 
             var retry = original.Retry();
-            Assert.That(retry.Match.Player.Cells[4].HeroId, Is.EqualTo(116), "Vespera Shroud");
-            Assert.That(retry.TryReposition(source: 4, target: 11), Is.True);
+            var before = retry.Match.Player.Cells.ToArray();
+            int food = retry.Match.Player.Food;
+            int shards = session.Shards;
+            Assert.That(original.EvaluateFormationMoves(), Is.Empty);
+            TrunkDuelFormationMove suggestion = null;
+            foreach (TrunkDuelFormationMove move in retry.EvaluateFormationMoves())
+                if (move.IsBetterThan(suggestion)) suggestion = move;
+            Assert.That(suggestion, Is.Not.Null);
+            Assert.That(suggestion.Before.Victory, Is.False);
+            Assert.That(suggestion.Before.EnemiesAlive, Is.EqualTo(original.EnemiesAlive));
+            Assert.That(suggestion.After.Victory, Is.True);
+            Assert.That(retry.Match.Player.Cells, Is.EqualTo(before));
+            Assert.That(retry.Match.Player.Food, Is.EqualTo(food));
+            Assert.That(session.Shards, Is.EqualTo(shards));
+            Assert.That(retry.TryReposition(suggestion.Source, suggestion.Target), Is.True);
             Assert.That(Finish(retry).Victory, Is.True);
-            Assert.That(retry.AllyHealthPercent, Is.GreaterThanOrEqualTo(30));
-            Assert.That(retry.EnemiesAlive, Is.Zero);
+            Assert.That(retry.AllyHealthPercent, Is.EqualTo(suggestion.After.AllyHealthPercent));
+            Assert.That(retry.EnemiesAlive, Is.EqualTo(suggestion.After.EnemiesAlive));
 
             static TrunkDuelStageClearResult Finish(TrunkDuelCampaignBattle battle)
             {
                 Assert.That(battle.Match.Ready(), Is.True);
                 while (battle.Match.Phase == DuelPhase.Fighting) battle.Match.Step();
                 return battle.Complete();
+            }
+        }
+
+        [Test]
+        public async Task DefeatedSquadCanPreviewTwoRolesAndEquipAnUnlockedSubstitute()
+        {
+            var session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            for (int stage = 1; stage < 8; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 10);
+                if (stage == 4) Assert.That(session.TryPickDraftRelic(206, out _), Is.True);
+            }
+            Assert.That(session.TryUnlockHero(109, out _), Is.True, "Kael Voltguard");
+            Assert.That(session.TryUnlockHero(110, out _), Is.True, "Vex Railshot");
+            var originalDeck = session.ActiveDeckHeroIds.ToArray();
+            var original = session.StartBattle(8, layout);
+            Assert.That(original.Match.TrySummon(), Is.True);
+            Assert.That(original.Match.TrySummon(), Is.True);
+            Assert.That(original.CanCompareRoster, Is.False);
+            Assert.That(Finish(original).Victory, Is.False);
+            Assert.That(original.HasPendingRelicDraft, Is.False);
+            Assert.That(original.CanCompareRoster, Is.True);
+            int shards = session.Shards;
+            var proposals = original.EvaluateRosterSwaps().ToArray();
+            var vanguard = proposals.Single(swap => swap.OutgoingHeroId == 116 && swap.IncomingHeroId == 109);
+            var marksman = proposals.Single(swap => swap.OutgoingHeroId == 116 && swap.IncomingHeroId == 110);
+            Assert.That(vanguard.Before.Victory, Is.False);
+            Assert.That(vanguard.Before.EnemiesAlive, Is.EqualTo(original.EnemiesAlive));
+            Assert.That(vanguard.After.Victory, Is.True);
+            Assert.That(vanguard.After.AllyHealthPercent, Is.EqualTo(47));
+            Assert.That(marksman.After.Victory, Is.True);
+            Assert.That(marksman.After.AllyHealthPercent, Is.EqualTo(50));
+            Assert.That(session.ActiveDeckHeroIds, Is.EqualTo(originalDeck));
+            Assert.That(session.Shards, Is.EqualTo(shards));
+            Assert.That(session.EquippedRelicIds, Is.EqualTo(new[] { 206 }));
+            Assert.That(original.TrySwapRosterAndRetry(vanguard, out var retry), Is.True);
+            Assert.That(original.TrySwapRosterAndRetry(marksman, out _), Is.False);
+            Assert.That(retry.Match.Player.Food, Is.Zero, "The two predicted summons are included in the new deployment.");
+            Assert.That(retry.Match.Player.Cells.Any(piece => piece?.HeroId == 109), Is.True);
+            Assert.That(Finish(retry).Victory, Is.True);
+            Assert.That(retry.AllyHealthPercent, Is.EqualTo(vanguard.After.AllyHealthPercent));
+
+            await session.SaveAsync();
+            var reopened = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reopened.ActiveDeckHeroIds, Contains.Item(109));
+            Assert.That(reopened.ActiveDeckHeroIds, Does.Not.Contain(116));
+            Assert.That(reopened.HighestClearedStage, Is.EqualTo(8));
+
+            static TrunkDuelStageClearResult Finish(TrunkDuelCampaignBattle current)
+            {
+                Assert.That(current.Match.Ready(), Is.True);
+                while (current.Match.Phase == DuelPhase.Fighting) current.Match.Step();
+                return current.Complete();
+            }
+        }
+
+        [Test]
+        public async Task PendingRelicProjectionsDistinguishBuildsAndCommitOneWinnerForEclipseRetry()
+        {
+            var session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            DuelRules layout = await DuelCatalog.LoadAsync();
+            for (int stage = 1; stage < 16; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 10);
+                if (stage == 4) Assert.That(session.TryPickDraftRelic(206, out _), Is.True);
+                if (stage == 8) Assert.That(session.TryPickDraftRelic(217, out _), Is.True);
+            }
+            foreach (int heroId in new[] { 101, 102, 105 })
+                Assert.That(session.TryPromoteHeroStar(heroId), Is.True);
+
+            const int focusLens = 205;
+            const int tacticianStandard = 223;
+            const int featherPin = 204;
+            var battle = session.StartBattle(16, layout);
+            Assert.That(battle.Match.TrySummon(), Is.True);
+            Assert.That(battle.Match.TrySummon(), Is.True);
+            var formation = battle.Match.Player.Cells.ToArray();
+            int food = battle.Match.Player.Food;
+            var originalRelics = session.EquippedRelicIds.ToArray();
+            int draftRound = session.DraftRound;
+            Assert.That(battle.TryPreviewDraftRelic(tacticianStandard, out _), Is.False);
+            Assert.That(Finish(battle).Victory, Is.False);
+            Assert.That(battle.Retry().EvaluateFormationMoves().Any(move => move.After.Victory), Is.False);
+
+            Assert.That(battle.TryPreviewDraftRelic(focusLens, out var focus), Is.True);
+            Assert.That(battle.TryPreviewDraftRelic(tacticianStandard, out var standard), Is.True);
+            Assert.That(battle.TryPreviewDraftRelic(featherPin, out var feather), Is.True);
+            Assert.That(focus.Victory, Is.False);
+            Assert.That(standard.Victory, Is.True);
+            Assert.That(feather.Victory, Is.False);
+            Assert.That(standard.AllyHealthPercent, Is.EqualTo(10));
+            Assert.That(session.EquippedRelicIds, Is.EqualTo(originalRelics));
+            Assert.That(session.DraftRound, Is.EqualTo(draftRound));
+
+            Assert.That(battle.TryDraftRelicAndRetry(tacticianStandard, out var retry), Is.True);
+            Assert.That(session.DraftRound, Is.EqualTo(draftRound + 1));
+            Assert.That(session.EquippedRelicIds, Is.EqualTo(originalRelics.Append(tacticianStandard)));
+            Assert.That(battle.TryDraftRelicAndRetry(featherPin, out _), Is.False);
+            Assert.That(retry.Match.Player.Cells, Is.EqualTo(formation));
+            Assert.That(retry.Match.Player.Food, Is.EqualTo(food));
+            Assert.That(Finish(retry).Victory, Is.True);
+            Assert.That(retry.AllyHealthPercent, Is.EqualTo(standard.AllyHealthPercent));
+            Assert.That(session.CurrentDraftChoices, Is.Not.Empty);
+            int nextBossReward = session.CurrentDraftChoices[0].Id;
+            Assert.That(battle.TryDraftRelicAndRetry(nextBossReward, out _), Is.False,
+                "A resolved defeat cannot spend the new reward earned by the retry.");
+
+            await session.SaveAsync();
+            var reopened = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reopened.DraftRound, Is.EqualTo(draftRound + 1));
+            Assert.That(reopened.EquippedRelicIds, Is.EqualTo(originalRelics.Append(tacticianStandard)));
+
+            static TrunkDuelStageClearResult Finish(TrunkDuelCampaignBattle current)
+            {
+                Assert.That(current.Match.Ready(), Is.True);
+                while (current.Match.Phase == DuelPhase.Fighting) current.Match.Step();
+                return current.Complete();
             }
         }
 

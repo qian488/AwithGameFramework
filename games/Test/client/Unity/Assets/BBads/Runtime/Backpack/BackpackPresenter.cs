@@ -271,6 +271,7 @@ namespace BBads.Backpack
             controller.GridChanged += HandleGridChanged;
             controller.GridLayoutChanged += HandleGridLayoutChanged;
             controller.TrayChanged += HandleTrayChanged;
+            controller.RuntimeReset += HandleRuntimeReset;
             controller.AutoPlacementRequested += HandleAutoPlacementRequested;
             controller.PlacementCompleted += HandlePlacementCompleted;
             controller.FishCycleCompleted += HandleFishCycleCompleted;
@@ -293,6 +294,7 @@ namespace BBads.Backpack
             controller.GridChanged -= HandleGridChanged;
             controller.GridLayoutChanged -= HandleGridLayoutChanged;
             controller.TrayChanged -= HandleTrayChanged;
+            controller.RuntimeReset -= HandleRuntimeReset;
             controller.AutoPlacementRequested -= HandleAutoPlacementRequested;
             controller.PlacementCompleted -= HandlePlacementCompleted;
             controller.FishCycleCompleted -= HandleFishCycleCompleted;
@@ -334,6 +336,13 @@ namespace BBads.Backpack
         {
             trayDirty = true;
             SyncTray();
+        }
+
+        void HandleRuntimeReset()
+        {
+            CancelActiveDrag();
+            ClearInspection();
+            ResetPoolForRuntime();
         }
 
         void HandleAutoPlacementRequested(BackpackPlacementRequest request)

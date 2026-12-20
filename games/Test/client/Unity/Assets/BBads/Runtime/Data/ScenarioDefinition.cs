@@ -49,10 +49,23 @@ namespace BBads.Data
         public IReadOnlyList<ItemSpawnEvent> ItemSpawns => itemSpawns;
         public IReadOnlyList<SummonPosition> SummonPositions => summonPositions;
         internal int CampaignWaveCount { get; private set; }
+        internal float CampaignWaveDuration { get; private set; }
         internal float EnemyHealthMultiplier { get; private set; } = 1f;
         internal float EnemyAttackMultiplier { get; private set; } = 1f;
         internal bool IsBossStage { get; private set; }
         internal string BossUnitId { get; private set; } = string.Empty;
+
+        internal bool TryTakeOpeningPair(out ItemSpawnEvent fish, out ItemSpawnEvent cat)
+        {
+            fish = itemSpawns.Find(item => item != null && item.itemId == "Fish1");
+            cat = itemSpawns.Find(item => item != null && item.itemId == "CatRocket1");
+            if (fish == null || cat == null)
+                return false;
+
+            itemSpawns.Remove(fish);
+            itemSpawns.Remove(cat);
+            return true;
+        }
 
         public void ReplaceImportedData(
             string id,
@@ -79,14 +92,15 @@ namespace BBads.Data
         internal void LoadCampaignData(
             ScenarioDefinition source, string id, IEnumerable<EnemySpawnEvent> enemies,
             int waveCount, float survivalDuration, float healthMultiplier, float attackMultiplier,
-            bool isBossStage = false, string bossUnitId = null)
+            bool isBossStage = false, string bossUnitId = null, float bossOvertime = 0f)
         {
             battleBounds = source.BattleBounds;
             ReplaceImportedData(id, enemies, source.ItemSpawns, source.SummonPositions);
             itemSpawns.RemoveAll(item => item == null || item.appearTime > survivalDuration ||
                 (item.HasScheduledPlacement && item.placeTime > survivalDuration));
             CampaignWaveCount = waveCount;
-            duration = survivalDuration;
+            CampaignWaveDuration = survivalDuration;
+            duration = survivalDuration + bossOvertime;
             EnemyHealthMultiplier = healthMultiplier;
             EnemyAttackMultiplier = attackMultiplier;
             IsBossStage = isBossStage;

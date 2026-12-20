@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using Test.Domain.TrunkDuel;
 
 namespace Test.Application.TrunkDuel
@@ -95,29 +96,32 @@ namespace Test.Application.TrunkDuel
 
         private readonly TrunkDuelCampaignSession campaign;
         private readonly Func<int, int, int, DuelFighterStats> statsAtTick;
+        private readonly Dictionary<int, Func<int, DuelFighterStats>> enemies;
+        private bool relicDraftApplied;
 
         internal TrunkDuelCampaignBattle(TrunkDuelCampaignSession campaign, TrunkDuelStageSpec stage, DuelRules layout)
+            : this(campaign, stage, layout, campaign.ActiveDeckHeroIds)
+        {
+        }
+
+        private TrunkDuelCampaignBattle(TrunkDuelCampaignSession campaign, TrunkDuelStageSpec stage, DuelRules layout,
+            IReadOnlyList<int> deck)
         {
             this.campaign = campaign;
             Stage = stage;
-            var allies = new Dictionary<int, SortedList<int, DuelFighterStats>>();
-            var roster = new List<DuelHero>();
-            foreach (int heroId in campaign.ActiveDeckHeroIds)
-            {
-                var profiles = BuildAllyProfiles(campaign.ComputeHeroCombatSnapshot(heroId));
-                allies.Add(heroId, profiles);
-                roster.Add(profiles.Values[0].Hero);
-            }
-
-            var enemies = new Dictionary<int, Func<int, DuelFighterStats>>();
+            enemies = new Dictionary<int, Func<int, DuelFighterStats>>();
             var enemyOnlyDefinitions = new List<DuelHero>();
             foreach (int heroId in stage.EnemyHeroIds)
             {
                 if (enemies.ContainsKey(heroId)) continue;
                 Func<int, DuelFighterStats> profiles = BuildEnemyProfiles(TrunkDuelExtendedCatalog.GetHero(heroId), stage);
                 enemies.Add(heroId, profiles);
-                if (!allies.ContainsKey(heroId)) enemyOnlyDefinitions.Add(profiles(0).Hero);
+                if (!deck.Contains(heroId)) enemyOnlyDefinitions.Add(profiles(0).Hero);
             }
+
+            statsAtTick = CreateBattleProfiles(deck, draftRelic: null);
+            var roster = new List<DuelHero>();
+            foreach (int heroId in deck) roster.Add(statsAtTick(0, heroId, 0).Hero);
 
             uint seed = (uint)stage.StageNumber;
             var rules = new DuelRules(layout.Columns, layout.Rows, 1, 1, checked(layout.SummonCost * 2),
@@ -126,25 +130,21 @@ namespace Test.Application.TrunkDuel
                 roster, additionalHeroes: enemyOnlyDefinitions);
             var player = new DuelBoard(rules, seed);
             var opponent = new DuelBoard(rules, seed);
-            PlaceSquad(player, rules, campaign.ActiveDeckHeroIds, campaign.GetHeroStarLevel);
+            PlaceSquad(player, rules, deck, campaign.GetHeroStarLevel);
             PlaceSquad(opponent, rules, stage.EnemyHeroIds, _ => stage.EnemyStarTier);
 
-            statsAtTick = (seat, heroId, tick) =>
-            {
-                if (seat == 1) return enemies[heroId](tick);
-                SortedList<int, DuelFighterStats> profiles = allies[heroId];
-                for (int index = profiles.Count - 1; index > 0; index--)
-                    if (tick >= profiles.Keys[index]) return profiles.Values[index];
-                return profiles.Values[0];
-            };
             Match = new DuelSession(rules, seed, player, opponent, statsAtTick);
         }
 
-        private TrunkDuelCampaignBattle(TrunkDuelCampaignBattle previous)
+        private TrunkDuelCampaignBattle(TrunkDuelCampaignBattle previous, TrunkDuelRelicSpec draftRelic = null)
         {
             campaign = previous.campaign;
             Stage = previous.Stage;
-            statsAtTick = previous.statsAtTick;
+            enemies = previous.enemies;
+            statsAtTick = draftRelic == null
+                ? previous.statsAtTick
+                : CreateBattleProfiles(campaign.ActiveDeckHeroIds, draftRelic);
+            IsRetryAfterDefeat = !previous.Result.Victory;
             DuelSession match = previous.Match;
             Match = new DuelSession(match.Rules, (uint)Stage.StageNumber, match.Player.Copy(),
                 match.Opponent.Copy(), statsAtTick, grantOpeningFood: false);
@@ -163,6 +163,10 @@ namespace Test.Application.TrunkDuel
         public int AllyHealthPercent { get; private set; }
         public DuelFighter ToughestSurvivor { get; private set; }
         public TrunkDuelBattleReport Report { get; private set; }
+        public bool IsRetryAfterDefeat { get; }
+        public bool CanCompareRoster => Result?.Victory == false && !HasPendingRelicDraft &&
+            Match.Player.Roster.Select(hero => hero.Id).SequenceEqual(campaign.ActiveDeckHeroIds) &&
+            campaign.UnlockedHeroIds.Except(campaign.ActiveDeckHeroIds).Any();
 
         public bool TryGetNextStage(out TrunkDuelStageSpec nextStage)
         {
@@ -208,8 +212,154 @@ namespace Test.Application.TrunkDuel
             return new TrunkDuelCampaignBattle(this);
         }
 
+        public bool TryPreviewDraftRelic(int relicId, out TrunkDuelFormationProjection projection)
+        {
+            TrunkDuelRelicSpec offered = FindDraftRelicForRetry(relicId);
+            projection = offered == null ? default : ProjectFormation(Match.Player, Match.Opponent,
+                CreateBattleProfiles(campaign.ActiveDeckHeroIds, offered));
+            return offered != null;
+        }
+
+        public bool TryDraftRelicAndRetry(int relicId, out TrunkDuelCampaignBattle retry)
+        {
+            retry = null;
+            TrunkDuelRelicSpec offered = FindDraftRelicForRetry(relicId);
+            if (offered == null) return false;
+
+            var proposedRetry = new TrunkDuelCampaignBattle(this, offered);
+            if (!campaign.TryPickDraftRelic(relicId, out _)) return false;
+            relicDraftApplied = true;
+            retry = proposedRetry;
+            return true;
+        }
+
+        private TrunkDuelRelicSpec FindDraftRelicForRetry(int relicId)
+        {
+            if (Result == null || Result.Victory || relicDraftApplied) return null;
+            foreach (TrunkDuelRelicSpec relic in campaign.CurrentDraftChoices)
+                if (relic.Id == relicId) return relic;
+            return null;
+        }
+
+        private Func<int, int, int, DuelFighterStats> CreateBattleProfiles(
+            IReadOnlyList<int> heroIds, TrunkDuelRelicSpec draftRelic)
+        {
+            TrunkDuelSynergyEvaluation synergies = TrunkDuelExtendedCatalog.EvaluateSynergies(heroIds);
+            var allies = new Dictionary<int, SortedList<int, DuelFighterStats>>();
+            foreach (int heroId in heroIds)
+                allies.Add(heroId, BuildAllyProfiles(campaign.ComputeCampaignCombatSnapshot(heroId, synergies, draftRelic)));
+
+            return (seat, heroId, tick) =>
+            {
+                if (seat == 1) return enemies[heroId](tick);
+                SortedList<int, DuelFighterStats> profiles = allies[heroId];
+                for (int index = profiles.Count - 1; index > 0; index--)
+                    if (tick >= profiles.Keys[index]) return profiles.Values[index];
+                return profiles.Values[0];
+            };
+        }
+
         public bool TryReposition(int source, int target) =>
             Match.Phase == DuelPhase.Preparing && Match.Player.TryReposition(source, target);
+
+        public IEnumerable<TrunkDuelRosterSwap> EvaluateRosterSwaps()
+        {
+            if (!CanCompareRoster) yield break;
+            int[] startingDeck = campaign.ActiveDeckHeroIds.ToArray();
+            int[] bench = campaign.UnlockedHeroIds.Except(startingDeck).ToArray();
+            TrunkDuelFormationProjection baseline = ProjectOpeningDeck(startingDeck);
+            var candidate = (int[])startingDeck.Clone();
+            foreach (int heroId in bench)
+            {
+                for (int slot = 0; slot < candidate.Length; slot++)
+                {
+                    int previousHero = candidate[slot];
+                    candidate[slot] = heroId;
+                    TrunkDuelFormationProjection projection = ProjectOpeningDeck(candidate);
+                    candidate[slot] = previousHero;
+                    yield return new TrunkDuelRosterSwap(previousHero, heroId, baseline, projection);
+                }
+            }
+        }
+
+        public bool TrySwapRosterAndRetry(TrunkDuelRosterSwap swap, out TrunkDuelCampaignBattle retry)
+        {
+            retry = null;
+            if (swap == null || !CanCompareRoster || !campaign.IsHeroUnlocked(swap.IncomingHeroId)) return false;
+            int[] deck = campaign.ActiveDeckHeroIds.ToArray();
+            int slot = Array.IndexOf(deck, swap.OutgoingHeroId);
+            if (slot < 0 || deck.Contains(swap.IncomingHeroId)) return false;
+
+            deck[slot] = swap.IncomingHeroId;
+            var proposedRetry = CreateRosterOpening(deck);
+            if (!campaign.TrySetActiveDeck(deck, out _)) return false;
+            retry = proposedRetry;
+            return true;
+        }
+
+        private TrunkDuelFormationProjection ProjectOpeningDeck(IReadOnlyList<int> deck)
+        {
+            TrunkDuelCampaignBattle opening = CreateRosterOpening(deck);
+            return opening.ProjectFormation(opening.Match.Player, opening.Match.Opponent);
+        }
+
+        private TrunkDuelCampaignBattle CreateRosterOpening(IReadOnlyList<int> deck)
+        {
+            var opening = new TrunkDuelCampaignBattle(campaign, Stage, Match.Rules, deck);
+            opening.Match.TrySummon();
+            opening.Match.TrySummon();
+            return opening;
+        }
+
+        public IEnumerable<TrunkDuelFormationMove> EvaluateFormationMoves()
+        {
+            if (Match.Phase != DuelPhase.Preparing || !IsRetryAfterDefeat) yield break;
+
+            DuelBoard player = Match.Player.Copy();
+            DuelBoard opponent = Match.Opponent.Copy();
+            TrunkDuelFormationProjection baseline = ProjectFormation(player, opponent);
+            for (int source = 0; source < player.Cells.Count; source++)
+            {
+                if (player.Cells[source] == null) continue;
+                for (int target = 0; target < player.Cells.Count; target++)
+                {
+                    if (source == target || (target < source && player.Cells[target] != null) || player.CanMerge(source, target))
+                        continue;
+
+                    DuelBoard candidate = player.Copy();
+                    candidate.TryReposition(source, target);
+                    yield return new TrunkDuelFormationMove(source, target, baseline, ProjectFormation(candidate, opponent));
+                }
+            }
+        }
+
+        private TrunkDuelFormationProjection ProjectFormation(DuelBoard player, DuelBoard opponent,
+            Func<int, int, int, DuelFighterStats> battleProfiles = null)
+        {
+            var fight = new DuelFight(Match.Rules, player, opponent, null, battleProfiles ?? statsAtTick);
+            while (!fight.IsFinished) fight.Step();
+
+            long allyHealth = 0;
+            long allyMaxHealth = 0;
+            long enemyHealth = 0;
+            int enemiesAlive = 0;
+            foreach (DuelFighter fighter in fight.Fighters)
+            {
+                if (fighter.Seat == 0)
+                {
+                    allyHealth += fighter.Health;
+                    allyMaxHealth += fighter.MaxHealth;
+                }
+                else if (fighter.Health > 0)
+                {
+                    enemyHealth += fighter.Health;
+                    enemiesAlive++;
+                }
+            }
+
+            int allyHealthPercent = allyMaxHealth == 0 ? 0 : (int)(100 * allyHealth / allyMaxHealth);
+            return new TrunkDuelFormationProjection(fight.Winner == 0, allyHealthPercent, enemiesAlive, enemyHealth);
+        }
 
         public int AutoArrangeFormation()
         {

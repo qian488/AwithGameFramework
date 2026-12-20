@@ -5,6 +5,7 @@ using System.Linq;
 using System.Threading.Tasks;
 using BBads.Combat;
 using BBads.Data;
+using Test.Application.BBads;
 using Test.Application.Combat;
 using Test.Application.Showcase;
 using Test.Client.BBads;
@@ -155,6 +156,7 @@ namespace Test.Client.Showcase
                     int firstBattle = SceneManager.GetActiveScene().handle;
                     if (round == 0)
                     {
+                        if (capture) await CaptureVenomShop(output);
                         Click(BattleButton("BBads Restart"));
                         await WaitAsync(() => hub.Phase == ShowcasePhase.Playing &&
                             SceneManager.GetActiveScene().handle != firstBattle, "BBads restarted in hub");
@@ -164,15 +166,23 @@ namespace Test.Client.Showcase
                     {
                         await Task.Delay(260);
                         CaptureActiveScene(output, "bbads-battle");
-                        var bbadsBootstrap = UnityEngine.Object.FindObjectOfType<BattleDemoBootstrap>();
-                        if (bbadsBootstrap?.CampaignHud != null)
-                        {
-                            bbadsBootstrap.CampaignHud.SetOverlayOpen(true);
-                            await Task.Delay(150);
-                            CaptureActiveScene(output, "bbads-shop");
-                            bbadsBootstrap.CampaignHud.SetOverlayOpen(false);
-                            await Task.Delay(80);
-                        }
+                        var battleScene = SceneManager.GetActiveScene();
+                        var bbadsBootstrap = ShowcaseHub.FindInScene<BattleDemoBootstrap>(battleScene);
+                        Need(bbadsBootstrap?.CampaignHud != null, "BBads campaign shop is present");
+                        var shop = bbadsBootstrap.CampaignHud;
+                        shop.SetOverlayOpen(true);
+                        await Task.Delay(150);
+                        CaptureActiveScene(output, "bbads-shop");
+                        Click(ButtonInScene(battleScene, "ClaimWelcomeCrateBtn"));
+                        Click(ButtonInScene(battleScene, "ArrangeStarterPairBtn"));
+                        var startWaves = ButtonInScene(battleScene, "StartStarterWavesBtn");
+                        await Task.Yield();
+                        Need(startWaves != null && startWaves.isActiveAndEnabled && !shop.BoundScenarioRunner.IsPlaying,
+                            "BBads starter layout holds the first wave");
+                        CaptureActiveScene(output, "bbads-starter-layout");
+                        Click(startWaves);
+                        Need(shop.IsCampaignStageActive && shop.BoundScenarioRunner.IsPlaying,
+                            "BBads skip starts normal waves");
                     }
                     Click(BattleButton("BBads Exit"));
                     await Returned(hub, ShowcaseRoute.BBads);
@@ -330,6 +340,31 @@ namespace Test.Client.Showcase
             materials = Resources.FindObjectsOfTypeAll<Material>().Length,
             clips = Resources.FindObjectsOfTypeAll<AudioClip>().Length
         };
+
+        private static async Task CaptureVenomShop(string output)
+        {
+            var scene = SceneManager.GetActiveScene();
+            var bootstrap = ShowcaseHub.FindInScene<BattleDemoBootstrap>(scene);
+            Need(bootstrap?.CampaignHud != null, "BBads campaign shop is present");
+            var shop = bootstrap.CampaignHud;
+            var session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(seed: 25u);
+            for (int stage = 1; stage < 8; stage++)
+            {
+                Need(session.BeginStageCombat(), "BBads stage 8 screenshot setup");
+                session.CompleteStageVictory(1f);
+            }
+            Need(session.CurrentStageNumber == 8, "BBads reached Blighted Drydock");
+            Need(session.TryGrantBonusItem("iron_crate", false, out _, out _) &&
+                session.TryGrantBonusItem("venom_flask", false, out _, out _), "BBads [VENOM] offer prerequisites");
+            shop.Configure(session, startOpen: true);
+            shop.SelectStage(8);
+            await Task.Yield();
+            Need(shop.GetComponentsInChildren<Text>().Count(label => label.name == "Title" && label.text.Contains("[VENOM]")) == 4,
+                "BBads Iron Bastion and Alchemist Venom offers are shown");
+            CaptureActiveScene(output, "bbads-venom-shop");
+            shop.SetOverlayOpen(false);
+        }
 
         private static void CaptureActiveScene(string path, string state)
         {

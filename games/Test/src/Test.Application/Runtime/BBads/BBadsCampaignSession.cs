@@ -1271,6 +1271,66 @@ namespace Test.Application.BBads
             return new BBadsUnitCombatModifiers(attackMultiplier, healthMultiplier, armor, chargeRate);
         }
 
+        public (float AttackMultiplier, float HealthMultiplier, float Armor)? PreviewVenomSporePurchase(int slotIndex)
+        {
+            if (!HasActiveRun || !InIntermission || CurrentStage.Hazard != BBadsHazardKind.VenomSpore ||
+                shop == null || slotIndex < 0 || slotIndex >= shop.Offers.Count)
+                return null;
+
+            BBadsShopOffer offer = shop.Offers[slotIndex];
+            if (offer.IsPurchased || Gold < offer.Cost ||
+                !BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition item) ||
+                UsedBagSlots + item.SlotSize > BagCapacity ||
+                (!HasSynergy(item, BBadsSynergyTag.IronBastion) && !HasSynergy(item, BBadsSynergyTag.AlchemistVenom)))
+                return null;
+
+            var (inventoryAttack, inventoryHealth, _, inventoryArmor) = GetInventoryStatBonuses();
+            var projected = new StatCollection();
+            projected.SetBase(BBadsStatKeys.AttackPower,
+                Stats.GetBase(BBadsStatKeys.AttackPower) + inventoryAttack + item.BaseAttackBonus, minValue: 1f);
+            projected.SetBase(BBadsStatKeys.MaxHealth,
+                Stats.GetBase(BBadsStatKeys.MaxHealth) + inventoryHealth + item.BaseHealthBonus, minValue: 10f);
+            projected.SetBase(BBadsStatKeys.Armor,
+                Stats.GetBase(BBadsStatKeys.Armor) + inventoryArmor + item.BaseArmorBonus, minValue: 0f);
+
+            var (attackPercent, healthPercent) = GetVenomSporeAdjustments(CurrentStage);
+            float synergyArmor = 0f;
+            int mastery = GetTalentRank(BBadsTalentKind.SynergyMastery);
+            for (int i = 0; i < activeSynergies.Count; i++)
+            {
+                BBadsSynergyBonus current = activeSynergies[i];
+                BBadsSynergyBonus next = HasSynergy(item, current.Synergy)
+                    ? BBadsCampaignRules.EvaluateSynergyBonus(current.Synergy, current.ActiveCount + 1, mastery)
+                    : current;
+                attackPercent += next.AttackPercentBonus;
+                healthPercent += next.HealthPercentBonus;
+                synergyArmor += next.ArmorFlatBonus;
+            }
+            projected.AddOrReplaceModifier(new StatModifier("preview_atk", BBadsStatKeys.AttackPower,
+                StatModifierMode.PercentAdd, attackPercent));
+            projected.AddOrReplaceModifier(new StatModifier("preview_hp", BBadsStatKeys.MaxHealth,
+                StatModifierMode.PercentAdd, healthPercent));
+            projected.AddOrReplaceModifier(new StatModifier("preview_armor", BBadsStatKeys.Armor,
+                StatModifierMode.Flat, synergyArmor));
+
+            var effects = new StatusEffectContainer(projected);
+            foreach (ActiveStatusEffect active in StatusEffects.GetAll())
+                effects.Apply(active.Spec, active.Stacks, active.SourceId);
+
+            return (
+                Math.Clamp(projected.GetValue(BBadsStatKeys.AttackPower) / BaselineUnitAttackPower, 0.35f, 4f),
+                Math.Clamp(projected.GetValue(BBadsStatKeys.MaxHealth) / BaselineUnitMaxHealth, 0.40f, 4f),
+                projected.GetValue(BBadsStatKeys.Armor));
+        }
+
+        private static bool HasSynergy(BBadsShopItemDefinition item, BBadsSynergyTag tag) =>
+            item.PrimarySynergy == tag || item.SecondarySynergy == tag;
+
+        public static (float Attack, float Health) GetVenomSporeAdjustments(BBadsStageDefinition stage) =>
+            stage != null && stage.Hazard == BBadsHazardKind.VenomSpore
+                ? (-0.18f * stage.HazardIntensity, -0.12f * stage.HazardIntensity)
+                : (0f, 0f);
+
         public string EvaluateShopRecommendation(out int recommendedOfferSlot)
         {
             recommendedOfferSlot = -1;
@@ -1819,27 +1879,8 @@ namespace Test.Application.BBads
             return data;
         }
 
-        private void RecalculateStats(bool announceSynergyChanges)
+        private (float Attack, float Health, float Charge, float Armor) GetInventoryStatBonuses()
         {
-            SyncReserveCache();
-            Stats.RemoveModifiersBySource(TalentModifierSource);
-            Stats.RemoveModifiersBySource(InventoryModifierSource);
-            Stats.RemoveModifiersBySource(SynergyModifierSource);
-
-            // 1. Meta talent modifiers
-            float hullBonus = BBadsCampaignRules.ComputeTalentBonus(BBadsTalentKind.BaseHull, GetTalentRank(BBadsTalentKind.BaseHull));
-            if (hullBonus > 0f)
-            {
-                Stats.AddOrReplaceModifier(new StatModifier("talent_base_hull", BBadsStatKeys.BaseHullMax, StatModifierMode.Flat, hullBonus, TalentModifierSource));
-            }
-
-            float chargeBonus = BBadsCampaignRules.ComputeTalentBonus(BBadsTalentKind.ChargeRate, GetTalentRank(BBadsTalentKind.ChargeRate));
-            if (chargeBonus > 0f)
-            {
-                Stats.AddOrReplaceModifier(new StatModifier("talent_charge_rate", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, chargeBonus, TalentModifierSource));
-            }
-
-            // 2. Active backpack items (excluding reserve) with evolution scaling
             float totalAtk = 0f;
             float totalHp = 0f;
             float totalCharge = 0f;
@@ -1859,7 +1900,29 @@ namespace Test.Application.BBads
                 totalCharge += def.BaseChargeBonus * tierMult;
                 totalArmor += def.BaseArmorBonus * tierMult;
             }
+            return (totalAtk, totalHp, totalCharge, totalArmor);
+        }
 
+        private void RecalculateStats(bool announceSynergyChanges)
+        {
+            SyncReserveCache();
+            Stats.RemoveModifiersBySource(TalentModifierSource);
+            Stats.RemoveModifiersBySource(InventoryModifierSource);
+            Stats.RemoveModifiersBySource(SynergyModifierSource);
+
+            float hullBonus = BBadsCampaignRules.ComputeTalentBonus(BBadsTalentKind.BaseHull, GetTalentRank(BBadsTalentKind.BaseHull));
+            if (hullBonus > 0f)
+            {
+                Stats.AddOrReplaceModifier(new StatModifier("talent_base_hull", BBadsStatKeys.BaseHullMax, StatModifierMode.Flat, hullBonus, TalentModifierSource));
+            }
+
+            float chargeBonus = BBadsCampaignRules.ComputeTalentBonus(BBadsTalentKind.ChargeRate, GetTalentRank(BBadsTalentKind.ChargeRate));
+            if (chargeBonus > 0f)
+            {
+                Stats.AddOrReplaceModifier(new StatModifier("talent_charge_rate", BBadsStatKeys.ChargeRate, StatModifierMode.PercentAdd, chargeBonus, TalentModifierSource));
+            }
+
+            var (totalAtk, totalHp, totalCharge, totalArmor) = GetInventoryStatBonuses();
             if (totalAtk > 0f)
             {
                 Stats.AddOrReplaceModifier(new StatModifier("inv_atk", BBadsStatKeys.AttackPower, StatModifierMode.Flat, totalAtk, InventoryModifierSource));
@@ -1988,6 +2051,7 @@ namespace Test.Application.BBads
                         });
                     break;
                 case BBadsHazardKind.VenomSpore:
+                    var (attack, health) = GetVenomSporeAdjustments(stage);
                     spec = new StatusEffectSpec(
                         VenomSporeEffectId,
                         durationSeconds: StageHazardDurationSeconds,
@@ -1996,8 +2060,8 @@ namespace Test.Application.BBads
                         tags: new[] { HazardEffectTag, "debuff", "venom" },
                         modifiersPerStack: new[]
                         {
-                            new StatModifier("atk_sap", BBadsStatKeys.AttackPower, StatModifierMode.PercentAdd, -0.18f * intensity),
-                            new StatModifier("hp_sap", BBadsStatKeys.MaxHealth, StatModifierMode.PercentAdd, -0.12f * intensity)
+                            new StatModifier("atk_sap", BBadsStatKeys.AttackPower, StatModifierMode.PercentAdd, attack),
+                            new StatModifier("hp_sap", BBadsStatKeys.MaxHealth, StatModifierMode.PercentAdd, health)
                         });
                     break;
                 case BBadsHazardKind.ThunderStorm:

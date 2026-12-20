@@ -130,6 +130,8 @@ namespace Test.Client.Combat
         private RectTransform windupFill;
         private Image windupFillImage;
         private Image windupSweetSpotImage;
+        private Image windupSweetSpotStart;
+        private Image windupSweetSpotEnd;
 
         // Damage Vignette & Hit Confirm Pulse
         private CanvasGroup damageVignetteGroup;
@@ -319,7 +321,7 @@ namespace Test.Client.Combat
             uiSound?.ReleaseSources();
         }
 
-        internal void Refresh(CombatRun run, PassSpace space, Camera lens, string impactCue, Color impactColor, float delta = 0f)
+        internal void Refresh(CombatRun run, PassSpace space, Camera lens, string impactCue, Color impactColor, float delta)
         {
             if (disposed || !visible || run == null) return;
 
@@ -341,7 +343,7 @@ namespace Test.Client.Combat
         }
 
         internal void RefreshEncounterMenu(CombatRun run, AdventureClearSummary clear,
-            bool saving, bool saveFailed, bool hosted)
+            bool saving, bool saveFailed, bool hosted, string retryTip)
         {
             if (run == null) return;
             RunStatus status = run.Status;
@@ -400,7 +402,7 @@ namespace Test.Client.Combat
                     break;
                 case RunStatus.Defeated:
                     encounterTitle.text = "Defeated";
-                    encounterDetail.text = "Retry this checkpoint with restored tonics and cooled-down techniques.";
+                    SetText(encounterDetail, retryTip ?? "Retry this checkpoint with restored tonics and cooled-down techniques.");
                     encounterPrimaryLabel.text = "Retry checkpoint";
                     encounterPrimary.interactable = true;
                     break;
@@ -875,8 +877,10 @@ namespace Test.Client.Combat
 
             windupFill = CreateBarFill(windupTrack, "Windup Fill", AmberColor, out windupFillImage);
             windupFillImage.raycastTarget = false;
-            CreateThresholdTick(windupTrack, "SweetSpot Start", 0.75f).GetComponent<Image>().raycastTarget = false;
-            CreateThresholdTick(windupTrack, "SweetSpot End", 0.94f).GetComponent<Image>().raycastTarget = false;
+            windupSweetSpotStart = CreateThresholdTick(windupTrack, "SweetSpot Start", 0.75f).GetComponent<Image>();
+            windupSweetSpotEnd = CreateThresholdTick(windupTrack, "SweetSpot End", 0.94f).GetComponent<Image>();
+            windupSweetSpotStart.raycastTarget = false;
+            windupSweetSpotEnd.raycastTarget = false;
             windupRoot.SetActive(false);
 
             RectTransform finish = CreatePanel(safeAreaRoot, "Finish Prompt", ElevatedColor,
@@ -1458,8 +1462,11 @@ namespace Test.Client.Combat
 
         private void RefreshCenterIndicators(CombatRun run, PassSpace space, Camera lens, string impactCue, Color impactColor)
         {
-            bool showWindup = run.Status == RunStatus.Fighting && !drawerOpen && run.AttackOwner > 0;
-            if (showWindup)
+            bool canShowAttackTiming = run.Status == RunStatus.Fighting && !drawerOpen && run.AttackOwner > 0;
+            bool showWindup = false;
+            bool showRecovery = false;
+            bool showDeflectTiming = false;
+            if (canShowAttackTiming)
             {
                 FighterView attacker = run.View(run.AttackOwner);
                 showWindup = attacker.Phase == AttackPhase.Windup;
@@ -1486,16 +1493,39 @@ namespace Test.Client.Combat
                         tag = "INCOMING STRIKE";
                         tierColor = new Color(0.96f, 0.84f, 0.42f, 1f);
                     }
-                    SetText(windupLabel, sweetSpot ? tag + "  ·  DEFLECT!" : tag);
-                    windupLabel.color = sweetSpot ? Color.white : tierColor;
-                    windupFillImage.color = sweetSpot ? new Color(1f, 0.96f, 0.68f, 1f) : tierColor;
+                    bool foundryBow = attacker.IsBoss && run.Weapon == PlayerWeapon.Bow &&
+                        adventure.IsFirstClearPending(AdventureRegionId.EmberFoundry);
+                    if (foundryBow && run.CanStartBowShotDuringEnemyWindup())
+                    {
+                        tag = "SHOOT · POSTURE BONUS";
+                        tierColor = AccentColor;
+                    }
+                    showDeflectTiming = !foundryBow;
+                    bool deflectNow = showDeflectTiming && sweetSpot;
+                    SetText(windupLabel, deflectNow ? tag + "  ·  DEFLECT!" : tag);
+                    windupLabel.color = deflectNow ? Color.white : tierColor;
+                    windupFillImage.color = deflectNow ? new Color(1f, 0.96f, 0.68f, 1f) : tierColor;
                     if (windupSweetSpotImage != null)
                         windupSweetSpotImage.color = sweetSpot
                             ? new Color(1f, 0.94f, 0.56f, 0.85f)
                             : new Color(1f, 0.86f, 0.38f, 0.38f);
                 }
+                else if (attacker.IsBoss && attacker.Phase == AttackPhase.Recovery &&
+                    adventure.IsFirstClearPending(AdventureRegionId.SaltCauseway))
+                {
+                    showRecovery = true;
+                    bool moreStrikes = attacker.ComboStep < attacker.ComboLength;
+                    bool canCounter = !moreStrikes && run.CanStartSwordCounter(run.AttackOwner);
+                    SetText(windupLabel, moreStrikes ? "COMBO CONTINUES" :
+                        canCounter ? "COUNTER  ·  LMB / RB" : "MARSHAL RECOVERING");
+                    Color tint = moreStrikes ? AmberColor : AccentColor;
+                    windupLabel.color = tint;
+                    windupFillImage.color = tint;
+                    SetBarRatio(windupFill, 1f - attacker.PhaseProgress);
+                }
             }
-            windupRoot.SetActive(showWindup);
+            windupSweetSpotImage.enabled = windupSweetSpotStart.enabled = windupSweetSpotEnd.enabled = showDeflectTiming;
+            windupRoot.SetActive(showWindup || showRecovery);
 
             bool showImpact = !string.IsNullOrEmpty(impactCue) && !drawerOpen;
             impactBannerRoot.SetActive(showImpact);

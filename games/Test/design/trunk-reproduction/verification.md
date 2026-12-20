@@ -38,11 +38,21 @@ Windows Player 可使用 `-trunk-duel-campaign-data <目录>` 为新手或中期
 
 中期策略复跑可用默认六人队，每关召唤两次，1-4 胜利后选择 **Runic Chalk**。2-4 **Heartwood Sovereign** 沿用默认站位会败北，剩下两名敌人。点 **Retry**，只把 **Vespera Shroud** 从左侧第 2 排第 1 格移到第 3 排第 4 格，再开战即可获胜。内部固定步复跑剩余队伍生命 31%，敌方全灭。 [回归用例](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs)
 
+同一败局可以用 **Retry → Suggest Move** 比较当前阵容与一次换位。建议给出起点、落点及预计结果，**Apply Suggested Move** 只摆这一处，随后仍需点 **Ready** 开战。也可按标记手动摆放。手动移动、召唤、合成、出售或重排后，旧建议会清除，可计算当前阵容的新建议。没有单次移动能改善结果时，提示改用召唤、合成或换阵。Unity 路径由 `CampaignDefeatOffersAProjectedMoveThatCanWinTheRetry` 覆盖。 [PlayMode 回归](../../client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs)
+
+后期构筑复跑选择 4-4 **Sovereign of Eclipse**。保留默认六人队，已装备 **Runic Chalk** 与 **Thunderhead Drum**，将 **Solen Aegis**、**Lyra Sunbow**、**Bram Oakshield** 升至二星，保留 3-4 首领胜利后待选的遗物。4-4 召唤两次、沿用站位后败北；固定步枚举同一阵容的一次换位仍无法取胜。终局点 **Compare Relics**，三张卡各显示加入该遗物后的预测。**Amber Focus Lens** 和 **Gale Feather Pin** 均预测败北，**Grand Tactician's Standard** 预测以 10% 队伍生命获胜。点该卡的 **Draft & Retry**，检查开战前站位及食物保持，再点 **Ready**，实战剩余生命与预测一致。重新进入只保留已选遗物和本次通关。比较入口仅在已有待选草稿的败局出现。 [固定步回归](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs) · [PlayMode 回归](../../client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs)
+
+没有待选遗物时，败局可选择 **Compare Squad**，比较已解锁的场外英雄替换一名队员后的结果，最多公开两种各用不同职业的替补方案。双方按相同的默认布阵与两次召唤比较，预测完成后才由玩家决定是否换人。2-4 使用默认六人、**Runic Chalk**，且已解锁 **Kael Voltguard** 和 **Vex Railshot** 时，原队败北且余两敌。以远程 **Vex Railshot** 替换 **Vespera Shroud** 预测余 50% 生命获胜，以前排 **Kael Voltguard** 替换则预测余 47%。选择 Kael 后重新进入备战，默认部署和两次召唤已经布好，点 **Ready** 实测与预测一致。重开保留选定队员和关卡结果。 [固定步回归](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs) · [PlayMode 回归](../../client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs)
+
 专项 Unity 回归为 `Test.Client.Tests.TrunkDuelTests.CampaignDeploysOnTheLiveBoardAndSavesAfterVictory`。领域与应用路径从同一真实棋盘结果结算，覆盖锁定关、提前退出、重复结算、失败不发奖及重开读回。 [PlayMode](../../client/Unity/Assets/Tests/PlayMode/TrunkDuelTests.cs) · [.NET](../../tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs)
 
 2026-12-19 用 .NET 从新档打通 16 关和无尽第 17 层。每关召唤两次，章节首领胜利后领取一个遗物。第 8、12、15、16 关首战失败后，各升星一名队员并重试通过。每场自动战斗用时按固定步计算，首关为 3 秒。
 
 同日用 Unity 2022.3.16f1 运行全量 PlayMode 57/57，战役专项通过大厅进出、棋盘拖放、通关、放弃未开战的 1-2 并重开读档。证据位于 `artifacts/game-unity/Test/20261219-101648-cfc7c6fa/PlayMode.xml`。Test.Server.Tests 34/34 通过，排位回放的规则序列化与 `075eafa` 基线逐字节相同。证据位于 `artifacts/trunk-campaign-balance`。
+
+2026-12-20 的 Unity 2022.3.16f1 PlayMode 86/86 通过，覆盖 2-4 实战败北、建议失效、重新应用和反胜，证据位于 `artifacts/game-unity/Test/20261220-135011-24b48569/PlayMode.xml`。TrunkDuel 应用专项 51/51 通过，证据位于 `artifacts/trunk-campaign-tactics/m001-formation-advice.trx`。
+
+同日的 Unity 2022.3.16f1 PlayMode 92/92 通过，覆盖无待选遗物的 2-4 败局、两职业替补比较、选择前排方案、重战获胜和存档读回，证据位于 `artifacts/game-unity/Test/20261220-170028-a6634b7c/PlayMode.xml`。TrunkDuel 应用专项 53/53、联机回放专项 2/2 通过，证据位于 `artifacts/trunk-campaign-tactics`。
 
 ## 本机双人、档案与 PvE 试炼
 

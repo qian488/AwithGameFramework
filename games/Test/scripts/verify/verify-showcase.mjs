@@ -39,11 +39,13 @@ try {
         jobs.solo = report.passed && report.batchMode && report.cycles === 3 &&
             report.cancelledAndReplaced && report.retriedInitialization && report.returnedWithDamagedSave && report.enteredAdventureFromGamepad;
         if (jobs.solo) {
-            for (const resolution of ['1280x720', '1920x1080'])
-                for (const state of ['lobby', 'loading', 'error']) {
-                    const png = await readFile(join(output, `${state}-${resolution}.png`)).catch(() => Buffer.alloc(0));
-                    jobs.solo &&= png.length >= 24 && png.readUInt32BE(0) === 0x89504e47;
-                }
+            const captures = ['1280x720', '1920x1080'].flatMap(
+                resolution => ['lobby', 'loading', 'error'].map(state => `${state}-${resolution}.png`));
+            captures.push('bbads-starter-layout-1280x720.png', 'bbads-venom-shop-1280x720.png');
+            for (const capture of captures) {
+                const png = await readFile(join(output, capture)).catch(() => Buffer.alloc(0));
+                jobs.solo &&= png.length >= 24 && png.readUInt32BE(0) === 0x89504e47;
+            }
         }
     }
 

@@ -393,6 +393,41 @@ namespace Test.Application.Tests
         }
 
         [Test]
+        public void VenomPurchasePreviewMatchesThePurchaseAndOpeningHazard()
+        {
+            var session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(seed: 25u);
+            for (int stage = 1; stage < 8; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(1f);
+            }
+            Assert.That(session.TryGrantBonusItem("iron_crate", false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("venom_flask", false, out _, out _), Is.True);
+
+            int slot = session.Shop.Offers.Single(offer => offer.ItemId == "iron_crate").SlotIndex;
+            int offenseSlot = session.Shop.Offers.Single(offer => offer.ItemId == "venom_flask").SlotIndex;
+            var attackPreview = session.PreviewVenomSporePurchase(offenseSlot);
+
+            Assert.That(session.TryUpgradeTalent(BBadsTalentKind.SynergyMastery, out _), Is.True);
+            int gold = session.Gold;
+            var preview = session.PreviewVenomSporePurchase(slot);
+            Assert.That(preview.HasValue, Is.True);
+            Assert.That(attackPreview.HasValue, Is.True);
+            Assert.That(attackPreview.Value.AttackMultiplier, Is.GreaterThan(preview.Value.AttackMultiplier));
+            Assert.That(preview.Value.HealthMultiplier, Is.GreaterThan(attackPreview.Value.HealthMultiplier));
+            Assert.That(preview.Value.Armor, Is.GreaterThan(attackPreview.Value.Armor));
+            Assert.That(session.Gold, Is.EqualTo(gold));
+            Assert.That(session.TryBuyOffer(slot, false, out _, out _), Is.True);
+            Assert.That(session.PreviewVenomSporePurchase(slot), Is.Null);
+            session.BeginStageCombat();
+            BBadsUnitCombatModifiers live = session.GetPlayerUnitCombatModifiers();
+            Assert.That(live.AttackMultiplier, Is.EqualTo(preview.Value.AttackMultiplier).Within(0.001f));
+            Assert.That(live.HealthMultiplier, Is.EqualTo(preview.Value.HealthMultiplier).Within(0.001f));
+            Assert.That(live.Armor, Is.EqualTo(preview.Value.Armor).Within(0.001f));
+        }
+
+        [Test]
         public void EvaluateShopRecommendationCoversMergeReadySynergyBreakpointDuplicateOfferAndFallback()
         {
             // 1. Fresh run with empty inventory recommends expanding bag or buying an affordable offer.

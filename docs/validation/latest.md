@@ -2,6 +2,36 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 第 8 轮精品 Demo 打磨（2026-12-20）
+
+- **Rain Pass** 第五章首通前，持弓锁定 Cinder Smith 时可判断是否来得及射中重锤前摇。真实命中增加 18 架势伤害，命中反馈区分重锤被打断和仍会落下。 [第五章弓箭窗口](../../games/Test/design/rain-pass-adventure/verification.md)
+- **BBads** 第 5、10 关新增攻击范围内的首领集火。守完原有波次后，若首领仍存活，最多延长 20 个战斗秒。未击杀时显示 **Boss Escaped**，当关星级和晋级不发放。 [首领集火与晋级](../../games/Test/design/bbads-integration/verification.md#首领集火与晋级)
+- **M001** 在无待选遗物的败局可比较已解锁替补。2-4 保持默认站位和两次召唤时，原队败北，Vex 预计以 50% 队伍生命获胜，Kael 预计以 47% 获胜，选择 Kael 后实际结算与预测一致。重开可读取替换后的阵容与晋级记录。 [阵容对照](../../games/Test/design/trunk-reproduction/verification.md#精品战役实景)
+- .NET Domain 96/96、Application 256/256、Server 34/34，格式和覆盖率门禁通过。126 局固定种子画像的逐局明细与第 7 轮一致，0 局卡死。这批画像沿用原脚本决策，首领集火和换阵从原生场景回归验证。报告和测试结果位于 `artifacts/PlaytestDigest/iteration-8`。
+- Unity 2022.3.16f1 的 EditMode 16/16、PlayMode 92/92。第 5 关用实战鱼猫击杀首领并晋级，第 10 关通过原生单位验证随攻击范围切换目标以及首领存活时的超时结算。首次 PlayMode 写完报告后，编辑器退出时发生原生段错。同一快照全量复跑 92/92，退出码 0。原始日志和 `PlayMode-rerun.xml` 位于 `artifacts/game-unity/Test/20261220-170028-a6634b7c`。
+- 同一隔离快照单独构建 Windows64 Release，`build-final.json` 记录退出码 0。D3D11 的大厅与双端擂台冒烟 `solo`、`showcase`、`showcase-forfeit` 均通过。1280×720 大厅、毒雾商店和 M001 战役入口截图已目检。试玩版和截图位于同一证据目录的 `Player/Test.exe` 和 `Showcase`。
+- 独立战前存档已重新读取，分别停在 Rain Pass 第五章、BBads 第 5 和第 10 关战前商店、M001 的 2-4。两小时有效游玩、实体设备手感与完整人工通关仍待记录。 [战前存档试玩](../../games/Test/design/boutique-demo.md#第-8-轮战前存档)
+
+## 第 7 轮精品 Demo 打磨（2026-12-20）
+
+- **Rain Pass** 盐路首领的中段收招显示连招仍在继续，最后一次收招才显示反击计时。持剑、距离和出手时间合适时出现普通攻击提示。 [盐路复跑](../../games/Test/design/rain-pass-adventure/verification.md#盐路首通前的失败提示)
+- **BBads** 第 8 关商店显示毒雾扣减和可买装备的开场攻击、生命、护甲预估。用同一鱼猫布置对照 Iron Bastion 的生存收益与 Alchemist Venom 的攻击收益。 [毒雾关复跑](../../games/Test/design/bbads-integration/verification.md#毒雾关的商店取舍)
+- **M001** 战败时可比较现有草稿对同一阵容的影响。4-4 的各次单格换位仍败，在三件待选遗物中选 Grand Tactician’s Standard 后，固定步实战以 10% 队伍生命获胜。 [遗物复跑](../../games/Test/design/trunk-reproduction/verification.md#精品战役实景)
+- .NET Domain 96/96、Application 255/255、Server 34/34，格式和覆盖率门禁通过。126 局画像逐种子结果与第 7 轮基线一致。新的 JSON 明细确认 5/6 Rain Pass 新手画像败在盐路首领战、1/6 败在第五章首领战。报告位于 `artifacts/PlaytestDigest/iteration-7`。
+- Unity 2022.3.16f1 的 EditMode 16/16、PlayMode 88/88。早期复跑在 BBads 用例之间直接卸载原生场景时发生 Unity 段错，相关用例改用游戏的正常退出再进后，BBads 专项 19/19、全量 PlayMode 88/88，完整日志和结果位于 `artifacts/game-unity/Test/20261220-154212-d6bd6d16` 的 `BBads-fixture.xml` 与 `PlayMode-rerun.xml`。
+- 同一快照 Windows64 Release 构建通过。D3D11 大厅与双端擂台的 `solo`、`showcase`、`showcase-forfeit` 均通过。1280×720 毒雾商店截图目检覆盖四张商店卡片、三项预测值和底部操作。试玩版与截图位于同一证据目录的 `Player/Test.exe` 和 `Showcase/bbads-venom-shop-1280x720.png`。
+- 两小时有效游玩、实体设备手感与完整人工通关继续按持续目标记录。 [人工试玩入口](../../games/Test/design/boutique-demo.md#人工试玩留痕)
+
+## 第 6 轮精品 Demo 打磨（2026-12-20）
+
+- **Rain Pass** 从首次庭院和盐路的实战接触给出失败提示。PlayMode 覆盖破势后建议闪避、药剂未用完时提醒治疗，以及击中盐路 Boss 连招后段后的反击提示。重试分别恢复庭院和 Boss 检查点。 [Rain Pass 复跑](../../games/Test/design/rain-pass-adventure/verification.md)
+- **BBads** 新档领补给后可在首波开始前练习相邻摆放鱼猫。PlayMode 通过正式拖拽先放出不连通的阵形，再修正并触发充能、召唤、完成三波防守。跳过时恢复普通部署，验证首波前鱼猫按原时间轴自动落格。 [BBads 复跑](../../games/Test/design/bbads-integration/verification.md#首次鱼猫连线)
+- **M001** 在战役败后重试提供单次换位建议，手动改阵会清除建议。PlayMode 实测 2-4 首败后应用建议再开战获胜，队伍剩余 31% 生命，与固定步预测一致。 [M001 复跑](../../games/Test/design/trunk-reproduction/verification.md#精品战役实景)
+- .NET Domain 96/96、Application 253/253、Server 34/34。格式、覆盖率与标准门禁通过。126 局无头画像均未卡死，前后使用同一批种子，通关进度分布一致。新手 BBads 首关通过 2/15，M001 全部打到第 8 关，Rain Pass 有 5/6 停在第 3 章。后两者首关或首章均为 6/6。报告位于 `artifacts/PlaytestDigest/iteration-6`。
+- Unity 2022.3.16f1 最终快照 EditMode 16/16、PlayMode 86/86。编辑器在写完 PlayMode XML 后于原生退出阶段返回 SIGSEGV，保留了 `artifacts/game-unity/Test/20261220-140720-c562ad54/PlayMode.log`。此前相邻快照的同一组用例复跑可正常退出。
+- 从最终隔离快照单独构建 Windows64 Release，产物在同一证据目录的 `Player/Test.exe`，构建日志为 `Player-build-rerun.log`。`Showcase/report.json` 的 `solo`、`showcase`、`showcase-forfeit` 全通过。D3D11 截图 `Showcase/bbads-starter-layout-1280x720.png` 经目检，首次布置提示可读，波次栏和离场按钮可见。
+- 三条路线的实体设备手感和两小时有效游玩仍待人工验收。 [人工试玩入口](../../games/Test/design/boutique-demo.md#人工试玩留痕)
+
 ## 自动化试玩闭环（L1–L4）驱动的第 2–5 轮并行打磨与实测（2026-12-20）
 
 - **通用能力反哺与稳定性修复**：

@@ -78,6 +78,259 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator FirstCourtyardDefeatExplainsActualPostureBreakAndRetriesCheckpoint()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassCourtyard-" + System.Guid.NewGuid().ToString("N"));
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady);
+                Assert.That(showcase.StartAdventure(), Is.True);
+
+                CombatRun run = showcase.Run;
+                run.TogglePause();
+                var skip = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Rain Pass Skip Defense Practice");
+                yield return AwaitAdventure(() => skip.gameObject.activeInHierarchy);
+                skip.onClick.Invoke();
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+                Vector3 courtyardEntry = showcase.Space.Fighter(0).Root.localPosition;
+
+                int postureBreaks = 0;
+                run.Cue += cue =>
+                {
+                    if (cue.Target == 0 && cue.Result == ContactResult.Break) postureBreaks++;
+                };
+                LetEnemiesAttack(showcase, guardUntilBreak: true, () => postureBreaks > 0);
+                Assert.That(postureBreaks, Is.Positive);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Defeated));
+
+                var detail = showcase.GetComponentsInChildren<Text>(true).Single(label => label.name == "Encounter Summary");
+                var retry = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Rain Pass Adventure Primary");
+                yield return AwaitAdventure(() => detail.gameObject.activeInHierarchy && retry.interactable && showcase.CanLeaveAdventure);
+                StringAssert.Contains("Your posture broke", detail.text);
+                StringAssert.Contains("Space / X", detail.text);
+                Assert.That(retry.GetComponentInChildren<Text>().text, Is.EqualTo("Retry checkpoint"));
+                retry.onClick.Invoke();
+
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Courtyard));
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Fighting));
+                Assert.That(Vector3.Distance(showcase.Space.Fighter(0).Root.localPosition, courtyardEntry), Is.LessThan(.05f));
+                Assert.That(run.View(0).Vitality.Health, Is.EqualTo(run.View(0).HealthLimit));
+                Assert.That(run.View(0).Vitality.Posture, Is.Zero);
+                Assert.That(showcase.AdventureSession.DefensePracticeComplete, Is.True);
+
+                // Keep this attempt below the posture limit to isolate the unused-tonic advice.
+                LetEnemiesAttack(showcase, guardUntilBreak: false, () => false);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Defeated));
+                yield return AwaitAdventure(() => detail.text.Contains("all your tonics"));
+                StringAssert.Contains("Q / D-pad Up", detail.text);
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        private static void LetEnemiesAttack(CombatShowcase showcase, bool guardUntilBreak, System.Func<bool> broke)
+        {
+            CombatRun run = showcase.Run;
+            var player = showcase.Space.Fighter(0).Root;
+            for (int tick = 0; tick < 1500 && run.Status == RunStatus.Fighting; tick++)
+            {
+                int actor = run.AttackOwner == 0 ? 1 : run.AttackOwner;
+                Vector3 scout = showcase.Space.Fighter(actor).Root.localPosition;
+                player.localPosition = scout - Vector3.forward * 1.45f;
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: guardUntilBreak && !broke());
+                if (!guardUntilBreak) run.ApplyPlayerTonic(healthRestore: 0, postureRelief: 250);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator FirstSaltCausewayDefeatExplainsMarshalFollowUpAndKeepsBossCheckpoint()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassCauseway-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            saved.RecordRegionVictory(AdventureRegionId.MistwoodBridge, 140);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.SaltCauseway), Is.True);
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                var save = saved.SaveAsync();
+                yield return AwaitAdventure(() => save.IsCompleted);
+                save.GetAwaiter().GetResult();
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady);
+                Assert.That(showcase.StartAdventure(), Is.True);
+                CombatRun run = showcase.Run;
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(1000, 0, reach: 24), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                showcase.Space.Fighter(0).Root.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+
+                bool hitByFollowUp = false;
+                run.Cue += cue =>
+                {
+                    if (cue.Target == 0 && (cue.Result is ContactResult.Hit or ContactResult.Break or ContactResult.Fall) &&
+                        run.View(cue.Attacker).ComboStep > 1)
+                        hitByFollowUp = true;
+                };
+                LetEnemiesAttack(showcase, guardUntilBreak: false, () => false);
+                Assert.That(hitByFollowUp, Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Defeated));
+                var detail = showcase.GetComponentsInChildren<Text>(true).Single(label => label.name == "Encounter Summary");
+                yield return AwaitAdventure(() => detail.gameObject.activeInHierarchy);
+                StringAssert.Contains("wait out the full combo", detail.text);
+
+                var retry = showcase.GetComponentsInChildren<Button>(true)
+                    .Single(button => button.name == "Rain Pass Adventure Primary");
+                retry.onClick.Invoke();
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Fighting));
+                Assert.That(run.View(0).Vitality.Health, Is.EqualTo(run.View(0).HealthLimit));
+                Assert.That(showcase.AdventureSession.IsRegionUnlocked(AdventureRegionId.TidalBastion), Is.False);
+
+                var timing = showcase.GetComponentsInChildren<Text>(true).Single(label => label.name == "Timing Label");
+                AdvanceMarshalToRecovery(showcase, comboStep: 1);
+                Assert.That(run.CanStartSwordCounter(1), Is.False);
+                yield return null;
+                Assert.That(timing.text, Is.EqualTo("COMBO CONTINUES"));
+
+                AdvanceMarshalToRecovery(showcase, comboStep: 2);
+                Transform player = showcase.Space.Fighter(0).Root;
+                Vector3 boss = showcase.Space.Fighter(1).Root.localPosition;
+                player.localPosition = boss - Vector3.forward * 3.5f;
+                Physics.SyncTransforms();
+                Assert.That(run.CanStartSwordCounter(1), Is.False);
+                yield return null;
+                Assert.That(timing.text, Is.EqualTo("MARSHAL RECOVERING"));
+
+                player.localPosition = boss - Vector3.forward * 1.45f;
+                Physics.SyncTransforms();
+                Assert.That(run.CanStartSwordCounter(1), Is.True);
+                yield return null;
+                Assert.That(timing.text, Does.Contain("COUNTER"));
+
+                int before = run.View(1).Vitality.Health;
+                int playerHealth = run.View(0).Vitality.Health;
+                run.Queue(CombatButtons.Attack);
+                for (int tick = 0; tick < 18 && before == run.View(1).Vitality.Health; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.View(1).Vitality.Health, Is.LessThan(before));
+                Assert.That(run.View(0).Vitality.Health, Is.EqualTo(playerHealth));
+                Assert.That(run.View(1).Phase, Is.EqualTo(AttackPhase.Recovery));
+
+                run.TogglePause();
+                yield return null;
+                Assert.That(timing.gameObject.activeInHierarchy, Is.False);
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        private static void AdvanceMarshalToRecovery(CombatShowcase showcase, int comboStep)
+        {
+            CombatRun run = showcase.Run;
+            Transform player = showcase.Space.Fighter(0).Root;
+            for (int tick = 0; tick < 320; tick++)
+            {
+                FighterView boss = run.View(1);
+                if (boss.Phase == AttackPhase.Recovery && boss.ComboStep == comboStep) return;
+                player.localPosition = showcase.Space.Fighter(1).Root.localPosition - Vector3.forward * 1.45f;
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: true);
+            }
+            Assert.Fail($"The Marshal did not reach recovery after swing {comboStep}.");
+        }
+
+        [UnityTest]
+        public IEnumerator FirstEmberFoundryWindupShowsARealBowPressureOpportunity()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassFoundry-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            saved.RecordRegionVictory(AdventureRegionId.MistwoodBridge, 140);
+            saved.RecordRegionVictory(AdventureRegionId.SaltCauseway, 160);
+            saved.RecordRegionVictory(AdventureRegionId.TidalBastion, 180);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.EmberFoundry), Is.True);
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                var save = saved.SaveAsync();
+                yield return AwaitAdventure(() => save.IsCompleted);
+                save.GetAwaiter().GetResult();
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady);
+                Assert.That(showcase.StartAdventure(), Is.True);
+                CombatRun run = showcase.Run;
+                for (int actor = 1; actor < run.Count; actor++)
+                    Assert.That(run.ApplyPlayerTechniqueBurst(1000, 0, reach: 24), Is.True);
+                Assert.That(run.Status, Is.EqualTo(RunStatus.Proceed));
+                showcase.Space.Fighter(0).Root.localPosition = new Vector3(0f, .02f, run.Map.GateDepth + 2f);
+                Physics.SyncTransforms();
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+
+                Transform player = showcase.Space.Fighter(0).Root;
+                player.localPosition = showcase.Space.Fighter(1).Root.localPosition - Vector3.forward * 2.5f;
+                Physics.SyncTransforms();
+                run.Queue(CombatButtons.EquipBow);
+                for (int tick = 0; tick < 120 && run.View(1).Phase != AttackPhase.Windup; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.View(1).Phase, Is.EqualTo(AttackPhase.Windup));
+                Assert.That(run.CanStartBowShotDuringEnemyWindup(), Is.False, "An unlocked target does not show the bow hint.");
+                run.Queue(CombatButtons.Lock);
+                run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.CanStartBowShotDuringEnemyWindup(), Is.True);
+
+                var timing = showcase.GetComponentsInChildren<Text>(true).Single(label => label.name == "Timing Label");
+                yield return null;
+                Assert.That(timing.text, Is.EqualTo("SHOOT · POSTURE BONUS"));
+                int arrowsBefore = run.ArrowsRemaining;
+                int bossPostureBefore = run.View(1).Vitality.Posture;
+                run.Queue(CombatButtons.Attack);
+                for (int tick = 0; tick < 42 && run.RunBowInterruptCount == 0; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+
+                Assert.That(run.ArrowsRemaining, Is.EqualTo(arrowsBefore - 1));
+                Assert.That(run.RunBowInterruptCount, Is.EqualTo(1));
+                Assert.That(run.View(1).Vitality.Posture - bossPostureBefore, Is.GreaterThanOrEqualTo(CombatRun.BowInterruptBonusPosture));
+                Assert.That(run.View(1).Broken, Is.False);
+                Assert.That(run.AttackOwner, Is.EqualTo(1));
+                var impact = showcase.GetComponentsInChildren<Text>(true).Single(label => label.name == "Impact Text");
+                yield return null;
+                Assert.That(impact.text, Is.EqualTo("POSTURE BONUS · HAMMER STILL COMING"));
+
+                for (int tick = 0; tick < 65 && run.View(1).Phase == AttackPhase.Windup; tick++)
+                    run.Step(Numerics.Vector3.Zero, Numerics.Vector3.UnitZ, guard: false);
+                Assert.That(run.View(1).Phase, Is.EqualTo(AttackPhase.Active));
+                Assert.That(run.CanStartBowShotDuringEnemyWindup(), Is.False);
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+        }
+
+        [UnityTest]
         public IEnumerator AdventureResumesSavedChapterAndContinuesFromNativeClearMenu()
         {
             string directory = Path.Combine(Path.GetTempPath(), "RainPassAdventure-" + System.Guid.NewGuid().ToString("N"));
