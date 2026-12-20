@@ -150,6 +150,30 @@ namespace Test.Client.TrunkDuel
             StartCampaignBattle(nextStage.StageNumber);
         }
 
+        private void OpenCampaignRelicDraft()
+        {
+            if (campaignBattle == null ||
+                campaignBattle.Result == null ||
+                !campaignBattle.Result.Victory ||
+                ProgressionOpen ||
+                !campaignOverlay.HasPendingRelicDraft)
+            {
+                return;
+            }
+
+            uiSound?.PlayOneShot(SfxSynergyUnlock, 0.72f);
+            Match = suspendedPractice;
+            elapsed = suspendedElapsed;
+            campaignBattle = null;
+            suspendedPractice = null;
+            scoutedEnemySlot = -1;
+            hoveredEnemySlot = -1;
+            ResetCampaignBoardInput();
+            board.SetTitle("M001 Duel");
+            campaignOverlay.OpenRelicDraftTab();
+            Render();
+        }
+
         private void AutoArrangeCampaignFormation()
         {
             if (campaignBattle == null || !CanPrepare || ProgressionOpen)

@@ -981,6 +981,112 @@ namespace Test.Application.Tests
             Assert.That(TrunkDuelCampaignSession.FormatNextStageLabel(endless20), Is.EqualTo("Next: Endless F20"));
         }
 
+        [Test]
+        public async Task HasPendingRelicDraftLifecycleAndEndlessAscensionBossRelicGoldFlow()
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            DuelRules layout = await DuelCatalog.LoadAsync();
+
+            // Fresh session has no pending relic draft and zero gold.
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+            Assert.That(session.CurrentDraftChoices, Is.Empty);
+            Assert.That(session.Gold, Is.Zero);
+
+            // Clearing non-boss stages 1..3 keeps HasPendingRelicDraft false.
+            for (int stage = 1; stage <= 3; stage++)
+            {
+                TrunkDuelStageClearResult clear = session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 26);
+                Assert.That(clear.Victory, Is.True);
+                Assert.That(session.HasPendingRelicDraft, Is.False);
+                Assert.That(session.CurrentDraftChoices, Is.Empty);
+            }
+
+            // Defeat on Chapter 1 Boss (Stage 4) does not open a pending relic draft.
+            TrunkDuelStageClearResult bossDefeat = session.RecordStageOutcome(4, victory: false, remainingLife: 0, battleDurationSeconds: 40);
+            Assert.That(bossDefeat.Victory, Is.False);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+
+            // Live Chapter 1 Boss victory opens a 3-choice relic draft and exposes it on both session and battle.
+            TrunkDuelCampaignBattle bossBattle = session.StartBattle(4, layout);
+            Assert.That(bossBattle.IsBossBattle, Is.True);
+            Assert.That(bossBattle.HasPendingRelicDraft, Is.False);
+            Assert.That(bossBattle.PendingRelicDraftCount, Is.Zero);
+            Assert.That(bossBattle.Match.TrySummon(), Is.True);
+            Assert.That(bossBattle.Match.TrySummon(), Is.True);
+            Assert.That(bossBattle.Match.Ready(), Is.True);
+            while (bossBattle.Match.Phase == DuelPhase.Fighting)
+            {
+                bossBattle.Match.Step();
+            }
+
+            TrunkDuelStageClearResult bossVictory = bossBattle.Complete();
+            Assert.That(bossVictory.Victory, Is.True);
+            Assert.That(session.HasPendingRelicDraft, Is.True);
+            Assert.That(session.CurrentDraftChoices.Count, Is.EqualTo(3));
+            Assert.That(bossBattle.HasPendingRelicDraft, Is.True);
+            Assert.That(bossBattle.PendingRelicDraftCount, Is.EqualTo(3));
+
+            // Selecting a drafted relic equips it and clears HasPendingRelicDraft back to false.
+            TrunkDuelRelicSpec bossRelic;
+            Assert.That(session.TryPickDraftRelic(session.CurrentDraftChoices[0].Id, out bossRelic), Is.True);
+            Assert.That(bossRelic, Is.Not.Null);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+            Assert.That(session.CurrentDraftChoices, Is.Empty);
+            Assert.That(bossBattle.HasPendingRelicDraft, Is.False);
+            Assert.That(bossBattle.PendingRelicDraftCount, Is.Zero);
+            Assert.That(session.EquippedRelicIds, Contains.Item(bossRelic.Id));
+
+            // Progress through Chapters 2-4 and Endless Floors 17..19, claiming each draft so HasPendingRelicDraft resets.
+            for (int stage = 5; stage <= 19; stage++)
+            {
+                TrunkDuelStageClearResult clear = session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 30);
+                Assert.That(clear.Victory, Is.True);
+                if (session.HasPendingRelicDraft)
+                {
+                    TrunkDuelRelicSpec picked;
+                    Assert.That(session.TryPickDraftRelic(session.CurrentDraftChoices[0].Id, out picked), Is.True);
+                    Assert.That(picked, Is.Not.Null);
+                    Assert.That(session.HasPendingRelicDraft, Is.False);
+                }
+            }
+
+            Assert.That(session.IsStageUnlocked(20), Is.True);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+            Assert.That(session.Gold, Is.Zero);
+
+            // Defeat on Endless Ascension Boss Floor 20 grants neither gold nor a relic draft.
+            TrunkDuelStageClearResult floor20Defeat = session.RecordStageOutcome(20, victory: false, remainingLife: 0, battleDurationSeconds: 45);
+            Assert.That(floor20Defeat.Victory, Is.False);
+            Assert.That(floor20Defeat.IsAscensionBoss, Is.True);
+            Assert.That(floor20Defeat.BonusGoldGranted, Is.Zero);
+            Assert.That(session.Gold, Is.Zero);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+
+            // Victory on Endless Ascension Boss Floor 20 grants +50 Gold AND a 3-choice Relic Draft.
+            TrunkDuelStageClearResult floor20Victory = session.RecordStageOutcome(20, victory: true, remainingLife: 3, battleDurationSeconds: 35);
+            Assert.That(floor20Victory.Victory, Is.True);
+            Assert.That(floor20Victory.IsAscensionBoss, Is.True);
+            Assert.That(floor20Victory.BonusGoldGranted, Is.EqualTo(50));
+            Assert.That(session.Gold, Is.EqualTo(50));
+            Assert.That(session.HasPendingRelicDraft, Is.True);
+            Assert.That(session.CurrentDraftChoices.Count, Is.EqualTo(3));
+
+            TrunkDuelRelicSpec ascensionRelic;
+            Assert.That(session.TryPickDraftRelic(session.CurrentDraftChoices[0].Id, out ascensionRelic), Is.True);
+            Assert.That(ascensionRelic, Is.Not.Null);
+            Assert.That(session.HasPendingRelicDraft, Is.False);
+            Assert.That(session.CurrentDraftChoices, Is.Empty);
+            Assert.That(session.EquippedRelicIds, Contains.Item(ascensionRelic.Id));
+            Assert.That(session.Gold, Is.EqualTo(50));
+
+            await session.SaveAsync();
+            TrunkDuelCampaignSession reloaded = await TrunkDuelCampaignSession.LoadOrCreateAsync(tempDirectory);
+            Assert.That(reloaded.Gold, Is.EqualTo(50));
+            Assert.That(reloaded.EquippedRelicIds, Contains.Item(bossRelic.Id));
+            Assert.That(reloaded.EquippedRelicIds, Contains.Item(ascensionRelic.Id));
+            Assert.That(reloaded.HasPendingRelicDraft, Is.False);
+        }
+
         private sealed class LegacyCampaignSavePayload
         {
             public int SchemaVersion { get; set; }

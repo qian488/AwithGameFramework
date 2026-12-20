@@ -73,6 +73,7 @@ namespace Test.Client.TrunkDuel
         private string lastBattleSummaryHeading = string.Empty;
         private string lastBattleBreakdown = string.Empty;
         private OverlayTab activeTab = OverlayTab.Campaign;
+        private TrunkDuelFaction? selectedRosterFactionFilter;
         private int selectedChapter = 1;
         private int selectedHeroId = 101;
         private string inspectedSynergyId = "syn_faction_dawnwatch";
@@ -129,6 +130,8 @@ namespace Test.Client.TrunkDuel
         }
 
         internal bool IsOpen => !disposed && modalScrim != null && modalScrim.activeSelf;
+        internal bool HasPendingRelicDraft => !disposed && session != null && session.HasPendingRelicDraft;
+        internal int PendingRelicDraftCount => !disposed && session != null ? session.CurrentDraftChoices.Count : 0;
 
         internal void SyncButtonVisibility(bool visible)
         {
@@ -169,6 +172,22 @@ namespace Test.Client.TrunkDuel
                 RefreshAll();
                 focus(tabButtons[(int)activeTab].gameObject);
             }
+        }
+
+        internal void OpenRelicDraftTab()
+        {
+            if (disposed || modalScrim == null)
+            {
+                return;
+            }
+
+            if (shouldSuppressToggle != null && shouldSuppressToggle())
+            {
+                return;
+            }
+
+            activeTab = OverlayTab.Relics;
+            SetOpen(true);
         }
 
         internal TrunkDuelCampaignBattle CreateBattle(int stageNumber, DuelRules layout) =>
@@ -1247,21 +1266,52 @@ namespace Test.Client.TrunkDuel
             row.childControlHeight = true;
             row.childForceExpandWidth = false;
 
-            // Left: 4x4 grid of 16 Heroes (widened spacing/fit so hero names never truncate)
-            RectTransform gridHost = CreateRect(wrapper, "HeroGridHost");
+            // Left: Faction filter chips + 4x4 grid of up to 16 Heroes (fits 1280x720 & 1920x1080 with zero overlap)
+            RectTransform leftColumn = CreateRect(wrapper, "RosterLeftColumn");
+            LayoutElement leftElem = leftColumn.gameObject.AddComponent<LayoutElement>();
+            leftElem.preferredWidth = 740f;
+            leftElem.flexibleHeight = 1f;
+
+            VerticalLayoutGroup leftLayout = leftColumn.gameObject.AddComponent<VerticalLayoutGroup>();
+            leftLayout.spacing = 6f;
+            leftLayout.childControlWidth = true;
+            leftLayout.childControlHeight = true;
+            leftLayout.childForceExpandWidth = true;
+            leftLayout.childForceExpandHeight = false;
+
+            RectTransform filterBar = CreateRect(leftColumn, "M001 Roster Filter Bar");
+            filterBar.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
+            HorizontalLayoutGroup filterLayout = filterBar.gameObject.AddComponent<HorizontalLayoutGroup>();
+            filterLayout.spacing = 6f;
+            filterLayout.childControlWidth = true;
+            filterLayout.childControlHeight = true;
+            filterLayout.childForceExpandWidth = true;
+            filterLayout.childForceExpandHeight = true;
+
+            CreateRosterFilterChip(filterBar, "M001 Filter All", "All (16)", null);
+            CreateRosterFilterChip(filterBar, "M001 Filter Dawnwatch", "Dawnwatch (4)", TrunkDuelFaction.Dawnwatch);
+            CreateRosterFilterChip(filterBar, "M001 Filter Ironroot", "Ironroot (4)", TrunkDuelFaction.Ironroot);
+            CreateRosterFilterChip(filterBar, "M001 Filter Stormspire", "Stormspire (4)", TrunkDuelFaction.Stormspire);
+            CreateRosterFilterChip(filterBar, "M001 Filter Voidlantern", "Voidlantern (4)", TrunkDuelFaction.Voidlantern);
+
+            RectTransform gridHost = CreateRect(leftColumn, "HeroGridHost");
             LayoutElement gridElem = gridHost.gameObject.AddComponent<LayoutElement>();
-            gridElem.preferredWidth = 740f;
             gridElem.flexibleHeight = 1f;
 
             GridLayoutGroup grid = gridHost.gameObject.AddComponent<GridLayoutGroup>();
             grid.constraint = GridLayoutGroup.Constraint.FixedColumnCount;
             grid.constraintCount = 4;
-            grid.cellSize = new Vector2(179f, 108f);
+            grid.cellSize = new Vector2(179f, 99f);
             grid.spacing = new Vector2(8f, 6f);
 
             IReadOnlyList<TrunkDuelHeroSpec> heroes = TrunkDuelExtendedCatalog.Heroes;
             for (int i = 0; i < heroes.Count; i++)
             {
+                if (selectedRosterFactionFilter.HasValue && heroes[i].Faction != selectedRosterFactionFilter.Value)
+                {
+                    continue;
+                }
+
                 BuildHeroCard(gridHost, heroes[i]);
             }
 
@@ -1542,6 +1592,72 @@ namespace Test.Client.TrunkDuel
             rosterSynergyDetailBody.text = string.Join("\n", lines);
         }
 
+        private void CreateRosterFilterChip(
+            RectTransform parent,
+            string name,
+            string caption,
+            TrunkDuelFaction? factionFilter)
+        {
+            bool selected = selectedRosterFactionFilter == factionFilter;
+            Button chip = CreateStyledButton(
+                parent,
+                name,
+                caption,
+                0f,
+                28f,
+                () =>
+                {
+                    if (loading)
+                    {
+                        return;
+                    }
+
+                    soundPlayer.PlayOneShot(SfxUiConfirm, 0.58f);
+                    selectedRosterFactionFilter = factionFilter;
+                    RefreshAll();
+                });
+
+            Image bg = chip.GetComponent<Image>();
+            if (bg != null)
+            {
+                if (selected)
+                {
+                    bg.color = factionFilter.HasValue
+                        ? Color.Lerp(GetFactionColor(factionFilter.Value), theme.AccentSelected.ToColor32(), 0.45f)
+                        : theme.AccentSelected.ToColor32();
+                }
+                else
+                {
+                    bg.color = theme.PanelSurface.ToColor32();
+                }
+            }
+
+            if (factionFilter.HasValue)
+            {
+                RectTransform pip = CreateRect(chip.GetComponent<RectTransform>(), "FactionAccent");
+                pip.anchorMin = new Vector2(0f, 0f);
+                pip.anchorMax = new Vector2(0f, 1f);
+                pip.pivot = new Vector2(0f, 0.5f);
+                pip.sizeDelta = new Vector2(4f, 0f);
+                pip.anchoredPosition = Vector2.zero;
+                Image pipImage = pip.gameObject.AddComponent<Image>();
+                pipImage.color = GetFactionColor(factionFilter.Value);
+                pipImage.raycastTarget = false;
+            }
+
+            Text label = chip.GetComponentInChildren<Text>();
+            if (label != null)
+            {
+                label.fontSize = 12;
+                label.color = selected
+                    ? theme.TextPrimary.ToColor32()
+                    : factionFilter.HasValue
+                        ? GetFactionColor(factionFilter.Value)
+                        : theme.TextPrimary.ToColor32();
+                EnableBestFit(label, 9, 12);
+            }
+        }
+
         private void BuildHeroCard(RectTransform parent, TrunkDuelHeroSpec hero)
         {
             bool unlocked = session.IsHeroUnlocked(hero.Id);
@@ -1571,21 +1687,21 @@ namespace Test.Client.TrunkDuel
             button.colors = theme.ToButtonColorBlock();
             button.onClick.AddListener(() => OnHeroCardClicked(hero));
 
-            // Portrait container (left side 50x84)
+            // Portrait container (left side 48x80)
             RectTransform portraitBox = CreateRect(card, "Portrait");
             portraitBox.anchorMin = new Vector2(0f, 0.5f);
             portraitBox.anchorMax = new Vector2(0f, 0.5f);
             portraitBox.pivot = new Vector2(0f, 0.5f);
             portraitBox.anchoredPosition = new Vector2(6f, 0f);
-            portraitBox.sizeDelta = new Vector2(50f, 84f);
+            portraitBox.sizeDelta = new Vector2(48f, 80f);
             PopulatePortraitBadge(portraitBox, hero, unlocked);
 
             // Right text block
             RectTransform textArea = CreateRect(card, "Info");
             textArea.anchorMin = new Vector2(0f, 0f);
             textArea.anchorMax = new Vector2(1f, 1f);
-            textArea.offsetMin = new Vector2(62f, 5f);
-            textArea.offsetMax = new Vector2(-5f, -5f);
+            textArea.offsetMin = new Vector2(60f, 4f);
+            textArea.offsetMax = new Vector2(-5f, -4f);
 
             VerticalLayoutGroup infoLayout = textArea.gameObject.AddComponent<VerticalLayoutGroup>();
             infoLayout.spacing = 2f;
@@ -1594,7 +1710,7 @@ namespace Test.Client.TrunkDuel
             infoLayout.childForceExpandHeight = false;
 
             Text nameText = CreateText(textArea, "Name", hero.Name, 13, theme.TextPrimary.ToColor32(), FontStyle.Bold, TextAnchor.MiddleLeft);
-            nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 18f;
+            nameText.gameObject.AddComponent<LayoutElement>().preferredHeight = 17f;
             EnableBestFit(nameText, 9, 13);
 
             Text traitText = CreateText(
@@ -1605,7 +1721,7 @@ namespace Test.Client.TrunkDuel
                 GetFactionColor(hero.Faction),
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            traitText.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            traitText.gameObject.AddComponent<LayoutElement>().preferredHeight = 14f;
             EnableBestFit(traitText, 8, 11);
 
             Text statsText = CreateText(
@@ -1616,7 +1732,7 @@ namespace Test.Client.TrunkDuel
                 theme.TextMuted.ToColor32(),
                 FontStyle.Normal,
                 TextAnchor.MiddleLeft);
-            statsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 15f;
+            statsText.gameObject.AddComponent<LayoutElement>().preferredHeight = 14f;
             EnableBestFit(statsText, 8, 11);
 
             string stateLabel;
@@ -1639,7 +1755,7 @@ namespace Test.Client.TrunkDuel
             }
 
             Text stateText = CreateText(textArea, "State", stateLabel, 11, stateColor, FontStyle.Bold, TextAnchor.MiddleLeft);
-            stateText.gameObject.AddComponent<LayoutElement>().preferredHeight = 32f;
+            stateText.gameObject.AddComponent<LayoutElement>().preferredHeight = 28f;
             EnableBestFit(stateText, 8, 11);
         }
 
@@ -2256,7 +2372,9 @@ namespace Test.Client.TrunkDuel
         {
             for (int i = container.childCount - 1; i >= 0; i--)
             {
-                UnityEngine.Object.Destroy(container.GetChild(i).gameObject);
+                GameObject child = container.GetChild(i).gameObject;
+                child.SetActive(false);
+                UnityEngine.Object.Destroy(child);
             }
         }
 

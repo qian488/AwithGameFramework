@@ -111,7 +111,7 @@ namespace Test.Client.TrunkDuel
             board = new DuelBoardUi(transform, rules, Summon, Ready, Restart, Leave,
                 BeginDrag, Drag, EnterCell, EndDrag, SelectHero, SellSelectedHero, ChooseBlessing, ScoutEnemy,
                 CycleBattleSpeed, uiSound, sharedSpriteCache, AutoArrangeCampaignFormation,
-                AdvanceToNextCampaignStage, HoverEnemy);
+                AdvanceToNextCampaignStage, HoverEnemy, OpenCampaignRelicDraft);
             var inputHost = new GameObject("Trunk Duel Input");
             inputHost.SetActive(false);
             inputHost.transform.SetParent(transform, false);
@@ -198,9 +198,11 @@ namespace Test.Client.TrunkDuel
             {
                 if (Match.Winner == 0)
                 {
-                    input.SetSelectedGameObject(board.NextStageButton.isActiveAndEnabled
-                        ? board.NextStageButton.gameObject
-                        : board.LeaveButton.gameObject);
+                    input.SetSelectedGameObject(board.DraftRelicButton.isActiveAndEnabled
+                        ? board.DraftRelicButton.gameObject
+                        : board.NextStageButton.isActiveAndEnabled
+                            ? board.NextStageButton.gameObject
+                            : board.LeaveButton.gameObject);
                 }
                 else
                 {
@@ -272,7 +274,11 @@ namespace Test.Client.TrunkDuel
             if (campaignBattle?.Result != null)
             {
                 FocusControl(campaignBattle.Result.Victory
-                    ? (board.NextStageButton.isActiveAndEnabled ? board.NextStageButton.gameObject : board.LeaveButton.gameObject)
+                    ? (board.DraftRelicButton.isActiveAndEnabled
+                        ? board.DraftRelicButton.gameObject
+                        : board.NextStageButton.isActiveAndEnabled
+                            ? board.NextStageButton.gameObject
+                            : board.LeaveButton.gameObject)
                     : board.RestartButton.gameObject);
             }
         }

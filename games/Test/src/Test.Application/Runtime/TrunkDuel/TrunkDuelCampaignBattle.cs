@@ -155,6 +155,8 @@ namespace Test.Application.TrunkDuel
         public TrunkDuelStageClearResult Result { get; private set; }
         public bool IsBossBattle => TrunkDuelCampaignSession.IsBossEncounter(Stage);
         public bool IsAscensionBoss => TrunkDuelCampaignSession.IsAscensionBossStage(Stage);
+        public bool HasPendingRelicDraft => campaign.HasPendingRelicDraft;
+        public int PendingRelicDraftCount => campaign.CurrentDraftChoices.Count;
         public int AlliesDeployed { get; private set; }
         public int AlliesAlive { get; private set; }
         public int EnemiesAlive { get; private set; }

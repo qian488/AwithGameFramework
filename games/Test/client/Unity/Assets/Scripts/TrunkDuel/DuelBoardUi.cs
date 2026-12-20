@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Text;
 using AwithGameFrame.Unity.Audio;
 using Test.Application.TrunkDuel;
 using Test.Domain.TrunkDuel;
@@ -38,6 +39,10 @@ namespace Test.Client.TrunkDuel
         private static readonly Color NextStageNormalColor = new Color32(46, 118, 82, 255);
         private static readonly Color NextStageHighlightColor = new Color32(62, 148, 102, 255);
         private static readonly Color NextStagePressedColor = new Color32(74, 168, 116, 255);
+        private static readonly Color DraftRelicNormalColor = new Color32(168, 126, 36, 255);
+        private static readonly Color DraftRelicHighlightColor = new Color32(204, 158, 52, 255);
+        private static readonly Color DraftRelicPressedColor = new Color32(226, 178, 68, 255);
+        private static readonly Color DraftRelicTextColor = new Color32(255, 248, 224, 255);
         private static readonly Color32 TraitBadgeBgColor = new Color32(10, 16, 15, 224);
         private static readonly Color32 DefaultTokenStripeColor = new Color32(255, 255, 255, 96);
         private static readonly Color[] HeroColors =
@@ -71,7 +76,8 @@ namespace Test.Client.TrunkDuel
         private readonly DuelRules rules;
         private int supplementalButtons;
         private readonly Text title, phase, timer, result, competitiveResult, competitiveProgress, playerLife, rivalLife, supplies, hint, summonLabel;
-        private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing, nextStageLabel;
+        private readonly Text selectedHero, sellLabel, speedLabel, activeBlessing, nextStageLabel, draftRelicLabel;
+        private readonly RectTransform draftRelicRect;
         private readonly Image campaignContextPill;
         private readonly Text campaignContext;
         private readonly Text[] blessingLabels = new Text[2];
@@ -82,6 +88,8 @@ namespace Test.Client.TrunkDuel
         private readonly Text leaveCaption;
         private readonly Cell[] player, rival;
         private readonly bool[] mergeCompatible;
+        private readonly int[] playerCellHeroIds;
+        private readonly bool[] synergyHighlightedCells;
         private readonly float[] cellBounceTimers;
         private readonly Fighter[] fighters;
         private readonly Dictionary<int, Fighter> fighterByUnitId = new Dictionary<int, Fighter>();
@@ -108,9 +116,13 @@ namespace Test.Client.TrunkDuel
         private readonly Text synergyTooltipTitle;
         private readonly Text synergyTooltipBody;
         private readonly Dictionary<string, int> lastActiveSynergyTiers = new Dictionary<string, int>(StringComparer.Ordinal);
+        private readonly Dictionary<string, TrunkDuelSynergyDefinition> synergyById = new Dictionary<string, TrunkDuelSynergyDefinition>(StringComparer.Ordinal);
+        private readonly StringBuilder synergyTooltipBuilder = new StringBuilder(192);
         private TrunkDuelSynergyEvaluation latestSynergyEval;
         private string pinnedSynergyId;
         private string hoveredSynergyId;
+        private Color synergyHighlightColor = Gold;
+        private bool hasActiveSynergyHighlight;
 
         // Post-battle Combat Report (right flank, Campaign mode)
         private readonly RectTransform combatReportRoot;
@@ -131,13 +143,19 @@ namespace Test.Client.TrunkDuel
             Action<int, PointerEventData> enter, Action<PointerEventData> end, Action<int> select, Action sell,
             Action<int> chooseBlessing, Action<int> scoutEnemy, Action cycleSpeed = null,
             UnityUiSoundPlayer soundPlayer = null, Dictionary<string, Sprite> sharedSpriteCache = null,
-            Action autoArrange = null, Action nextStage = null, Action<int> hoverEnemy = null)
+            Action autoArrange = null, Action nextStage = null, Action<int> hoverEnemy = null,
+            Action draftRelic = null)
         {
             this.rules = rules;
             this.soundPlayer = soundPlayer;
             portraitCache = sharedSpriteCache ?? new Dictionary<string, Sprite>(StringComparer.Ordinal);
             columns = rules.Columns;
             rows = rules.Rows;
+            for (int i = 0; i < TrunkDuelExtendedCatalog.Synergies.Count; i++)
+            {
+                TrunkDuelSynergyDefinition synergy = TrunkDuelExtendedCatalog.Synergies[i];
+                synergyById[synergy.Id] = synergy;
+            }
             for (int i = 0; i < rules.HeroDefinitions.Count; i++)
             {
                 var hero = rules.HeroDefinitions[i];
@@ -195,6 +213,8 @@ namespace Test.Client.TrunkDuel
             player = new Cell[cellCount];
             rival = new Cell[cellCount];
             mergeCompatible = new bool[cellCount];
+            playerCellHeroIds = new int[cellCount];
+            synergyHighlightedCells = new bool[cellCount];
             cellBounceTimers = new float[cellCount];
             for (int i = 0; i < cellCount; i++)
             {
@@ -240,6 +260,20 @@ namespace Test.Client.TrunkDuel
             nextStageColors.pressedColor = NextStagePressedColor;
             NextStageButton.colors = nextStageColors;
             NextStageButton.gameObject.SetActive(false);
+
+            DraftRelicButton = MakeButton("M001 Draft Relic", "Draft Relic (3)", 192, -224, 166,
+                () => draftRelic?.Invoke(), DraftRelicTextColor, out draftRelicLabel, height: 32f);
+            draftRelicLabel.name = "M001 Draft Relic Caption";
+            draftRelicLabel.fontSize = 14;
+            EnableBestFit(draftRelicLabel, 10, 14);
+            ColorBlock draftRelicColors = DraftRelicButton.colors;
+            draftRelicColors.normalColor = DraftRelicNormalColor;
+            draftRelicColors.highlightedColor = DraftRelicHighlightColor;
+            draftRelicColors.selectedColor = DraftRelicHighlightColor;
+            draftRelicColors.pressedColor = DraftRelicPressedColor;
+            DraftRelicButton.colors = draftRelicColors;
+            draftRelicRect = DraftRelicButton.GetComponent<RectTransform>();
+            DraftRelicButton.gameObject.SetActive(false);
 
             campaignContextPill = Paint(Place(root, "M001 Boss Rule Pill", -564, -222, 1128, 28), BossPillFill);
             campaignContextPill.gameObject.SetActive(false);
@@ -317,6 +351,7 @@ namespace Test.Client.TrunkDuel
         internal Button SpeedButton { get; }
         internal Button AutoArrangeButton { get; }
         internal Button NextStageButton { get; }
+        internal Button DraftRelicButton { get; }
         internal RectTransform SupplementalRoot => root;
 
         internal void SetTitle(string caption) => title.text = caption;
@@ -397,6 +432,9 @@ namespace Test.Client.TrunkDuel
             campaignContext.color = Gold;
             campaignContext.fontStyle = FontStyle.Normal;
             competitiveResult.color = Pale;
+            pinnedSynergyId = null;
+            hoveredSynergyId = null;
+            ClearSynergyBoardHighlight();
             SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
             restartCaption.text = "Retry";
             leaveCaption.text = "Back to chapters";
@@ -414,7 +452,11 @@ namespace Test.Client.TrunkDuel
             TrunkDuelStageSpec nextStage = null;
             bool hasNextStage = battle.Result != null && battle.Result.Victory && battle.TryGetNextStage(out nextStage);
             string nextStageCaption = hasNextStage ? TrunkDuelCampaignSession.FormatNextStageLabel(nextStage) : null;
-            SetCampaignStripButtons(preparing, hasNextStage, nextStageCaption);
+            bool showDraftRelic = battle.Result != null && battle.Result.Victory && battle.HasPendingRelicDraft;
+            string draftRelicCaption = showDraftRelic
+                ? string.Format(CultureInfo.InvariantCulture, "Draft Relic ({0})", battle.PendingRelicDraftCount)
+                : null;
+            SetCampaignStripButtons(preparing, hasNextStage, nextStageCaption, showDraftRelic, draftRelicCaption);
             restartCaption.text = preparing ? "Reset" : battle.Result?.Victory == true ? "Rematch" : "Retry";
             RestartButton.interactable = preparing || battle.Result != null;
             phase.text = preparing ? "Prepare formation" : battle.Result == null ? "Battle" : "Stage complete";
@@ -491,9 +533,11 @@ namespace Test.Client.TrunkDuel
                         $"({survivor.Health}/{survivor.MaxHealth} HP)";
                 }
                 hint.text = battle.Result.Victory
-                    ? (hasNextStage
-                        ? $"Choose {nextStageCaption} to continue, or Back to Campaign to upgrade your roster."
-                        : "Back to Campaign to view progression or choose your next stage.")
+                    ? (showDraftRelic
+                        ? $"Choose {draftRelicCaption} to claim your boss relic, or {nextStageCaption ?? "Back to Campaign"} to continue."
+                        : hasNextStage
+                            ? $"Choose {nextStageCaption} to continue, or Back to Campaign to upgrade your roster."
+                            : "Back to Campaign to view progression or choose your next stage.")
                     : "Retry to adjust positions, or go Back to Campaign to change the roster.";
             }
             else
@@ -514,10 +558,16 @@ namespace Test.Client.TrunkDuel
             SetCampaignStripButtons(autoArrangeVisible: false, nextStageVisible: false);
             pinnedSynergyId = null;
             hoveredSynergyId = null;
+            ClearSynergyBoardHighlight();
             lastActiveSynergyTiers.Clear();
         }
 
-        private void SetCampaignStripButtons(bool autoArrangeVisible, bool nextStageVisible, string nextStageCaption = null)
+        private void SetCampaignStripButtons(
+            bool autoArrangeVisible,
+            bool nextStageVisible,
+            string nextStageCaption = null,
+            bool draftRelicVisible = false,
+            string draftRelicCaption = null)
         {
             if (AutoArrangeButton != null)
             {
@@ -535,8 +585,25 @@ namespace Test.Client.TrunkDuel
                 }
             }
 
+            if (DraftRelicButton != null)
+            {
+                DraftRelicButton.gameObject.SetActive(draftRelicVisible);
+                DraftRelicButton.interactable = draftRelicVisible;
+                if (draftRelicVisible)
+                {
+                    float draftX = nextStageVisible ? 192f : 398f;
+                    draftRelicRect.anchoredPosition = new Vector2(draftX, -224f);
+                    if (!string.IsNullOrEmpty(draftRelicCaption))
+                    {
+                        draftRelicLabel.text = draftRelicCaption;
+                    }
+                }
+            }
+
             float left = autoArrangeVisible ? -406f : -564f;
-            float right = nextStageVisible ? 358f : 564f;
+            float right = draftRelicVisible
+                ? (nextStageVisible ? 182f : 388f)
+                : nextStageVisible ? 358f : 564f;
             float width = Mathf.Max(120f, right - left);
             campaignContext.rectTransform.anchoredPosition = new Vector2(left, -222f);
             campaignContext.rectTransform.sizeDelta = new Vector2(width, 28f);
@@ -689,6 +756,20 @@ namespace Test.Client.TrunkDuel
                     cell.MergeGlow.enabled = false;
                 }
 
+                if (hasActiveSynergyHighlight && synergyHighlightedCells[i])
+                {
+                    cell.SynergyGlow.enabled = true;
+                    cell.SynergyGlow.color = new Color(
+                        synergyHighlightColor.r,
+                        synergyHighlightColor.g,
+                        synergyHighlightColor.b,
+                        0.65f + 0.32f * pulse);
+                }
+                else if (cell.SynergyGlow.enabled)
+                {
+                    cell.SynergyGlow.enabled = false;
+                }
+
                 float scale = 1f;
                 if (cellBounceTimers[i] > 0f)
                 {
@@ -699,6 +780,10 @@ namespace Test.Client.TrunkDuel
                 else if (mergeCompatible[i])
                 {
                     scale += 0.025f * pulse;
+                }
+                else if (hasActiveSynergyHighlight && synergyHighlightedCells[i])
+                {
+                    scale += 0.02f * pulse;
                 }
                 cell.Token.localScale = new Vector3(scale, scale, 1f);
             }
@@ -813,14 +898,26 @@ namespace Test.Client.TrunkDuel
             // 6. Live Synergy activation pulse
             if (synergyRailRoot.gameObject.activeSelf)
             {
+                string activeSynergyId = hoveredSynergyId ?? pinnedSynergyId;
                 for (int i = 0; i < synergyRows.Length; i++)
                 {
                     SynergyRowUi row = synergyRows[i];
                     if (row.PulseTimer > 0f)
                     {
                         row.PulseTimer = Mathf.Max(0f, row.PulseTimer - dt);
-                        float glow = Mathf.Sin((row.PulseTimer / 0.9f) * Mathf.PI);
-                        row.Background.color = Color.Lerp(row.BaseBgColor, Gold, glow * 0.45f);
+                        if (row.PulseTimer > 0f)
+                        {
+                            float glow = Mathf.Sin((row.PulseTimer / 0.9f) * Mathf.PI);
+                            row.Background.color = Color.Lerp(row.BaseBgColor, Gold, glow * 0.45f);
+                        }
+                        else
+                        {
+                            bool selected = !string.IsNullOrEmpty(activeSynergyId) &&
+                                            string.Equals(row.SynergyId, activeSynergyId, StringComparison.Ordinal);
+                            row.Background.color = selected
+                                ? Color.Lerp(row.BaseBgColor, row.Dot.color, 0.30f)
+                                : row.BaseBgColor;
+                        }
                     }
                 }
             }
@@ -898,6 +995,7 @@ namespace Test.Client.TrunkDuel
                 else if (mergeCompatible[i]) highlight = new Color32(62, 108, 76, 255);
                 player[i].Selection.interactable = canPrepare &&
                     (yourSeat.Cells[i] != null || (allowReposition && selection >= 0));
+                playerCellHeroIds[i] = showFight || yourSeat.Cells[i] == null ? 0 : yourSeat.Cells[i].HeroId;
                 SetCell(player[i], showFight ? null : yourSeat.Cells[i], highlight);
                 if (!mergeCompatible[i]) player[i].MergeGlow.enabled = false;
 
@@ -906,6 +1004,7 @@ namespace Test.Client.TrunkDuel
                 SetCell(rival[i], showFight ? null : rivalSeat.Cells[i], canScout && i == scoutedEnemySlot ? Gold : RivalCell);
             }
 
+            RefreshSynergyBoardHighlight();
             RenderFighters(match, seat, showFight);
         }
 
@@ -1206,6 +1305,7 @@ namespace Test.Client.TrunkDuel
             if (!visible || evaluation == null)
             {
                 synergyTooltipRoot.gameObject.SetActive(false);
+                ClearSynergyBoardHighlight();
                 return;
             }
 
@@ -1275,6 +1375,9 @@ namespace Test.Client.TrunkDuel
 
         private void RefreshSynergyTooltip()
         {
+            RefreshSynergyRowHighlights();
+            RefreshSynergyBoardHighlight();
+
             string targetId = hoveredSynergyId ?? pinnedSynergyId;
             if (string.IsNullOrEmpty(targetId) || latestSynergyEval == null || !synergyRailRoot.gameObject.activeSelf)
             {
@@ -1282,16 +1385,8 @@ namespace Test.Client.TrunkDuel
                 return;
             }
 
-            TrunkDuelSynergyDefinition def = null;
-            for (int i = 0; i < TrunkDuelExtendedCatalog.Synergies.Count; i++)
-            {
-                if (string.Equals(TrunkDuelExtendedCatalog.Synergies[i].Id, targetId, StringComparison.Ordinal))
-                {
-                    def = TrunkDuelExtendedCatalog.Synergies[i];
-                    break;
-                }
-            }
-            if (def == null)
+            TrunkDuelSynergyDefinition def;
+            if (!synergyById.TryGetValue(targetId, out def))
             {
                 synergyTooltipRoot.gameObject.SetActive(false);
                 return;
@@ -1307,15 +1402,108 @@ namespace Test.Client.TrunkDuel
             synergyTooltipTitle.text = string.Format(CultureInfo.InvariantCulture, "{0} ({1}) · {2} Unique", def.Name, scopeLabel, count);
             synergyTooltipTitle.color = GetSynergyAccentColor(def);
 
-            var lines = new List<string>(def.Tiers.Count);
+            synergyTooltipBuilder.Clear();
             for (int t = 0; t < def.Tiers.Count; t++)
             {
+                if (t > 0)
+                {
+                    synergyTooltipBuilder.Append("\n\n");
+                }
+
                 TrunkDuelSynergyTier tier = def.Tiers[t];
                 bool reached = count >= tier.RequiredCount;
                 string state = reached ? "[ACTIVE]" : "[NEXT]";
-                lines.Add(string.Format(CultureInfo.InvariantCulture, "{0} ({1}): {2}", state, tier.RequiredCount, tier.Summary));
+                synergyTooltipBuilder.Append(state);
+                synergyTooltipBuilder.Append(" (");
+                synergyTooltipBuilder.Append(tier.RequiredCount);
+                synergyTooltipBuilder.Append("): ");
+                synergyTooltipBuilder.Append(tier.Summary);
             }
-            synergyTooltipBody.text = string.Join("\n\n", lines);
+            synergyTooltipBody.text = synergyTooltipBuilder.ToString();
+        }
+
+        private void RefreshSynergyRowHighlights()
+        {
+            if (synergyRows == null)
+            {
+                return;
+            }
+
+            string activeId = hoveredSynergyId ?? pinnedSynergyId;
+            for (int i = 0; i < synergyRows.Length; i++)
+            {
+                SynergyRowUi row = synergyRows[i];
+                if (row.PulseTimer > 0f)
+                {
+                    continue;
+                }
+
+                bool selected = !string.IsNullOrEmpty(activeId) &&
+                                string.Equals(row.SynergyId, activeId, StringComparison.Ordinal);
+                row.Background.color = selected
+                    ? Color.Lerp(row.BaseBgColor, row.Dot.color, 0.30f)
+                    : row.BaseBgColor;
+            }
+        }
+
+        private void RefreshSynergyBoardHighlight()
+        {
+            string activeId = hoveredSynergyId ?? pinnedSynergyId;
+            TrunkDuelSynergyDefinition def = null;
+            if (!string.IsNullOrEmpty(activeId) && synergyRailRoot.gameObject.activeSelf)
+            {
+                synergyById.TryGetValue(activeId, out def);
+            }
+
+            if (def == null)
+            {
+                ClearSynergyBoardHighlight();
+                return;
+            }
+
+            hasActiveSynergyHighlight = false;
+            synergyHighlightColor = GetSynergyAccentColor(def);
+            Color initialColor = new Color(synergyHighlightColor.r, synergyHighlightColor.g, synergyHighlightColor.b, 0.92f);
+            for (int i = 0; i < player.Length; i++)
+            {
+                int heroId = playerCellHeroIds[i];
+                bool matches = false;
+                if (heroId > 0)
+                {
+                    TrunkDuelHeroSpec spec;
+                    if (TrunkDuelExtendedCatalog.TryGetHero(heroId, out spec))
+                    {
+                        matches = def.Scope == TrunkDuelSynergyScope.Faction
+                            ? (def.Faction.HasValue && spec.Faction == def.Faction.Value)
+                            : (def.HeroClass.HasValue && spec.HeroClass == def.HeroClass.Value);
+                    }
+                }
+
+                synergyHighlightedCells[i] = matches;
+                if (matches)
+                {
+                    hasActiveSynergyHighlight = true;
+                    player[i].SynergyGlow.color = initialColor;
+                    player[i].SynergyGlow.enabled = true;
+                }
+                else
+                {
+                    player[i].SynergyGlow.enabled = false;
+                }
+            }
+        }
+
+        private void ClearSynergyBoardHighlight()
+        {
+            hasActiveSynergyHighlight = false;
+            for (int i = 0; i < player.Length; i++)
+            {
+                synergyHighlightedCells[i] = false;
+                if (player[i] != null && player[i].SynergyGlow != null)
+                {
+                    player[i].SynergyGlow.enabled = false;
+                }
+            }
         }
 
         private void RenderCombatReport(TrunkDuelBattleReport report, bool victory, int starsEarned, string starChecklist)
@@ -1550,6 +1738,8 @@ namespace Test.Client.TrunkDuel
             back.raycastTarget = true;
             var mergeGlow = Paint(Place(rect, "Merge glow", 1, 1, slotSize - 2, slotSize - 2), MergeGlowColor);
             mergeGlow.enabled = false;
+            var synergyGlow = Paint(Place(rect, "Synergy highlight", 1, 1, slotSize - 2, slotSize - 2), Cyan);
+            synergyGlow.enabled = false;
             float tokenSize = slotSize - 10;
             var token = Place(rect, "Hero token", 5, 5, tokenSize, tokenSize);
             token.pivot = new Vector2(0.5f, 0.5f);
@@ -1581,7 +1771,7 @@ namespace Test.Client.TrunkDuel
                 FontStyle.Bold, TextAnchor.MiddleCenter);
             EnableBestFit(level, 8, 10);
             token.gameObject.SetActive(false);
-            return new Cell(rect, back, mergeGlow, token, tokenBg, portraitFrame, portrait, tokenStripe, traitBadge,
+            return new Cell(rect, back, mergeGlow, synergyGlow, token, tokenBg, portraitFrame, portrait, tokenStripe, traitBadge,
                 factionPip, traitTag, hero, stars, level);
         }
 
@@ -1880,6 +2070,8 @@ namespace Test.Client.TrunkDuel
             ClearCombatFx();
             Array.Clear(cellBounceTimers, 0, cellBounceTimers.Length);
             Array.Clear(mergeCompatible, 0, mergeCompatible.Length);
+            Array.Clear(playerCellHeroIds, 0, playerCellHeroIds.Length);
+            ClearSynergyBoardHighlight();
         }
 
         private Vector2 CellPosition(int x, int y) => new Vector2(x * stride + 3, (rows - 1 - y) * stride + 3);
@@ -1958,15 +2150,15 @@ namespace Test.Client.TrunkDuel
         private sealed class Cell
         {
             internal readonly RectTransform Rect, Token, TraitBadge;
-            internal readonly Image Back, MergeGlow, TokenBg, PortraitFrame, Portrait, TokenStripe, FactionPip;
+            internal readonly Image Back, MergeGlow, SynergyGlow, TokenBg, PortraitFrame, Portrait, TokenStripe, FactionPip;
             internal readonly Text TraitTag, Hero, Stars, Level;
             internal Button Selection { get; private set; }
 
-            internal Cell(RectTransform rect, Image back, Image mergeGlow, RectTransform token, Image tokenBg,
+            internal Cell(RectTransform rect, Image back, Image mergeGlow, Image synergyGlow, RectTransform token, Image tokenBg,
                 Image portraitFrame, Image portrait, Image tokenStripe, RectTransform traitBadge, Image factionPip,
                 Text traitTag, Text hero, Text stars, Text level)
             {
-                Rect = rect; Back = back; MergeGlow = mergeGlow; Token = token; TokenBg = tokenBg;
+                Rect = rect; Back = back; MergeGlow = mergeGlow; SynergyGlow = synergyGlow; Token = token; TokenBg = tokenBg;
                 PortraitFrame = portraitFrame; Portrait = portrait; TokenStripe = tokenStripe;
                 TraitBadge = traitBadge; FactionPip = factionPip; TraitTag = traitTag;
                 Hero = hero; Stars = stars; Level = level;

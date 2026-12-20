@@ -683,6 +683,267 @@ namespace Test.Client.Tests
                 "Exiting TrunkDuel after Endless Ascension Boss battle must leave zero AudioSource instances.");
         }
 
+        [UnityTest]
+        public IEnumerator CampaignIterationFiveDraftRelicShortcutSynergyHighlightAndRosterFilterChips()
+        {
+            campaignData = Path.Combine(Path.GetTempPath(), "trunk-iter5-" + Guid.NewGuid().ToString("N"));
+            var seedTask = SeedChapterOneBossReadyAsync(campaignData);
+            yield return Await(seedTask);
+
+            yield return SceneManager.LoadSceneAsync(ShowcaseHub.ScenePath);
+            var startup = ShowcasePlayerSmoke.ReadyAsync();
+            yield return Await(startup);
+            campaignHub = startup.Result;
+            Click(campaignHub.View.Cards[(int)ShowcaseRoute.TrunkDuel]);
+            yield return Await(ShowcasePlayerSmoke.Playing(campaignHub));
+            var duel = ShowcaseHub.FindInScene<TrunkDuelView>(SceneManager.GetActiveScene());
+            duel.CampaignDataDirectory = campaignData;
+
+            Click(Find<Button>(duel, "M001 Campaign Roster Toggle"));
+            yield return Await(ShowcasePlayerSmoke.WaitAsync(() =>
+            {
+                Button bossBtn = duel.gameObject.scene.GetRootGameObjects()
+                    .SelectMany(root => root.GetComponentsInChildren<Button>())
+                    .FirstOrDefault(item => item.name == "Challenge 1-4");
+                return bossBtn != null && bossBtn.isActiveAndEnabled && bossBtn.interactable;
+            }, "Challenge 1-4 unlocked"));
+
+            // 1. Verify Roster faction filter chips & non-overlapping layout
+            Click(Find<Button>(duel, "Tab Roster"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            string[] filterNames =
+            {
+                "M001 Filter All",
+                "M001 Filter Dawnwatch",
+                "M001 Filter Ironroot",
+                "M001 Filter Stormspire",
+                "M001 Filter Voidlantern"
+            };
+            var filterRects = new Rect[filterNames.Length];
+            for (int i = 0; i < filterNames.Length; i++)
+            {
+                Button chip = Find<Button>(duel, filterNames[i]);
+                Assert.That(chip.isActiveAndEnabled && chip.IsInteractable(), Is.True, filterNames[i]);
+                filterRects[i] = ScreenRectOf(chip.GetComponent<RectTransform>());
+            }
+
+            for (int a = 0; a < filterRects.Length; a++)
+            {
+                for (int b = a + 1; b < filterRects.Length; b++)
+                {
+                    Assert.That(filterRects[a].Overlaps(filterRects[b]), Is.False,
+                        $"{filterNames[a]} must not overlap {filterNames[b]}.");
+                }
+            }
+
+            Rect filterBarRect = ScreenRectOf(Find<RectTransform>(duel, "M001 Roster Filter Bar"));
+            Rect gridHostRect = ScreenRectOf(Find<RectTransform>(duel, "HeroGridHost"));
+            Rect sidebarRect = ScreenRectOf(Find<RectTransform>(duel, "SynergySidebar"));
+            Rect autoBuildRect = ScreenRectOf(Find<RectTransform>(duel, "M001 Auto Build Squad"));
+            Rect windowRect = ScreenRectOf(Find<RectTransform>(duel, "M001 Campaign Window"));
+
+            Assert.That(filterBarRect.Overlaps(gridHostRect), Is.False, "Filter bar must not overlap HeroGridHost.");
+            Assert.That(filterBarRect.Overlaps(sidebarRect), Is.False, "Filter bar must not overlap SynergySidebar.");
+            Assert.That(filterBarRect.Overlaps(autoBuildRect), Is.False, "Filter bar must not overlap M001 Auto Build Squad.");
+
+            RectTransform heroGridHost = Find<RectTransform>(duel, "HeroGridHost");
+            Button[] allHeroCards = heroGridHost.GetComponentsInChildren<Button>()
+                .Where(b => b.name.StartsWith("Hero_", StringComparison.Ordinal))
+                .ToArray();
+            Assert.That(allHeroCards.Length, Is.EqualTo(16));
+            for (int i = 0; i < allHeroCards.Length; i++)
+            {
+                Rect cardRect = ScreenRectOf(allHeroCards[i].GetComponent<RectTransform>());
+                Assert.That(cardRect.Overlaps(filterBarRect), Is.False, $"{allHeroCards[i].name} must not overlap filter bar.");
+                Assert.That(cardRect.Overlaps(sidebarRect), Is.False, $"{allHeroCards[i].name} must not overlap sidebar.");
+                Assert.That(cardRect.yMin, Is.GreaterThanOrEqualTo(windowRect.yMin - 1f),
+                    $"{allHeroCards[i].name} must not clip below Campaign window.");
+            }
+
+            (string ButtonName, string KeyPrefix)[] factionFilters =
+            {
+                ("M001 Filter Dawnwatch", "Hero_dawnwatch_"),
+                ("M001 Filter Ironroot", "Hero_ironroot_"),
+                ("M001 Filter Stormspire", "Hero_stormspire_"),
+                ("M001 Filter Voidlantern", "Hero_voidlantern_")
+            };
+            for (int f = 0; f < factionFilters.Length; f++)
+            {
+                Click(Find<Button>(duel, factionFilters[f].ButtonName));
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+                RectTransform filteredGrid = Find<RectTransform>(duel, "HeroGridHost");
+                Button[] filteredCards = filteredGrid.GetComponentsInChildren<Button>()
+                    .Where(b => b.name.StartsWith("Hero_", StringComparison.Ordinal))
+                    .ToArray();
+                Assert.That(filteredCards.Length, Is.EqualTo(4), factionFilters[f].ButtonName);
+                for (int c = 0; c < filteredCards.Length; c++)
+                {
+                    Assert.That(filteredCards[c].name, Does.StartWith(factionFilters[f].KeyPrefix));
+                }
+            }
+
+            Click(Find<Button>(duel, "M001 Filter All"));
+            yield return null;
+            Assert.That(
+                Find<RectTransform>(duel, "HeroGridHost").GetComponentsInChildren<Button>()
+                    .Count(b => b.name.StartsWith("Hero_", StringComparison.Ordinal)),
+                Is.EqualTo(16));
+
+            // 2. Launch Chapter 1 Boss (1-4) and verify Synergy-chip hover & click board highlights
+            Click(Find<Button>(duel, "Tab Campaign"));
+            yield return null;
+            Click(Find<Button>(duel, "Challenge 1-4"));
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(duel.Match.Phase, Is.EqualTo(DuelPhase.Preparing));
+            Assert.That(duel.gameObject.scene.GetRootGameObjects()
+                .SelectMany(root => root.GetComponentsInChildren<Button>())
+                .Any(btn => btn.name == "M001 Draft Relic"), Is.False,
+                "M001 Draft Relic must stay hidden during preparation.");
+
+            RectTransform synergyRail = Find<RectTransform>(duel, "Live Synergy Rail");
+            RectTransform dawnwatchChip = FindSynergyChipByName(synergyRail, "Dawnwatch");
+            RectTransform vanguardChip = FindSynergyChipByName(synergyRail, "Vanguard");
+            Assert.That(dawnwatchChip, Is.Not.Null);
+            Assert.That(vanguardChip, Is.Not.Null);
+
+            var hoverPointer = new PointerEventData(EventSystem.current);
+            Assert.That(ExecuteEvents.Execute(dawnwatchChip.gameObject, hoverPointer, ExecuteEvents.pointerEnterHandler), Is.True);
+            int dawnwatchHighlighted = 0;
+            for (int slot = 0; slot < duel.Match.Player.Cells.Count; slot++)
+            {
+                DuelPiece piece = duel.Match.Player.Cells[slot];
+                Image glow = Find<RectTransform>(duel, $"Your cell {slot}").Find("Synergy highlight").GetComponent<Image>();
+                bool expected = piece != null &&
+                                TrunkDuelExtendedCatalog.GetHero(piece.HeroId).Faction == TrunkDuelFaction.Dawnwatch;
+                Assert.That(glow.enabled, Is.EqualTo(expected), $"Dawnwatch hover highlight mismatch on cell {slot}.");
+                if (expected) dawnwatchHighlighted++;
+            }
+            Assert.That(dawnwatchHighlighted, Is.EqualTo(2));
+
+            Assert.That(ExecuteEvents.Execute(dawnwatchChip.gameObject, hoverPointer, ExecuteEvents.pointerExitHandler), Is.True);
+            for (int slot = 0; slot < duel.Match.Player.Cells.Count; slot++)
+            {
+                Image glow = Find<RectTransform>(duel, $"Your cell {slot}").Find("Synergy highlight").GetComponent<Image>();
+                Assert.That(glow.enabled, Is.False, $"Synergy highlight must clear after pointer exit on cell {slot}.");
+            }
+
+            Click(vanguardChip.GetComponent<Button>());
+            int vanguardHighlighted = 0;
+            for (int slot = 0; slot < duel.Match.Player.Cells.Count; slot++)
+            {
+                DuelPiece piece = duel.Match.Player.Cells[slot];
+                Image glow = Find<RectTransform>(duel, $"Your cell {slot}").Find("Synergy highlight").GetComponent<Image>();
+                bool expected = piece != null &&
+                                TrunkDuelExtendedCatalog.GetHero(piece.HeroId).HeroClass == TrunkDuelHeroClass.Vanguard;
+                Assert.That(glow.enabled, Is.EqualTo(expected), $"Vanguard click highlight mismatch on cell {slot}.");
+                if (expected) vanguardHighlighted++;
+            }
+            Assert.That(vanguardHighlighted, Is.EqualTo(2));
+
+            // Click again to deselect and verify highlights clear cleanly.
+            Click(vanguardChip.GetComponent<Button>());
+            for (int slot = 0; slot < duel.Match.Player.Cells.Count; slot++)
+            {
+                Image glow = Find<RectTransform>(duel, $"Your cell {slot}").Find("Synergy highlight").GetComponent<Image>();
+                Assert.That(glow.enabled, Is.False, $"Synergy highlight must clear after deselect on cell {slot}.");
+            }
+
+            // 3. Win Boss Stage 1-4 and verify gleaming gold M001 Draft Relic button + zero overlap + jump to Relic Draft tab
+            Button summonButton = Find<Button>(duel, "Summon");
+            Click(summonButton);
+            Click(summonButton);
+            yield return PlayMatch(duel, prepareBoard: false);
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(Find<Text>(duel, "Duel result").text, Is.EqualTo("Victory"));
+
+            Button draftRelicButton = Find<Button>(duel, "M001 Draft Relic");
+            Button nextStageButton = Find<Button>(duel, "M001 Next Stage");
+            Assert.That(draftRelicButton.isActiveAndEnabled && draftRelicButton.IsInteractable(), Is.True);
+            Assert.That(Caption(draftRelicButton), Is.EqualTo("Draft Relic (3)"));
+            Assert.That(nextStageButton.isActiveAndEnabled && nextStageButton.IsInteractable(), Is.True);
+
+            Rect draftRelicRect = ScreenRectOf(draftRelicButton.GetComponent<RectTransform>());
+            string[] draftNeighbors =
+            {
+                "M001 Next Stage", "M001 Campaign Context", "Post Battle Report", "Battlefield",
+                "Sell Hero", "Summon", "Ready", "Battle Speed", "Restart",
+                "Return to Showcase", "Food counter", "Selected Hero", "Action feedback"
+            };
+            foreach (string controlName in draftNeighbors)
+            {
+                Rect otherRect = ScreenRectOf(Find<RectTransform>(duel, controlName));
+                Assert.That(draftRelicRect.Overlaps(otherRect), Is.False,
+                    $"M001 Draft Relic must not overlap {controlName}.");
+            }
+
+            // Click M001 Draft Relic and verify overlay jumps directly to the Relic Draft tab with 3 choices.
+            Click(draftRelicButton);
+            yield return null;
+            Canvas.ForceUpdateCanvases();
+
+            Assert.That(Find<RectTransform>(duel, "M001 Campaign Scrim").gameObject.activeInHierarchy, Is.True);
+            Assert.That(Find<RectTransform>(duel, "RelicsRoot").gameObject.activeInHierarchy, Is.True);
+            RectTransform draftChoices = Find<RectTransform>(duel, "DraftChoices");
+            Button[] pickRelicButtons = draftChoices.GetComponentsInChildren<Button>()
+                .Where(b => b.name.StartsWith("Pick_", StringComparison.Ordinal))
+                .ToArray();
+            Assert.That(pickRelicButtons.Length, Is.EqualTo(3));
+
+            Click(pickRelicButtons[0]);
+            yield return null;
+            Assert.That(Find<RectTransform>(duel, "NoDraft").gameObject.activeInHierarchy, Is.True);
+
+            // Exit cleanly to Showcase and verify zero AudioSource leaks.
+            Click(Find<Button>(duel, "Close Campaign"));
+            Click(Find<Button>(duel, "Return to Showcase"));
+            yield return Await(ShowcasePlayerSmoke.Returned(campaignHub, ShowcaseRoute.TrunkDuel));
+            Assert.That(UnityEngine.Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Exiting TrunkDuel after Iteration 5 Draft Relic flow must leave zero AudioSource instances.");
+        }
+
+        private static RectTransform FindSynergyChipByName(RectTransform synergyRail, string synergyName)
+        {
+            for (int i = 0; i < synergyRail.childCount; i++)
+            {
+                Transform child = synergyRail.GetChild(i);
+                if (!child.name.StartsWith("SynergyRow_", StringComparison.Ordinal))
+                {
+                    continue;
+                }
+
+                Transform labelTransform = child.Find("Name");
+                if (labelTransform == null)
+                {
+                    continue;
+                }
+
+                Text label = labelTransform.GetComponent<Text>();
+                if (label != null && string.Equals(label.text, synergyName, StringComparison.Ordinal))
+                {
+                    return child as RectTransform;
+                }
+            }
+
+            return null;
+        }
+
+        private static async Task SeedChapterOneBossReadyAsync(string saveDirectory)
+        {
+            TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(saveDirectory);
+            for (int stage = 1; stage <= 3; stage++)
+            {
+                session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 26);
+            }
+
+            await session.SaveAsync();
+        }
+
         private static async Task SeedEndlessFloorTwentyAsync(string saveDirectory)
         {
             TrunkDuelCampaignSession session = await TrunkDuelCampaignSession.LoadOrCreateAsync(saveDirectory);
