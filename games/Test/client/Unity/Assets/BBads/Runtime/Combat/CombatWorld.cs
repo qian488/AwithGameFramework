@@ -25,6 +25,7 @@ namespace BBads.Combat
 
         [SerializeField] PlayerBase playerBase;
         readonly List<CombatActor> actors = new List<CombatActor>();
+        readonly List<CombatActor> staleAttackersBuffer = new List<CombatActor>();
         readonly Dictionary<CombatActor, int> spawnOrders = new Dictionary<CombatActor, int>();
         readonly Dictionary<CombatActor, EngagementReservation> engagementReservations =
             new Dictionary<CombatActor, EngagementReservation>();
@@ -127,19 +128,17 @@ namespace BBads.Combat
             spawnOrders.Remove(actor);
             ReleaseEngagementSlot(actor);
 
-            List<CombatActor> staleAttackers = null;
+            staleAttackersBuffer.Clear();
             foreach (KeyValuePair<CombatActor, EngagementReservation> pair in engagementReservations)
             {
                 if (!ReferenceEquals(pair.Value.target, actor))
                     continue;
-                staleAttackers ??= new List<CombatActor>();
-                staleAttackers.Add(pair.Key);
+                staleAttackersBuffer.Add(pair.Key);
             }
 
-            if (staleAttackers == null)
-                return;
-            for (int i = 0; i < staleAttackers.Count; i++)
-                engagementReservations.Remove(staleAttackers[i]);
+            for (int i = 0; i < staleAttackersBuffer.Count; i++)
+                engagementReservations.Remove(staleAttackersBuffer[i]);
+            staleAttackersBuffer.Clear();
         }
 
         public Vector2 GetSeparation(CombatActor seeker)

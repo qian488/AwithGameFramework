@@ -194,11 +194,13 @@ namespace Test.Client.Tests
             bootstrap.CampaignHud.SelectStage(1);
             Assert.That(bootstrap.CampaignHud.DeploySelectedStage(), Is.True);
             probe.Monitor.RecordInputResponse(16.67);
+            // Settle the synchronous stage-deploy transition frame before sampling steady-state combat frames.
+            yield return null;
 
-            for (int frame = 0; frame < 35; frame++)
+            for (int frame = 0; frame < 60; frame++)
             {
-                probe.SampleFrame(Mathf.Min(0.033f, Time.unscaledDeltaTime));
                 yield return null;
+                probe.SampleFrame(Mathf.Min(0.033f, Time.unscaledDeltaTime));
             }
 
             var thresholds = new GameFeelThresholds(

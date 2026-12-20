@@ -49,6 +49,7 @@ namespace BBads.UI
                 }
             }
             ApplyWave(1, waveCount, 0f, allowCallout: false);
+            EnsureCalloutBanner();
         }
 
         void OnDisable()
@@ -100,7 +101,9 @@ namespace BBads.UI
                 displayedWave = wave;
                 displayedWaveCount = totalWaves;
             }
-            if (waveFill != null && !Mathf.Approximately(displayedProgress, progress))
+            if (waveFill != null &&
+                (Mathf.Abs(displayedProgress - progress) >= 0.002f ||
+                 ((progress <= 0f || progress >= 1f) && !Mathf.Approximately(displayedProgress, progress))))
             {
                 waveFill.fillAmount = progress;
                 displayedProgress = progress;

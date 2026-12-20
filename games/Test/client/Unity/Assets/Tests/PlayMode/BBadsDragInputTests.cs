@@ -644,6 +644,78 @@ namespace Test.Client.Tests
                 "BBads welcome crate claim and teardown must leak zero AudioSource instances.");
         }
 
+        [UnityTest]
+        public IEnumerator LiveCampaignToggleBadgeAndAutoPlaceReserveButtonWorkWithoutLeakingAudioSources()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            Assert.That(hud, Is.Not.Null);
+            Assert.That(hud.IsOverlayOpen, Is.False);
+
+            Button toggleButton = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == BBadsCampaignHud.ToggleButtonName);
+            yield return null;
+
+            // Fresh intermission run with unclaimed starter crate displays live gold + [FREE].
+            Assert.That(ReadButtonLabel(toggleButton), Is.EqualTo("Shop · 12g · [FREE]"));
+
+            // Opening overlay switches toggle button to Close Shop.
+            toggleButton.onClick.Invoke();
+            yield return null;
+            Assert.That(hud.IsOverlayOpen, Is.True);
+            Assert.That(ReadButtonLabel(toggleButton), Is.EqualTo("Close Shop"));
+
+            // AutoPlaceReserveBtn starts disabled when reserve is empty.
+            Button autoPlaceButton = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "AutoPlaceReserveBtn");
+            Assert.That(hud.Session.ReserveItems, Is.Empty);
+            Assert.That(autoPlaceButton.interactable, Is.False);
+            Assert.That(ReadButtonLabel(autoPlaceButton), Is.EqualTo("Auto Place"));
+
+            // Claim starter crate (grants fish_tide) and close overlay -> badge switches [FREE] -> [REC].
+            Button claimButton = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "ClaimWelcomeCrateBtn");
+            claimButton.onClick.Invoke();
+            toggleButton.onClick.Invoke();
+            yield return null;
+            Assert.That(hud.IsOverlayOpen, Is.False);
+            Assert.That(ReadButtonLabel(toggleButton), Is.EqualTo("Shop · 12g · [REC]"));
+
+            // Buy offer 0 -> gold updates on the collapsed toggle badge.
+            int goldBeforeBuy = hud.Session.Gold;
+            toggleButton.onClick.Invoke();
+            Button buyZero = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "BuyBtn_0");
+            buyZero.onClick.Invoke();
+            Assert.That(hud.Session.Gold, Is.LessThan(goldBeforeBuy));
+            toggleButton.onClick.Invoke();
+            yield return null;
+            Assert.That(ReadButtonLabel(toggleButton), Does.Contain(hud.Session.Gold + "g"));
+            Assert.That(ReadButtonLabel(toggleButton), Does.Not.Contain("[FREE]"));
+
+            // Grant a Tide item into reserve, reopen overlay, and verify AutoPlaceReserveBtn activates & places it.
+            Assert.That(hud.Session.TryGrantBonusItem("fish_koi", toReserve: true, out _, out _), Is.True);
+            toggleButton.onClick.Invoke();
+            yield return null;
+            Assert.That(hud.Session.ReserveItems, Has.Count.EqualTo(1));
+            Assert.That(autoPlaceButton.interactable, Is.True);
+            Assert.That(ReadButtonLabel(autoPlaceButton), Is.EqualTo("Auto Place (1)"));
+
+            autoPlaceButton.onClick.Invoke();
+            yield return null;
+            Assert.That(hud.Session.ReserveItems, Is.Empty);
+            Assert.That(autoPlaceButton.interactable, Is.False);
+            Assert.That(ReadButtonLabel(autoPlaceButton), Is.EqualTo("Auto Place"));
+            Assert.That(hud.Session.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveTier,
+                Is.EqualTo(2), "Auto-placing fish_koi alongside claimed fish_tide activates 2pc Tide Charge.");
+            Assert.That(backpack.Model.Items, Is.Not.Empty,
+                "Auto-placing reserve items should populate open live backpack grid cells.");
+
+            yield return SceneManager.LoadSceneAsync(BBadsSceneActions.ExitScene, LoadSceneMode.Single);
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "BBads toggle badge and reserve auto-place must leak zero AudioSource instances on teardown.");
+        }
+
         void SetFocus(bool focused)
         {
             presenter.SendMessage("OnApplicationFocus", focused, SendMessageOptions.DontRequireReceiver);

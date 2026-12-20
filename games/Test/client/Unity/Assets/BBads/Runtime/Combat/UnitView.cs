@@ -22,6 +22,8 @@ namespace BBads.Combat
         string deathAnimation;
         Renderer spineRenderer;
         int sortingTieBreaker;
+        int lastSortingOrder = int.MinValue;
+        float lastSpineTimeScale = float.NaN;
         MaterialPropertyBlock materialPropertyBlock;
         Color fallbackBaseColor = Color.white;
         float configuredVisualScale = 1f;
@@ -106,8 +108,10 @@ namespace BBads.Combat
                 fallbackRenderer.sortingOrder = 5;
             }
             fallbackRenderer.transform.localScale = Vector3.one * (0.65f * configuredVisualScale);
+            fallbackRenderer.sortingLayerName = "battleCharacter";
             fallbackRenderer.sprite = sprite != null ? sprite : Pixel;
             fallbackRenderer.gameObject.SetActive(true);
+            lastSortingOrder = int.MinValue;
         }
 
         public void SetSpine(string resourcePath, bool flipX = false)
@@ -165,6 +169,10 @@ namespace BBads.Combat
                 spineRenderer.sortingLayerName = "battleCharacter";
                 spineRenderer.sortingOrder = 10;
             }
+            if (fallbackRenderer != null)
+                fallbackRenderer.sortingLayerName = "battleCharacter";
+            lastSortingOrder = int.MinValue;
+            lastSpineTimeScale = float.NaN;
             currentAnimation = null;
 
             Spine.SkeletonData data = asset.GetSkeletonData(false);
@@ -257,8 +265,14 @@ namespace BBads.Combat
         {
             if (spineAnimation != null && clock != null)
             {
-                spineAnimation.UnscaledTime = true;
-                spineAnimation.timeScale = clock.EffectivePlaybackSpeed;
+                if (!spineAnimation.UnscaledTime)
+                    spineAnimation.UnscaledTime = true;
+                float effectiveSpeed = clock.EffectivePlaybackSpeed;
+                if (lastSpineTimeScale != effectiveSpeed)
+                {
+                    lastSpineTimeScale = effectiveSpeed;
+                    spineAnimation.timeScale = effectiveSpeed;
+                }
             }
             float deltaTime = clock != null ? clock.Delta : Time.deltaTime;
             if (hitFlashRemaining > 0f)
@@ -397,15 +411,29 @@ namespace BBads.Combat
         {
             int yBand = Mathf.RoundToInt(-worldY * 50f);
             int order = SortingBaseOrder + yBand * SortingBandSize + sortingTieBreaker;
+            if (order == lastSortingOrder)
+                return;
+            lastSortingOrder = order;
             if (spineRenderer != null)
-            {
-                spineRenderer.sortingLayerName = "battleCharacter";
                 spineRenderer.sortingOrder = order;
-            }
             if (fallbackRenderer != null)
-            {
-                fallbackRenderer.sortingLayerName = "battleCharacter";
                 fallbackRenderer.sortingOrder = order;
+        }
+
+        internal static void PrewarmAssets(UnitCatalog catalog)
+        {
+            if (catalog == null)
+                return;
+            IReadOnlyList<UnitDefinition> entries = catalog.Entries;
+            for (int i = 0; i < entries.Count; i++)
+            {
+                UnitDefinition unit = entries[i];
+                if (unit == null)
+                    continue;
+                if (!string.IsNullOrWhiteSpace(unit.spineResourcePath))
+                    LoadSkeletonData(unit.spineResourcePath);
+                if (!string.IsNullOrWhiteSpace(unit.pictureResourcePath))
+                    LoadIconSprite(unit.pictureResourcePath);
             }
         }
 

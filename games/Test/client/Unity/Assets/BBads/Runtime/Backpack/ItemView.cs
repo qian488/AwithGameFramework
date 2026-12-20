@@ -40,6 +40,9 @@ namespace BBads.Backpack
         int sourceId;
         Vector2 targetPosition;
         bool hasTarget;
+        bool positionSettled;
+        float lastCooldownFill = -1f;
+        float lastActivationFill = -1f;
         float layoutScale = 1f;
         int? dragPointerId;
         bool presentationLocked;
@@ -132,12 +135,15 @@ namespace BBads.Backpack
             SetCooldown(0f, 0f);
             displayedActivation = 0f;
             targetActivation = 0f;
+            lastCooldownFill = -1f;
+            lastActivationFill = -1f;
             currentChargeValue = 0f;
             requiredChargeValue = value != null ? value.fishCost : 0f;
             activationWrapping = false;
             activationResetPending = false;
             SetActivation(0f, value != null ? value.fishCost : 0f);
             displayedActivation = targetActivation;
+            RefreshChargePipVisuals();
             feedbackRemaining = 0f;
             invalidShakeRemaining = 0f;
             isDragging = false;
@@ -224,10 +230,22 @@ namespace BBads.Backpack
 
         public void SetTargetPosition(Vector2 value, bool immediate = false)
         {
-            targetPosition = value;
-            hasTarget = true;
-            if (immediate && rectTransform != null)
-                rectTransform.anchoredPosition = value;
+            if (immediate)
+            {
+                targetPosition = value;
+                hasTarget = true;
+                positionSettled = true;
+                if (rectTransform != null)
+                    rectTransform.anchoredPosition = value;
+                return;
+            }
+
+            if (!hasTarget || (targetPosition - value).sqrMagnitude > 0.0004f)
+            {
+                targetPosition = value;
+                hasTarget = true;
+                positionSettled = false;
+            }
         }
 
         internal void SetLayoutScale(float value)
@@ -267,6 +285,7 @@ namespace BBads.Backpack
         {
             invalidShakeDuration = 0.24f;
             invalidShakeRemaining = invalidShakeDuration;
+            positionSettled = false;
             BeginFeedback(InvalidDropColor, 2, 0.24f, 0.06f, false);
         }
 
@@ -275,20 +294,45 @@ namespace BBads.Backpack
             if (rectTransform == null)
                 return;
             float safeDelta = Mathf.Max(0f, deltaTime);
-            if (!dragPointerId.HasValue && !presentationLocked && hasTarget)
+            if (!dragPointerId.HasValue && !presentationLocked && hasTarget && (!positionSettled || invalidShakeRemaining > 0f))
             {
-                float t = 1f - Mathf.Exp(-10f * safeDelta);
-                Vector2 settled = Vector2.Lerp(rectTransform.anchoredPosition, targetPosition, t);
+                Vector2 currentPos = rectTransform.anchoredPosition;
                 if (invalidShakeRemaining > 0f)
                 {
+                    float t = 1f - Mathf.Exp(-10f * safeDelta);
+                    Vector2 settled = Vector2.Lerp(currentPos, targetPosition, t);
                     invalidShakeRemaining = Mathf.Max(0f, invalidShakeRemaining - safeDelta);
                     float norm = invalidShakeDuration > 0f ? invalidShakeRemaining / invalidShakeDuration : 0f;
                     float shakeX = Mathf.Sin((1f - norm) * Mathf.PI * 5f) * 9f * norm;
                     settled.x = targetPosition.x + shakeX;
                     if (invalidShakeRemaining <= 0f)
+                    {
                         settled = targetPosition;
+                        positionSettled = true;
+                    }
+                    rectTransform.anchoredPosition = settled;
                 }
-                rectTransform.anchoredPosition = settled;
+                else
+                {
+                    float sqrDist = (targetPosition - currentPos).sqrMagnitude;
+                    if (sqrDist <= 0.0004f)
+                    {
+                        if (sqrDist > 0f)
+                            rectTransform.anchoredPosition = targetPosition;
+                        positionSettled = true;
+                    }
+                    else
+                    {
+                        float t = 1f - Mathf.Exp(-10f * safeDelta);
+                        Vector2 settled = Vector2.Lerp(currentPos, targetPosition, t);
+                        if ((targetPosition - settled).sqrMagnitude <= 0.0004f)
+                        {
+                            settled = targetPosition;
+                            positionSettled = true;
+                        }
+                        rectTransform.anchoredPosition = settled;
+                    }
+                }
             }
 
             if (unlinkedWarning && unlinkedBadge != null)
@@ -318,14 +362,19 @@ namespace BBads.Backpack
                     displayedActivation = 0f;
                     activationResetPending = false;
                 }
-                else
+                else if (Mathf.Abs(displayedActivation - targetActivation) >= 0.001f)
                 {
                     float t = 1f - Mathf.Exp(-8f * safeDelta);
                     displayedActivation = Mathf.Lerp(displayedActivation, targetActivation, t);
                     if (Mathf.Abs(displayedActivation - targetActivation) < 0.001f)
                         displayedActivation = targetActivation;
                 }
-                progressFillImage.fillAmount = displayedActivation;
+
+                if (Mathf.Abs(lastActivationFill - displayedActivation) >= 0.0005f)
+                {
+                    lastActivationFill = displayedActivation;
+                    progressFillImage.fillAmount = displayedActivation;
+                }
             }
 
             TickFeedback(safeDelta);
@@ -515,10 +564,13 @@ namespace BBads.Backpack
                 Image fill = chargePipFills[i];
                 if (fill == null)
                     continue;
-                fill.enabled = fillRatio > 0.02f;
+                bool shouldEnable = fillRatio > 0.02f;
+                if (fill.enabled != shouldEnable)
+                    fill.enabled = shouldEnable;
                 Color c = PipFilledColor;
                 c.a = Mathf.Lerp(0.45f, 1f, fillRatio);
-                fill.color = c;
+                if (fill.color != c)
+                    fill.color = c;
             }
         }
 
@@ -606,18 +658,31 @@ namespace BBads.Backpack
         {
             if (progressFillImage == null || definition == null || definition.type != ItemType.Fish)
                 return;
-            progressFillImage.fillAmount = duration > 0f
+            float fill = duration > 0f
                 ? 1f - Mathf.Clamp01(remaining / duration)
                 : 0f;
+            if (Mathf.Abs(lastCooldownFill - fill) >= 0.0005f || fill <= 0f || fill >= 1f)
+            {
+                if (lastCooldownFill != fill)
+                {
+                    lastCooldownFill = fill;
+                    progressFillImage.fillAmount = fill;
+                }
+            }
         }
 
         public void SetActivation(float current, float required)
         {
             if (progressFillImage == null || definition == null || definition.type != ItemType.Cat)
                 return;
-            currentChargeValue = Mathf.Max(0f, current);
-            requiredChargeValue = Mathf.Max(0f, required);
-            float nextActivation = required > 0f ? Mathf.Clamp01(current / required) : 0f;
+            float clampedCurrent = Mathf.Max(0f, current);
+            float clampedRequired = Mathf.Max(0f, required);
+            if (Mathf.Approximately(clampedCurrent, currentChargeValue) &&
+                Mathf.Approximately(clampedRequired, requiredChargeValue))
+                return;
+            currentChargeValue = clampedCurrent;
+            requiredChargeValue = clampedRequired;
+            float nextActivation = clampedRequired > 0f ? Mathf.Clamp01(clampedCurrent / clampedRequired) : 0f;
             if (nextActivation < targetActivation - 0.001f && displayedActivation > 0.001f)
             {
                 activationWrapping = true;
@@ -643,6 +708,9 @@ namespace BBads.Backpack
             invalidShakeRemaining = 0f;
             presentationLocked = false;
             hasTarget = false;
+            positionSettled = false;
+            lastCooldownFill = -1f;
+            lastActivationFill = -1f;
             displayedActivation = 0f;
             targetActivation = 0f;
             currentChargeValue = 0f;
@@ -699,6 +767,7 @@ namespace BBads.Backpack
                 return;
             dragPointerId = null;
             isDragging = false;
+            positionSettled = false;
             if (rectTransform != null && feedbackRemaining <= 0f)
                 rectTransform.localScale = Vector3.one * layoutScale;
             interactionOwner?.EndItemDrag(this, eventData);
@@ -732,7 +801,10 @@ namespace BBads.Backpack
             {
                 rectTransform.localScale = Vector3.one * layoutScale;
                 if (hasTarget)
+                {
                     rectTransform.anchoredPosition = targetPosition;
+                    positionSettled = true;
+                }
             }
         }
 

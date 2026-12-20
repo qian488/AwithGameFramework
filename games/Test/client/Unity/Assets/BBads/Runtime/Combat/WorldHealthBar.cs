@@ -110,6 +110,15 @@ namespace BBads.Combat
             return cachedBackgroundSprite;
         }
 
+        internal static void PrewarmSprites()
+        {
+            LoadBackgroundSprite();
+            if (cachedEnemyFillSprite == null)
+                cachedEnemyFillSprite = Resources.Load<Sprite>(BBadsResource.Key("BBads/HealthBar/Unit_HealthBar1"));
+            if (cachedPlayerFillSprite == null)
+                cachedPlayerFillSprite = Resources.Load<Sprite>(BBadsResource.Key("BBads/HealthBar/Unit_HealthBar2"));
+        }
+
         Sprite LoadFillSprite()
         {
             if (camp == UnitCamp.Enemy)

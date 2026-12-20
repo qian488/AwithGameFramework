@@ -124,6 +124,9 @@ namespace BBads.Combat
             runtime.SetActive(true);
             if (backpackPresenter != null)
                 backpackPresenter.SetUnitCatalog(csv.Units);
+            UnitView.PrewarmAssets(csv.Units);
+            WorldHealthBar.PrewarmSprites();
+            presentationPool?.PrewarmCatalogAssets(csv.Units, csv.AttackProfiles);
         }
 
         void Update()

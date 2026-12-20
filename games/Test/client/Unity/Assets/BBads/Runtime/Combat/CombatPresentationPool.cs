@@ -47,6 +47,41 @@ namespace BBads.Combat
 
         internal void SetClock(BBadsBattleClock value) => clock = value;
 
+        internal void PrewarmCatalogAssets(UnitCatalog units, AttackProfileCatalog attackProfiles)
+        {
+            if (units != null)
+            {
+                IReadOnlyList<UnitDefinition> entries = units.Entries;
+                for (int i = 0; i < entries.Count; i++)
+                {
+                    UnitDefinition unit = entries[i];
+                    if (unit == null)
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(unit.hitEffectResourcePath))
+                        LoadHitEffect(unit.hitEffectResourcePath);
+                    if (!string.IsNullOrWhiteSpace(unit.deathEffectResourcePath))
+                        LoadHitEffect(unit.deathEffectResourcePath);
+                }
+            }
+
+            if (attackProfiles != null)
+            {
+                IReadOnlyList<AttackProfileDefinition> profiles = attackProfiles.Entries;
+                for (int i = 0; i < profiles.Count; i++)
+                {
+                    AttackProfileDefinition profile = profiles[i];
+                    if (profile == null)
+                        continue;
+                    if (!string.IsNullOrWhiteSpace(profile.projectileResourcePath))
+                        LoadProjectileSprite(profile.projectileResourcePath);
+                    if (!string.IsNullOrWhiteSpace(profile.castEffectResourcePath))
+                        LoadHitEffect(profile.castEffectResourcePath);
+                    if (!string.IsNullOrWhiteSpace(profile.hitEffectResourcePath))
+                        LoadHitEffect(profile.hitEffectResourcePath);
+                }
+            }
+        }
+
         void Awake()
         {
             if (projectileRoot == null)
@@ -599,6 +634,7 @@ namespace BBads.Combat
     {
         CombatPresentationPool owner;
         SkeletonAnimation skeletonAnimation;
+        Renderer cachedRenderer;
         SkeletonDataAsset initializedAsset;
         float remaining;
 
@@ -641,11 +677,12 @@ namespace BBads.Combat
                 skeletonAnimation.Skeleton.SetToSetupPose();
             }
 
-            Renderer renderer = skeletonAnimation.GetComponent<Renderer>();
-            if (renderer != null)
+            if (cachedRenderer == null)
+                cachedRenderer = skeletonAnimation.GetComponent<Renderer>();
+            if (cachedRenderer != null)
             {
-                renderer.sortingLayerName = "battleCharacter";
-                renderer.sortingOrder = 300000;
+                cachedRenderer.sortingLayerName = "battleCharacter";
+                cachedRenderer.sortingOrder = 300000;
             }
 
             SkeletonData data = asset.GetSkeletonData(false);

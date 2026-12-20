@@ -24,6 +24,7 @@ namespace BBads.Backpack
         public int Columns => grid.Columns;
         public int Rows => grid.Rows;
         public IReadOnlyDictionary<int, BackpackItemInstance> Items => items;
+        internal Dictionary<int, BackpackItemInstance> ItemsMap => items;
         public IReadOnlyCollection<Vector2Int> UnlockedCells => grid.UnlockedCells.Select(ToUnity).ToArray();
 
         public BackpackGridModel(int columns, int rows, IEnumerable<Vector2Int> initialUnlocked = null)

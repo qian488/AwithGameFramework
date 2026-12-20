@@ -124,6 +124,8 @@ namespace Test.Application.BBads
     {
         public const int SaveSchemaVersion = 1;
         public const double StageHazardDurationSeconds = 45.0;
+        public const int EndlessMilestoneBaseGold = 8;
+        public const int EndlessMilestoneGoldPerTier = 2;
         private const int DefaultSaveSlot = 0;
 
         private const string TalentModifierSource = "talent";
@@ -144,17 +146,29 @@ namespace Test.Application.BBads
         private readonly Dictionary<int, int> stageStars = new Dictionary<int, int>();
         private readonly Dictionary<BBadsTalentKind, int> talentRanks = new Dictionary<BBadsTalentKind, int>();
         private readonly List<BBadsOwnedItem> inventory = new List<BBadsOwnedItem>();
+        private readonly IReadOnlyList<BBadsOwnedItem> readOnlyInventory;
+        private readonly List<BBadsOwnedItem> reserveItems = new List<BBadsOwnedItem>();
+        private readonly IReadOnlyList<BBadsOwnedItem> readOnlyReserveItems;
         private readonly Dictionary<BBadsSynergyTag, int> lastSynergyTiers = new Dictionary<BBadsSynergyTag, int>();
 
         private IReadOnlyList<BBadsSynergyBonus> activeSynergies = Array.Empty<BBadsSynergyBonus>();
         private BBadsShopState shop;
+        private BBadsStageDefinition cachedCurrentStage;
+        private int cachedCurrentStageNumber = -1;
+        private BBadsHazardKind activeHazardKind = BBadsHazardKind.None;
+        private double activeHazardRemainingSeconds;
         private int nextInstanceId = 1;
 
         private BBadsCampaignSession(VersionedSaveService<BBadsCampaignSaveData> saveService, BBadsCampaignSaveData data)
         {
             this.saveService = saveService;
+            readOnlyInventory = inventory.AsReadOnly();
+            readOnlyReserveItems = reserveItems.AsReadOnly();
             Stats = new StatCollection();
             StatusEffects = new StatusEffectContainer(Stats);
+            StatusEffects.Applied += OnStatusEffectApplied;
+            StatusEffects.Removed += OnStatusEffectCleared;
+            StatusEffects.Expired += OnStatusEffectCleared;
             Notifications = new NotificationQueue(24);
 
             InitializeBaseStats();
@@ -179,7 +193,19 @@ namespace Test.Application.BBads
         public bool HasClaimedWelcomeCrate { get; private set; }
         public uint RunSeed { get; private set; } = 1001u;
         public int CurrentStageNumber { get; private set; } = 1;
-        public BBadsStageDefinition CurrentStage => BBadsCampaignRules.GetStage(CurrentStageNumber);
+        public BBadsStageDefinition CurrentStage
+        {
+            get
+            {
+                if (cachedCurrentStage == null || cachedCurrentStageNumber != CurrentStageNumber)
+                {
+                    cachedCurrentStageNumber = CurrentStageNumber;
+                    cachedCurrentStage = BBadsCampaignRules.GetStage(CurrentStageNumber);
+                }
+
+                return cachedCurrentStage;
+            }
+        }
         public int Gold { get; private set; }
         public float HullCurrent { get; private set; }
         public float HullMax => Stats.GetValue(BBadsStatKeys.BaseHullMax, BBadsCampaignRules.BaseHullPoints);
@@ -189,8 +215,13 @@ namespace Test.Application.BBads
         public int UsedBagSlots => BBadsCampaignRules.ComputeUsedBagSlots(inventory);
         public int UsedReserveSlots => BBadsCampaignRules.ComputeUsedReserveSlots(inventory);
         public BBadsShopState Shop => shop;
-        public IReadOnlyList<BBadsOwnedItem> Inventory => inventory.AsReadOnly();
+        public IReadOnlyList<BBadsOwnedItem> Inventory => readOnlyInventory;
+        public IReadOnlyList<BBadsOwnedItem> ReserveItems => readOnlyReserveItems;
         public IReadOnlyList<BBadsSynergyBonus> ActiveSynergies => activeSynergies;
+        public int LastEndlessMilestoneStage { get; private set; }
+        public int LastEndlessMilestoneTier { get; private set; }
+        public int LastEndlessMilestoneGold { get; private set; }
+        public string LastEndlessMilestoneSummary { get; private set; } = string.Empty;
 
         public int TotalEarnedStars
         {
@@ -314,6 +345,7 @@ namespace Test.Application.BBads
             HasActiveRun = true;
             InIntermission = true;
             HasClaimedWelcomeCrate = false;
+            ClearLastEndlessMilestone();
             RunSeed = seed;
             CurrentStageNumber = startStage;
             BagExpansionCount = 0;
@@ -583,6 +615,90 @@ namespace Test.Application.BBads
             return true;
         }
 
+        public int AutoPlaceReserveToBag()
+        {
+            if (!HasActiveRun || !InIntermission)
+            {
+                return 0;
+            }
+
+            var reserveIndices = new List<int>(reserveItems.Count);
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                if (inventory[i].InReserve)
+                {
+                    reserveIndices.Add(i);
+                }
+            }
+
+            if (reserveIndices.Count == 0)
+            {
+                return 0;
+            }
+
+            reserveIndices.Sort((leftIdx, rightIdx) =>
+            {
+                BBadsOwnedItem left = inventory[leftIdx];
+                BBadsOwnedItem right = inventory[rightIdx];
+                int leftSize = BBadsCampaignRules.TryGetShopItem(left.ItemId, out BBadsShopItemDefinition leftDef) ? leftDef.SlotSize : 1;
+                int rightSize = BBadsCampaignRules.TryGetShopItem(right.ItemId, out BBadsShopItemDefinition rightDef) ? rightDef.SlotSize : 1;
+                int sizeCmp = leftSize.CompareTo(rightSize);
+                if (sizeCmp != 0)
+                {
+                    return sizeCmp;
+                }
+
+                int tierCmp = right.EvolutionTier.CompareTo(left.EvolutionTier);
+                if (tierCmp != 0)
+                {
+                    return tierCmp;
+                }
+
+                return left.InstanceId.CompareTo(right.InstanceId);
+            });
+
+            int usedBagSlots = UsedBagSlots;
+            int bagCapacity = BagCapacity;
+            int placedCount = 0;
+
+            for (int i = 0; i < reserveIndices.Count; i++)
+            {
+                int idx = reserveIndices[i];
+                BBadsOwnedItem item = inventory[idx];
+                int slotSize = BBadsCampaignRules.TryGetShopItem(item.ItemId, out BBadsShopItemDefinition def) ? def.SlotSize : 1;
+                if (usedBagSlots + slotSize > bagCapacity)
+                {
+                    continue;
+                }
+
+                inventory[idx] = item.WithReserve(false);
+                usedBagSlots += slotSize;
+                placedCount++;
+            }
+
+            if (placedCount > 0)
+            {
+                RecalculateStats(announceSynergyChanges: true);
+                Notifications.Enqueue(new NotificationMessage(
+                    "Reserve Auto-Placed",
+                    string.Format(CultureInfo.InvariantCulture, "Moved {0} reserve item(s) into active backpack.", placedCount),
+                    NotificationSeverity.Success,
+                    2.4,
+                    "reserve_auto_place_" + placedCount));
+            }
+            else
+            {
+                Notifications.Enqueue(new NotificationMessage(
+                    "Backpack Full",
+                    "No free backpack slots for reserve items. Expand bag or merge.",
+                    NotificationSeverity.Warning,
+                    2.0,
+                    "reserve_auto_place_full"));
+            }
+
+            return placedCount;
+        }
+
         public bool TryToggleShopLock(int slotIndex)
         {
             if (!HasActiveRun || !InIntermission || shop == null)
@@ -798,6 +914,33 @@ namespace Test.Application.BBads
                 starsEarned,
                 GetTalentRank(BBadsTalentKind.SynergyMastery),
                 goldMultiplier);
+            int milestoneTier = GetEndlessMilestoneTier(clearedStage.StageNumber);
+            int milestoneBonusGold = ComputeEndlessMilestoneBonusGold(clearedStage.StageNumber);
+            if (milestoneBonusGold > 0)
+            {
+                goldReward += milestoneBonusGold;
+                LastEndlessMilestoneStage = clearedStage.StageNumber;
+                LastEndlessMilestoneTier = milestoneTier;
+                LastEndlessMilestoneGold = milestoneBonusGold;
+                LastEndlessMilestoneSummary = clearedStage.IsEndless
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Endless Milestone T{0} (Stage {1}): +{2}g Boon!",
+                        milestoneTier,
+                        clearedStage.StageNumber,
+                        milestoneBonusGold)
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Endless Gateway Milestone T{0} (Stage {1}): +{2}g Boon!",
+                        milestoneTier,
+                        clearedStage.StageNumber,
+                        milestoneBonusGold);
+            }
+            else
+            {
+                ClearLastEndlessMilestone();
+            }
+
             Gold += goldReward;
             HullCurrent = Math.Min(HullMax, Math.Max(1f, HullMax * clampedRatio));
 
@@ -826,6 +969,16 @@ namespace Test.Application.BBads
                 NotificationSeverity.Success,
                 2.8,
                 "stage_clear_" + clearedStage.StageNumber));
+
+            if (milestoneBonusGold > 0)
+            {
+                Notifications.Enqueue(new NotificationMessage(
+                    "Endless Milestone Boon!",
+                    LastEndlessMilestoneSummary,
+                    NotificationSeverity.Success,
+                    3.2,
+                    "endless_milestone_" + clearedStage.StageNumber));
+            }
 
             if (justUnlockedEndless)
             {
@@ -859,6 +1012,8 @@ namespace Test.Application.BBads
             HasActiveRun = false;
             InIntermission = false;
             HasClaimedWelcomeCrate = false;
+            ClearLastEndlessMilestone();
+            reserveItems.Clear();
             shop = null;
 
             Notifications.Enqueue(new NotificationMessage(
@@ -921,9 +1076,32 @@ namespace Test.Application.BBads
         public void Tick(double effectSeconds, double notificationSeconds)
         {
             if (effectSeconds > 0.0)
+            {
                 StatusEffects.Tick(effectSeconds);
+                if (activeHazardKind != BBadsHazardKind.None)
+                {
+                    activeHazardRemainingSeconds = Math.Max(0.0, activeHazardRemainingSeconds - effectSeconds);
+                }
+            }
             if (notificationSeconds > 0.0)
                 Notifications.Tick(notificationSeconds);
+        }
+
+        public static int GetEndlessMilestoneTier(int stageNumber)
+        {
+            if (stageNumber < BBadsCampaignRules.CampaignStageCount ||
+                stageNumber % BBadsCampaignRules.StagesPerChapter != 0)
+            {
+                return 0;
+            }
+
+            return ((stageNumber - BBadsCampaignRules.CampaignStageCount) / BBadsCampaignRules.StagesPerChapter) + 1;
+        }
+
+        public static int ComputeEndlessMilestoneBonusGold(int stageNumber)
+        {
+            int tier = GetEndlessMilestoneTier(stageNumber);
+            return tier <= 0 ? 0 : EndlessMilestoneBaseGold + ((tier - 1) * EndlessMilestoneGoldPerTier);
         }
 
         public static float GetChargeRateHazardAdjustment(BBadsStageDefinition stage)
@@ -948,27 +1126,78 @@ namespace Test.Application.BBads
 
         public bool TryGetActiveStageHazard(out BBadsHazardKind hazard, out double remainingSeconds)
         {
-            IReadOnlyList<ActiveStatusEffect> effects = StatusEffects.GetAll();
-            for (int i = 0; i < effects.Count; i++)
+            if (activeHazardKind != BBadsHazardKind.None)
             {
-                ActiveStatusEffect effect = effects[i];
-                if (effect == null || effect.Spec == null)
-                {
-                    continue;
-                }
-
-                BBadsHazardKind matched = ResolveHazardKind(effect.Spec.Id);
-                if (matched != BBadsHazardKind.None)
-                {
-                    hazard = matched;
-                    remainingSeconds = Math.Max(0.0, effect.RemainingSeconds);
-                    return true;
-                }
+                hazard = activeHazardKind;
+                remainingSeconds = Math.Max(0.0, activeHazardRemainingSeconds);
+                return true;
             }
 
             hazard = BBadsHazardKind.None;
             remainingSeconds = 0.0;
             return false;
+        }
+
+        public bool HasRecommendedShopAction()
+        {
+            if (!HasActiveRun || !InIntermission)
+            {
+                return false;
+            }
+
+            if (HasMergeableOwnedPair())
+            {
+                return true;
+            }
+
+            if (shop == null || shop.Offers == null || shop.Offers.Count == 0)
+            {
+                return false;
+            }
+
+            int usedBagSlots = UsedBagSlots;
+            int bagCapacity = BagCapacity;
+            for (int i = 0; i < shop.Offers.Count; i++)
+            {
+                BBadsShopOffer offer = shop.Offers[i];
+                if (offer == null || offer.IsPurchased || Gold < offer.Cost)
+                {
+                    continue;
+                }
+
+                if (BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition def) &&
+                    usedBagSlots + def.SlotSize <= bagCapacity)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        public string FormatCampaignToggleLabel(bool isOverlayOpen)
+        {
+            if (isOverlayOpen)
+            {
+                return "Close Shop";
+            }
+
+            if (!HasActiveRun)
+            {
+                return "Shop";
+            }
+
+            if (InIntermission && !HasClaimedWelcomeCrate)
+            {
+                return string.Format(CultureInfo.InvariantCulture, "Shop · {0}g · [FREE]", Gold);
+            }
+
+            if (InIntermission && HasRecommendedShopAction())
+            {
+                return string.Format(CultureInfo.InvariantCulture, "Shop · {0}g · [REC]", Gold);
+            }
+
+            return string.Format(CultureInfo.InvariantCulture, "Shop · {0}g", Gold);
         }
 
         public BBadsUnitCombatModifiers GetPlayerUnitCombatModifiers()
@@ -990,21 +1219,9 @@ namespace Test.Application.BBads
             }
 
             // Priority 1: Mergeable duplicates already owned.
-            for (int i = 0; i < inventory.Count; i++)
+            if (HasMergeableOwnedPair())
             {
-                BBadsOwnedItem first = inventory[i];
-                if (first.EvolutionTier >= BBadsCampaignRules.MaxEvolutionTier)
-                {
-                    continue;
-                }
-
-                for (int j = i + 1; j < inventory.Count; j++)
-                {
-                    if (BBadsCampaignRules.CanMergeEvolution(first, inventory[j]))
-                    {
-                        return "Merge Ready! Click Auto-Merge";
-                    }
-                }
+                return "Merge Ready! Click Auto-Merge";
             }
 
             if (shop == null || shop.Offers == null || shop.Offers.Count == 0)
@@ -1180,6 +1397,28 @@ namespace Test.Application.BBads
             return 0;
         }
 
+        private bool HasMergeableOwnedPair()
+        {
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                BBadsOwnedItem first = inventory[i];
+                if (first.EvolutionTier >= BBadsCampaignRules.MaxEvolutionTier)
+                {
+                    continue;
+                }
+
+                for (int j = i + 1; j < inventory.Count; j++)
+                {
+                    if (BBadsCampaignRules.CanMergeEvolution(first, inventory[j]))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
         private bool HasOwnedTierOneCopy(string itemId)
         {
             for (int i = 0; i < inventory.Count; i++)
@@ -1238,6 +1477,7 @@ namespace Test.Application.BBads
 
         private void ApplyLoadedData(BBadsCampaignSaveData data)
         {
+            ClearLastEndlessMilestone();
             HighestUnlockedStage = Math.Max(1, data.HighestUnlockedStage);
             EndlessEmblems = Math.Max(0, data.EndlessEmblems);
             SpentStars = Math.Max(0, data.SpentStars);
@@ -1407,6 +1647,7 @@ namespace Test.Application.BBads
 
         private void RecalculateStats(bool announceSynergyChanges)
         {
+            SyncReserveCache();
             Stats.RemoveModifiersBySource(TalentModifierSource);
             Stats.RemoveModifiersBySource(InventoryModifierSource);
             Stats.RemoveModifiersBySource(SynergyModifierSource);
@@ -1603,6 +1844,56 @@ namespace Test.Application.BBads
             }
 
             StatusEffects.Apply(spec, stacks: 1, sourceId: "stage_" + stage.StageNumber);
+        }
+
+        private void SyncReserveCache()
+        {
+            reserveItems.Clear();
+            for (int i = 0; i < inventory.Count; i++)
+            {
+                if (inventory[i].InReserve)
+                {
+                    reserveItems.Add(inventory[i]);
+                }
+            }
+        }
+
+        private void ClearLastEndlessMilestone()
+        {
+            LastEndlessMilestoneStage = 0;
+            LastEndlessMilestoneTier = 0;
+            LastEndlessMilestoneGold = 0;
+            LastEndlessMilestoneSummary = string.Empty;
+        }
+
+        private void OnStatusEffectApplied(ActiveStatusEffect effect)
+        {
+            if (effect == null || effect.Spec == null)
+            {
+                return;
+            }
+
+            BBadsHazardKind matched = ResolveHazardKind(effect.Spec.Id);
+            if (matched != BBadsHazardKind.None)
+            {
+                activeHazardKind = matched;
+                activeHazardRemainingSeconds = Math.Max(0.0, effect.RemainingSeconds);
+            }
+        }
+
+        private void OnStatusEffectCleared(ActiveStatusEffect effect)
+        {
+            if (effect == null || effect.Spec == null)
+            {
+                return;
+            }
+
+            BBadsHazardKind matched = ResolveHazardKind(effect.Spec.Id);
+            if (matched != BBadsHazardKind.None && matched == activeHazardKind)
+            {
+                activeHazardKind = BBadsHazardKind.None;
+                activeHazardRemainingSeconds = 0.0;
+            }
         }
 
         private int FindInventoryIndex(int instanceId)

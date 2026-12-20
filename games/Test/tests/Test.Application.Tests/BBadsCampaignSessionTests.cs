@@ -545,5 +545,161 @@ namespace Test.Application.Tests
             Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customArm), Is.EqualTo("+12 ARM"));
             Assert.That(BBadsCampaignRules.FormatSynergyBonusSummary(customDual), Is.EqualTo("+20% ATK/+15% HP"));
         }
+
+        [Test]
+        public void EndlessMilestoneBoonsGrantScaledBonusGoldAtStages15And20AndClearOnNormalStages()
+        {
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(1), Is.EqualTo(0));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(10), Is.EqualTo(0));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(14), Is.EqualTo(0));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(15), Is.EqualTo(1));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(16), Is.EqualTo(0));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(20), Is.EqualTo(2));
+            Assert.That(BBadsCampaignSession.GetEndlessMilestoneTier(25), Is.EqualTo(3));
+
+            Assert.That(BBadsCampaignSession.ComputeEndlessMilestoneBonusGold(14), Is.EqualTo(0));
+            Assert.That(BBadsCampaignSession.ComputeEndlessMilestoneBonusGold(15), Is.EqualTo(8));
+            Assert.That(BBadsCampaignSession.ComputeEndlessMilestoneBonusGold(20), Is.EqualTo(10));
+            Assert.That(BBadsCampaignSession.ComputeEndlessMilestoneBonusGold(25), Is.EqualTo(12));
+
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(startStage: 1, seed: 5150u);
+
+            for (int stage = 1; stage <= 14; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(remainingHullRatio: 0.90f);
+                Assert.That(session.LastEndlessMilestoneGold, Is.EqualTo(0));
+                Assert.That(session.LastEndlessMilestoneSummary, Is.EqualTo(string.Empty));
+            }
+
+            // Stage 15 (Campaign finale / Endless gateway milestone tier 1: +8g boon)
+            BBadsStageDefinition stage15 = session.CurrentStage;
+            Assert.That(stage15.StageNumber, Is.EqualTo(15));
+            int expectedBaseStage15Gold = BBadsCampaignRules.ComputeStageGoldReward(stage15, 3, 0, 1f);
+            Assert.That(session.BeginStageCombat(), Is.True);
+            int stage15Earned = session.CompleteStageVictory(remainingHullRatio: 0.95f);
+            Assert.That(stage15Earned, Is.EqualTo(expectedBaseStage15Gold + 8));
+            Assert.That(session.LastEndlessMilestoneStage, Is.EqualTo(15));
+            Assert.That(session.LastEndlessMilestoneTier, Is.EqualTo(1));
+            Assert.That(session.LastEndlessMilestoneGold, Is.EqualTo(8));
+            Assert.That(session.LastEndlessMilestoneSummary, Does.Contain("Stage 15"));
+            Assert.That(session.LastEndlessMilestoneSummary, Does.Contain("+8g"));
+
+            // Stages 16..19 are non-milestone endless stages -> clear last milestone state.
+            for (int stage = 16; stage <= 19; stage++)
+            {
+                Assert.That(session.BeginStageCombat(), Is.True);
+                session.CompleteStageVictory(remainingHullRatio: 0.85f);
+                Assert.That(session.LastEndlessMilestoneStage, Is.EqualTo(0));
+                Assert.That(session.LastEndlessMilestoneTier, Is.EqualTo(0));
+                Assert.That(session.LastEndlessMilestoneGold, Is.EqualTo(0));
+                Assert.That(session.LastEndlessMilestoneSummary, Is.EqualTo(string.Empty));
+            }
+
+            // Stage 20 (Endless Wave 5 / Milestone tier 2: +10g boon)
+            BBadsStageDefinition stage20 = session.CurrentStage;
+            Assert.That(stage20.StageNumber, Is.EqualTo(20));
+            int expectedBaseStage20Gold = BBadsCampaignRules.ComputeStageGoldReward(stage20, 1, 0, 1f);
+            Assert.That(session.BeginStageCombat(), Is.True);
+            int stage20Earned = session.CompleteStageVictory(remainingHullRatio: 0.80f);
+            Assert.That(stage20Earned, Is.EqualTo(expectedBaseStage20Gold + 10));
+            Assert.That(session.LastEndlessMilestoneStage, Is.EqualTo(20));
+            Assert.That(session.LastEndlessMilestoneTier, Is.EqualTo(2));
+            Assert.That(session.LastEndlessMilestoneGold, Is.EqualTo(10));
+            Assert.That(session.LastEndlessMilestoneSummary, Does.Contain("Stage 20"));
+            Assert.That(session.LastEndlessMilestoneSummary, Does.Contain("+10g"));
+        }
+
+        [Test]
+        public void FormatCampaignToggleLabelTracksOverlayWelcomeCrateRecommendationsAndCombat()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop"));
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: true), Is.EqualTo("Close Shop"));
+
+            session.StartRun(startStage: 1, seed: 2026u);
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop · 12g · [FREE]"));
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: true), Is.EqualTo("Close Shop"));
+
+            // Claim starter crate -> [FREE] clears and switches to [REC] while offers are affordable.
+            Assert.That(session.TryClaimWelcomeCrate(out _, out _), Is.True);
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop · 12g · [REC]"));
+
+            // Spend gold until no offer is affordable and merge any duplicates -> plain gold badge.
+            int safety = 0;
+            while (safety++ < 24)
+            {
+                bool spent = false;
+                for (int i = 0; i < session.Shop.Offers.Count; i++)
+                {
+                    if (session.TryBuyOffer(i, toReserve: false, out _, out _))
+                    {
+                        spent = true;
+                        break;
+                    }
+                }
+                if (!spent && !session.TryExpandBag(out _) && !session.TryRefreshShop(out _))
+                {
+                    break;
+                }
+            }
+            session.AutoMergeAll();
+            Assert.That(session.HasRecommendedShopAction(), Is.False);
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop · " + session.Gold + "g"));
+
+            // Owning a mergeable duplicate restores [REC] even with low gold.
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.HasRecommendedShopAction(), Is.True);
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop · " + session.Gold + "g · [REC]"));
+
+            // Entering combat suppresses intermission tags while keeping live gold visible.
+            Assert.That(session.BeginStageCombat(), Is.True);
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop · " + session.Gold + "g"));
+
+            // Ending the run returns to plain Shop label.
+            session.CompleteStageDefeat();
+            Assert.That(session.FormatCampaignToggleLabel(isOverlayOpen: false), Is.EqualTo("Shop"));
+        }
+
+        [Test]
+        public void AutoPlaceReserveToBagMovesFittingItemsUpdatesSynergiesAndRespectsCapacity()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            session.StartRun(startStage: 1, seed: 6060u);
+
+            Assert.That(session.ReserveItems, Is.Empty);
+            Assert.That(session.AutoPlaceReserveToBag(), Is.EqualTo(0));
+
+            // Place two Tide Charge items in reserve -> synergy inactive until moved to bag.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("fish_koi", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.ReserveItems.Count, Is.EqualTo(2));
+            Assert.That(session.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).IsActive, Is.False);
+
+            int placed = session.AutoPlaceReserveToBag();
+            Assert.That(placed, Is.EqualTo(2));
+            Assert.That(session.ReserveItems, Is.Empty);
+            Assert.That(session.UsedReserveSlots, Is.EqualTo(0));
+            Assert.That(session.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveTier, Is.EqualTo(2));
+
+            // Fill remaining bag capacity down to 1 free slot, then add a 1-slot and a 2-slot item to reserve.
+            while (session.UsedBagSlots < session.BagCapacity - 1)
+            {
+                Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: false, out _, out _), Is.True);
+            }
+            Assert.That(session.BagCapacity - session.UsedBagSlots, Is.EqualTo(1));
+            Assert.That(session.TryGrantBonusItem("cat_rocket", toReserve: true, out _, out _), Is.True); // 2 slots
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);  // 1 slot
+            Assert.That(session.ReserveItems.Count, Is.EqualTo(2));
+
+            int partialPlaced = session.AutoPlaceReserveToBag();
+            Assert.That(partialPlaced, Is.EqualTo(1));
+            Assert.That(session.ReserveItems.Count, Is.EqualTo(1));
+            Assert.That(session.ReserveItems[0].ItemId, Is.EqualTo("cat_rocket"));
+            Assert.That(session.UsedBagSlots, Is.EqualTo(session.BagCapacity));
+            Assert.That(session.AutoPlaceReserveToBag(), Is.EqualTo(0));
+        }
     }
 }

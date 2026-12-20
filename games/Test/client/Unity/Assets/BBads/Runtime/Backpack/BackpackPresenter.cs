@@ -80,6 +80,8 @@ namespace BBads.Backpack
         bool applicationFocused = true;
         bool bound;
         bool gridStructureDirty = true;
+        bool trayDirty = true;
+        float lastTrayWidth = float.NaN;
 
         sealed class ChargeLinkVisual
         {
@@ -221,11 +223,17 @@ namespace BBads.Backpack
             if (draggedView != null && draggedView.Definition != null && draggedView.Definition.type == ItemType.Slot)
                 TickSlotUnlockHintPulse(Time.unscaledDeltaTime);
 
-            SyncGridItems();
-            SyncTray();
+            if (gridStructureDirty || controller.Model.ItemsMap.Count != gridItemViews.Count)
+                SyncGridItems();
+
+            if (trayDirty || (trayRoot != null && !Mathf.Approximately(trayRoot.rect.width, lastTrayWidth)))
+                SyncTray();
+
             float delta = controller.Clock != null ? controller.Clock.Delta : Time.deltaTime;
             if (delta <= 0f)
                 return;
+
+            SyncGridItemProgress();
             foreach (ItemView view in gridItemViews.Values)
                 if (view != null)
                     view.TickVisual(delta);
@@ -322,7 +330,11 @@ namespace BBads.Backpack
             SyncGridCells();
             RefreshDropPreview();
         }
-        void HandleTrayChanged() => SyncTray();
+        void HandleTrayChanged()
+        {
+            trayDirty = true;
+            SyncTray();
+        }
 
         void HandleAutoPlacementRequested(BackpackPlacementRequest request)
         {
@@ -429,6 +441,7 @@ namespace BBads.Backpack
             if (controller == null)
                 return;
             gridStructureDirty = true;
+            trayDirty = true;
             SyncGridCells();
             SyncGridItems();
             SyncTray();
@@ -487,10 +500,11 @@ namespace BBads.Backpack
             if (controller == null || gridItemRoot == null)
                 return;
             BackpackGridModel model = controller.Model;
+            Dictionary<int, BackpackItemInstance> itemsMap = model.ItemsMap;
             bool structureChanged = gridStructureDirty;
             removeIds.Clear();
             foreach (int id in gridItemViews.Keys)
-                if (!model.Items.ContainsKey(id))
+                if (!itemsMap.ContainsKey(id))
                     removeIds.Add(id);
             if (removeIds.Count > 0)
             {
@@ -499,7 +513,7 @@ namespace BBads.Backpack
                     Release(gridItemViews, removeIds[i]);
             }
 
-            foreach (KeyValuePair<int, BackpackItemInstance> pair in model.Items)
+            foreach (KeyValuePair<int, BackpackItemInstance> pair in itemsMap)
             {
                 BackpackItemInstance item = pair.Value;
                 if (!gridItemViews.TryGetValue(pair.Key, out ItemView view) || view == null)
@@ -519,7 +533,7 @@ namespace BBads.Backpack
 
             if (structureChanged)
             {
-                foreach (KeyValuePair<int, BackpackItemInstance> pair in model.Items)
+                foreach (KeyValuePair<int, BackpackItemInstance> pair in itemsMap)
                 {
                     if (!gridItemViews.TryGetValue(pair.Key, out ItemView view) || view == null)
                         continue;
@@ -533,10 +547,33 @@ namespace BBads.Backpack
             }
         }
 
+        void SyncGridItemProgress()
+        {
+            if (controller == null || gridItemViews.Count == 0)
+                return;
+            Dictionary<int, BackpackItemInstance> itemsMap = controller.Model.ItemsMap;
+            foreach (KeyValuePair<int, BackpackItemInstance> pair in itemsMap)
+            {
+                if (!gridItemViews.TryGetValue(pair.Key, out ItemView view) || view == null)
+                    continue;
+                BackpackItemInstance item = pair.Value;
+                ItemDefinition def = item.Definition;
+                if (def == null)
+                    continue;
+                if (def.type == ItemType.Fish)
+                    view.SetCooldown(item.CooldownRemaining, def.cooldown);
+                else if (def.type == ItemType.Cat)
+                    view.SetActivation(item.ActivationProgress, def.fishCost);
+            }
+        }
+
         void SyncTray()
         {
             if (controller == null || trayRoot == null)
                 return;
+            trayDirty = false;
+            float trayWidth = trayRoot.rect.width;
+            lastTrayWidth = trayWidth;
             IReadOnlyList<BackpackTrayItem> items = controller.TrayItems;
             if (items.Count == 0 && trayItemViews.Count == 0)
                 return;
@@ -566,7 +603,6 @@ namespace BBads.Backpack
                 validCount++;
             }
             totalWidth += Mathf.Max(0, validCount - 1) * traySpacing;
-            float trayWidth = trayRoot.rect.width;
             float fitScale = trayWidth > 0f && totalWidth > trayWidth ? trayWidth / totalWidth : 1f;
             float cursorX = -totalWidth * fitScale * 0.5f;
             for (int i = 0; i < items.Count; i++)
@@ -1695,6 +1731,8 @@ namespace BBads.Backpack
             highlightedCells.Clear();
             gridItemViews.Clear();
             trayItemViews.Clear();
+            gridStructureDirty = true;
+            trayDirty = true;
             ClearChargePulseOrbs();
             HideChargeLinkVisuals();
             HideDropGhost();
