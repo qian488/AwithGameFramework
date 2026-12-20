@@ -1,0 +1,1013 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>AwithGameFramework · Architecture</title>
+  <style>
+    :root {
+      --bg: #0c0e13;
+      --panel: rgba(15, 19, 27, 0.94);
+      --border: rgba(148, 163, 184, 0.2);
+      --text: #e8eef7;
+      --muted: #7f8ba0;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Inter", "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background:
+        radial-gradient(circle at 43% 58%, rgba(245, 166, 35, 0.06), transparent 30%),
+        radial-gradient(circle at 12% 45%, rgba(56, 189, 248, 0.035), transparent 28%),
+        radial-gradient(circle at 83% 44%, rgba(167, 139, 250, 0.04), transparent 30%),
+        #0c0e13;
+    }
+
+    svg#arch {
+      width: 100%;
+      height: 100%;
+      max-width: 1920px;
+      max-height: 1080px;
+      display: block;
+    }
+
+    .title-main {
+      font-family: Georgia, "Times New Roman", "Songti SC", serif;
+      font-size: 24px;
+      fill: #f1f5f9;
+      letter-spacing: 0.4px;
+    }
+    .title-sub {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 11px;
+      fill: #727f96;
+      letter-spacing: 0.6px;
+    }
+    .zone-cap {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 10px;
+      font-weight: 600;
+      fill: #59657b;
+      letter-spacing: 1.4px;
+    }
+    .lbl {
+      font-family: Georgia, "Times New Roman", "Noto Serif SC", serif;
+      font-size: 17px;
+      fill: #eaeff7;
+      letter-spacing: 0.25px;
+    }
+    .lbl-lg {
+      font-family: Georgia, "Times New Roman", "Noto Serif SC", serif;
+      font-size: 19px;
+      fill: #fef3c7;
+      letter-spacing: 0.3px;
+    }
+    .sub {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, "Microsoft YaHei", monospace;
+      font-size: 10.5px;
+      fill: #7c889e;
+    }
+    .micro {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 9.5px;
+      fill: #94a3b8;
+    }
+    .edge-lbl {
+      font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
+      font-size: 9.8px;
+      fill: #7f8ca3;
+    }
+
+    .node {
+      cursor: pointer;
+      transition: opacity 0.28s ease, filter 0.28s ease;
+    }
+    .node:hover {
+      filter: brightness(1.2) drop-shadow(0 0 12px rgba(255, 255, 255, 0.14));
+    }
+    .flow-group {
+      transition: opacity 0.28s ease;
+    }
+    .dimmed {
+      opacity: 0.14 !important;
+    }
+
+    /* Subtle floating toolbar */
+    .toolbar {
+      position: fixed;
+      top: 18px;
+      right: 22px;
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      background: rgba(14, 17, 24, 0.85);
+      border: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+      padding: 6px 8px;
+      border-radius: 999px;
+      z-index: 20;
+    }
+    .toolbar button {
+      background: transparent;
+      color: #9aa6ba;
+      border: 1px solid transparent;
+      border-radius: 999px;
+      padding: 5px 11px;
+      font-size: 12px;
+      cursor: pointer;
+      transition: all 0.18s ease;
+      font-family: inherit;
+    }
+    .toolbar button:hover {
+      color: #f1f5f9;
+      background: rgba(255, 255, 255, 0.06);
+    }
+    .toolbar button.active {
+      color: #0c0e13;
+      background: #e2e8f0;
+      font-weight: 600;
+    }
+    .toolbar .sep {
+      width: 1px;
+      height: 16px;
+      background: rgba(148, 163, 184, 0.22);
+      margin: 0 2px;
+    }
+
+    /* Hover inspector card */
+    .inspector {
+      position: fixed;
+      bottom: 22px;
+      right: 24px;
+      width: 356px;
+      background: var(--panel);
+      border: 1px solid rgba(148, 163, 184, 0.26);
+      border-radius: 12px;
+      padding: 14px 16px;
+      backdrop-filter: blur(12px);
+      box-shadow: 0 20px 44px rgba(0, 0, 0, 0.62);
+      opacity: 0;
+      transform: translateY(8px);
+      pointer-events: none;
+      transition: opacity 0.2s ease, transform 0.2s ease;
+      z-index: 30;
+    }
+    .inspector.visible {
+      opacity: 1;
+      transform: translateY(0);
+    }
+    .inspector-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 6px;
+    }
+    .inspector-title {
+      font-size: 14px;
+      font-weight: 600;
+      color: #f1f5f9;
+    }
+    .inspector-tag {
+      font-size: 10.5px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid currentColor;
+    }
+    .inspector-path {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      color: #7dd3fc;
+      margin-bottom: 8px;
+      word-break: break-all;
+    }
+    .inspector-desc {
+      font-size: 12px;
+      line-height: 1.55;
+      color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+    .inspector-rule {
+      font-size: 11px;
+      color: #94a3b8;
+      border-top: 1px solid rgba(148, 163, 184, 0.16);
+      padding-top: 7px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+    }
+
+    body.static-mode .toolbar,
+    body.static-mode .inspector,
+    body.static-mode .interactive-hint {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <div class="toolbar" id="toolbar">
+    <button class="active" data-mode="all">架构全景</button>
+    <button data-mode="runtime">宿主调用链</button>
+    <button data-mode="deps">依赖边界</button>
+    <button data-mode="suites">Layer 4 套件</button>
+    <button data-mode="guardrails">Layer 3 护栏</button>
+    <span class="sep"></span>
+    <button id="toggleAnim">暂停动画</button>
+    <button id="exportSvg">导出 SVG</button>
+  </div>
+
+  <div class="inspector" id="inspector">
+    <div class="inspector-head">
+      <span class="inspector-title" id="insTitle"></span>
+      <span class="inspector-tag" id="insTag"></span>
+    </div>
+    <div class="inspector-path" id="insPath"></div>
+    <div class="inspector-desc" id="insDesc"></div>
+    <div class="inspector-rule" id="insRule"></div>
+  </div>
+
+  <div class="stage">
+    <svg id="arch" viewBox="0 0 1600 900" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="glowAmber" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="6.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+        <filter id="glowCyan" x="-40%" y="-40%" width="180%" height="180%">
+          <feGaussianBlur stdDeviation="4.5" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+        <filter id="glowSoft" x="-30%" y="-30%" width="160%" height="160%">
+          <feGaussianBlur stdDeviation="2.8" result="blur" />
+          <feMerge>
+            <feMergeNode in="blur" />
+            <feMergeNode in="SourceGraphic" />
+          </feMerge>
+        </filter>
+
+        <radialGradient id="coreHalo" cx="50%" cy="50%" r="50%">
+          <stop offset="0%" stop-color="#f5a623" stop-opacity="0.22" />
+          <stop offset="65%" stop-color="#f5a623" stop-opacity="0.05" />
+          <stop offset="100%" stop-color="#f5a623" stop-opacity="0" />
+        </radialGradient>
+
+        <linearGradient id="amberGrad" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="#f5a623" stop-opacity="0.2" />
+          <stop offset="100%" stop-color="#f5a623" stop-opacity="0.03" />
+        </linearGradient>
+        <linearGradient id="cyanGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.03" />
+        </linearGradient>
+        <linearGradient id="violetGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#a78bfa" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#a78bfa" stop-opacity="0.03" />
+        </linearGradient>
+        <linearGradient id="emeraldGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#34d399" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#34d399" stop-opacity="0.03" />
+        </linearGradient>
+        <linearGradient id="coralGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="#fb7185" stop-opacity="0.18" />
+          <stop offset="100%" stop-color="#fb7185" stop-opacity="0.03" />
+        </linearGradient>
+
+        <!-- Clean tiny arrowheads -->
+        <marker id="arrSlate" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#7c8aa0" />
+        </marker>
+        <marker id="arrCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#38bdf8" />
+        </marker>
+        <marker id="arrViolet" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#a78bfa" />
+        </marker>
+        <marker id="arrEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#34d399" />
+        </marker>
+        <marker id="arrAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#f5a623" />
+        </marker>
+        <marker id="arrCoral" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+          <path d="M 1 2 L 8 5 L 1 8 z" fill="#fb7185" />
+        </marker>
+      </defs>
+
+      <!-- =================================================================== -->
+      <!-- HEADER & ULTRA-CLEAN LEGEND                                         -->
+      <!-- =================================================================== -->
+      <g id="header">
+        <text x="58" y="50" class="title-main">AwithGameFramework</text>
+        <text x="58" y="71" class="title-sub">PURE C# CROSS-ENGINE RUNTIME  ·  THIN ADAPTERS  ·  AI GUARDRAILS  ·  OPTIONAL SUITES</text>
+      </g>
+
+      <g id="legend" transform="translate(1078, 38)">
+        <line x1="0" y1="8" x2="22" y2="8" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrCyan)" />
+        <text x="30" y="12" class="sub">Runtime Flow</text>
+
+        <line x1="138" y1="8" x2="160" y2="8" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrViolet)" />
+        <text x="168" y="12" class="sub">Dependency</text>
+
+        <circle cx="268" cy="8" r="5" fill="none" stroke="#fb7185" stroke-width="1.3" stroke-dasharray="2.5 2" />
+        <text x="280" y="12" class="sub">Opt-In / Optional</text>
+
+        <text x="0" y="34" class="title-sub">.NET Standard 2.1 · C# 9 · noEngineReferences=true</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- ULTRA-SUBTLE ARCHITECTURAL ZONE WHISPERS (NO HEAVY BOXES!)          -->
+      <!-- =================================================================== -->
+
+      <!-- Subtle Layer labels floating quietly in open space -->
+      <text x="160" y="120" text-anchor="middle" class="zone-cap">LAYER 2 · HOSTS</text>
+      <text x="706" y="102" text-anchor="middle" class="zone-cap">GAME LAYER &amp; PIPELINE</text>
+      <text x="1340" y="120" text-anchor="middle" class="zone-cap">LAYER 4 · OPTIONAL SUITES</text>
+
+      <!-- Delicate open halo around Layer 1 Pure C# Runtime (subtle rounded frame, zero fill clutter) -->
+      <g class="flow-group" data-modes="all,runtime,deps,suites">
+        <rect x="378" y="264" width="664" height="402" rx="22" fill="none" stroke="#283245" stroke-width="1.3" stroke-dasharray="6 6" />
+        <rect x="572" y="253" width="276" height="22" rx="6" fill="#0c0e13" />
+        <text x="710" y="268" text-anchor="middle" class="zone-cap" fill="#7c8aa0">LAYER 1 · PURE C# RUNTIME (src/)</text>
+      </g>
+
+      <!-- Delicate vertical one-way boundary line separating Layer 4 -->
+      <g class="flow-group" data-modes="all,deps,suites">
+        <line x1="1116" y1="126" x2="1116" y2="664" stroke="#2c3649" stroke-width="1.3" stroke-dasharray="4 6" />
+        <rect x="1104" y="150" width="24" height="128" rx="4" fill="#0c0e13" />
+        <text x="1120" y="214" text-anchor="middle" class="zone-cap" fill="#59657b" transform="rotate(-90 1120 214)">ONE-WAY DEPS</text>
+      </g>
+
+      <!-- Delicate horizontal separator above Layer 3 Guardrails -->
+      <g class="flow-group" data-modes="all,guardrails">
+        <line x1="64" y1="704" x2="1536" y2="704" stroke="#222a3a" stroke-width="1.2" stroke-dasharray="3 6" />
+        <rect x="676" y="694" width="248" height="20" rx="6" fill="#0c0e13" />
+        <text x="800" y="708" text-anchor="middle" class="zone-cap" fill="#59657b">LAYER 3 · STANDALONE GUARDRAILS</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- GRACEFUL CURVED FLOWS & DEPENDENCY PATHS (WITH TRAVELING DOTS)      -->
+      <!-- =================================================================== -->
+
+      <!-- Layer 2 Hosts -> Runtime Bus -> Application / Gameplay / GameHost -->
+      <g class="flow-group" data-modes="all,runtime,deps">
+        <!-- Unity -> Bus -->
+        <path d="M 224 220 C 288 220, 294 374, 336 426" fill="none" stroke="#38bdf8" stroke-width="1.5" opacity="0.82" />
+        <!-- Godot -> Bus -->
+        <path d="M 224 416 L 336 426" fill="none" stroke="#a78bfa" stroke-width="1.5" opacity="0.82" />
+        <!-- Headless -> Bus -->
+        <path d="M 224 590 C 288 590, 294 468, 336 426" fill="none" stroke="#34d399" stroke-width="1.5" opacity="0.82" />
+
+        <!-- Hub dot where hosts converge -->
+        <circle cx="336" cy="426" r="4.2" fill="#38bdf8" filter="url(#glowCyan)" />
+
+        <!-- Bus -> Application -->
+        <path d="M 336 426 C 344 260, 384 176, 434 176" fill="none" stroke="#38bdf8" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#arrCyan)" />
+        <!-- Bus -> Gameplay (Native Ports) -->
+        <path d="M 336 426 C 378 426, 392 362, 434 362" fill="none" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrViolet)" />
+        <!-- Bus -> GameHost Core (Tick Loop!) -->
+        <path d="M 336 426 C 392 426, 436 534, 624 534" fill="none" stroke="#38bdf8" stroke-width="1.8" marker-end="url(#arrCyan)" />
+
+        <!-- Signature static + animated dots -->
+        <circle cx="496" cy="516" r="3.6" fill="#38bdf8" filter="url(#glowSoft)" />
+        <circle cx="394" cy="390" r="3" fill="#a78bfa" />
+        <circle r="3.6" fill="#38bdf8" filter="url(#glowCyan)">
+          <animateMotion dur="2.3s" repeatCount="indefinite" path="M 224 220 C 288 220, 294 374, 336 426 C 392 426, 436 534, 624 534" />
+        </circle>
+        <circle r="3.2" fill="#34d399" filter="url(#glowSoft)">
+          <animateMotion dur="2.5s" repeatCount="indefinite" begin="0.7s" path="M 224 590 C 288 590, 294 468, 336 426 C 392 426, 436 534, 624 534" />
+        </circle>
+        <circle r="3" fill="#a78bfa" filter="url(#glowSoft)">
+          <animateMotion dur="2.1s" repeatCount="indefinite" begin="0.3s" path="M 224 416 L 336 426 C 378 426, 392 362, 434 362" />
+        </circle>
+
+        <text x="488" y="544" text-anchor="middle" class="edge-lbl" fill="#7dd3fc">Tick(dt) · Boot</text>
+        <text x="386" y="356" text-anchor="middle" class="edge-lbl" fill="#c4b5fd">Ports</text>
+      </g>
+
+      <!-- Game Layer Flows: Application -> Domain, Application -> Gameplay, ConfigGen -> Data -->
+      <g class="flow-group" data-modes="all,runtime,deps">
+        <!-- Application -> Domain (pure functional compute) -->
+        <path d="M 538 176 L 642 176" fill="none" stroke="#38bdf8" stroke-width="1.6" marker-end="url(#arrCyan)" />
+        <circle cx="590" cy="176" r="3.2" fill="#38bdf8" filter="url(#glowSoft)" />
+        <circle r="3.2" fill="#7dd3fc" filter="url(#glowSoft)">
+          <animateMotion dur="1.9s" repeatCount="indefinite" path="M 538 176 L 642 176" />
+        </circle>
+
+        <!-- Application -> Gameplay -->
+        <path d="M 484 252 L 484 304" fill="none" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrCyan)" />
+        <circle r="3" fill="#38bdf8" filter="url(#glowSoft)">
+          <animateMotion dur="2.1s" repeatCount="indefinite" begin="0.4s" path="M 484 252 L 484 304" />
+        </circle>
+
+        <!-- ConfigGen -> Data -->
+        <path d="M 924 252 C 924 288, 766 280, 742 308" fill="none" stroke="#f5a623" stroke-width="1.4" stroke-dasharray="4 4" marker-end="url(#arrAmber)" />
+        <circle cx="852" cy="281" r="3" fill="#f5a623" />
+      </g>
+
+      <!-- Layer 1 Acyclic Package Dependency Graph (Gameplay -> Data, All 3 -> Core) -->
+      <g class="flow-group" data-modes="all,runtime,deps">
+        <!-- Gameplay -> Data -->
+        <path d="M 544 358 L 646 358" fill="none" stroke="#34d399" stroke-width="1.5" stroke-dasharray="4 3" marker-end="url(#arrEmerald)" />
+        <circle cx="595" cy="358" r="2.8" fill="#34d399" />
+
+        <!-- Gameplay -> Core -->
+        <path d="M 520 430 C 550 472, 598 496, 636 514" fill="none" stroke="#a78bfa" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrViolet)" />
+        <!-- Data -> Core -->
+        <path d="M 706 430 L 706 470" fill="none" stroke="#34d399" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrEmerald)" />
+        <!-- Networking -> Core ONLY (never Data or Gameplay!) -->
+        <path d="M 892 430 C 862 472, 814 496, 776 514" fill="none" stroke="#fb7185" stroke-width="1.6" stroke-dasharray="4 3" marker-end="url(#arrCoral)" />
+
+        <!-- Traveling dots inward into Core -->
+        <circle r="3.2" fill="#a78bfa" filter="url(#glowSoft)">
+          <animateMotion dur="2.1s" repeatCount="indefinite" path="M 520 430 C 550 472, 598 496, 636 514" />
+        </circle>
+        <circle r="3.2" fill="#34d399" filter="url(#glowSoft)">
+          <animateMotion dur="1.8s" repeatCount="indefinite" begin="0.5s" path="M 706 430 L 706 470" />
+        </circle>
+        <circle r="3.2" fill="#fb7185" filter="url(#glowSoft)">
+          <animateMotion dur="2.3s" repeatCount="indefinite" begin="0.9s" path="M 892 430 C 862 472, 814 496, 776 514" />
+        </circle>
+
+        <text x="866" y="484" class="edge-lbl" fill="#fda4af">Core only</text>
+      </g>
+
+      <!-- Layer 4 Suites -> Layer 1 Strictly One-Way Curves -->
+      <g class="flow-group" data-modes="all,deps,suites">
+        <!-- Simulation -> Core -->
+        <path d="M 1200 282 C 1102 282, 1084 516, 784 526" fill="none" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrViolet)" />
+        <!-- Server.Cluster -> Core -->
+        <path d="M 1200 536 C 1070 536, 940 536, 784 536" fill="none" stroke="#f5a623" stroke-width="1.5" stroke-dasharray="5 4" marker-end="url(#arrAmber)" />
+        <!-- Server.Cluster -> Networking -->
+        <path d="M 1200 478 C 1110 478, 1068 370, 982 362" fill="none" stroke="#fb7185" stroke-width="1.35" stroke-dasharray="4 4" marker-end="url(#arrCoral)" />
+
+        <circle cx="1116" cy="402" r="3.2" fill="#a78bfa" filter="url(#glowSoft)" />
+        <circle cx="1116" cy="536" r="3.4" fill="#f5a623" filter="url(#glowSoft)" />
+        <circle r="3.3" fill="#a78bfa" filter="url(#glowSoft)">
+          <animateMotion dur="2.9s" repeatCount="indefinite" path="M 1200 282 C 1102 282, 1084 516, 784 526" />
+        </circle>
+        <circle r="3.3" fill="#f5a623" filter="url(#glowSoft)">
+          <animateMotion dur="2.5s" repeatCount="indefinite" begin="0.7s" path="M 1200 536 C 1070 536, 940 536, 784 536" />
+        </circle>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- LEFT COLUMN: LAYER 2 ENGINE HOSTS (CRISP ICON-FIRST GLYPHS)         -->
+      <!-- =================================================================== -->
+
+      <!-- Unity Host -->
+      <g class="node" data-id="unity" data-modes="all,runtime,deps,guardrails">
+        <g transform="translate(118, 174)">
+          <!-- Isometric 3D wireframe cube -->
+          <polygon points="46,4 86,26 86,70 46,92 6,70 6,26" fill="url(#cyanGrad)" stroke="#38bdf8" stroke-width="1.7" />
+          <polyline points="6,26 46,48 86,26" fill="none" stroke="#38bdf8" stroke-width="1.5" />
+          <line x1="46" y1="48" x2="46" y2="92" stroke="#38bdf8" stroke-width="1.5" />
+          <!-- Inner core cube accent -->
+          <polygon points="46,24 64,34 64,54 46,64 28,54 28,34" fill="none" stroke="#e2e8f0" stroke-width="1.1" stroke-opacity="0.7" />
+        </g>
+        <!-- Tiny optional plugin satellites beneath Unity -->
+        <g transform="translate(88, 276)">
+          <circle cx="8" cy="6" r="2.3" fill="#38bdf8" /><text x="15" y="9" class="micro">AB</text>
+          <circle cx="46" cy="6" r="2.3" fill="#a78bfa" /><text x="53" y="9" class="micro">HybridCLR</text>
+          <circle cx="118" cy="6" r="2.3" fill="#34d399" /><text x="125" y="9" class="micro">SQLite</text>
+        </g>
+        <text x="164" y="308" text-anchor="middle" class="lbl">Unity</text>
+        <text x="164" y="325" text-anchor="middle" class="sub">GameHostBehaviour</text>
+      </g>
+
+      <!-- Godot .NET Host -->
+      <g class="node" data-id="godot" data-modes="all,runtime,deps">
+        <g transform="translate(122, 376)">
+          <!-- Stylized wireframe Godot node-bot emblem -->
+          <rect x="8" y="14" width="68" height="58" rx="16" fill="url(#violetGrad)" stroke="#a78bfa" stroke-width="1.7" />
+          <line x1="42" y1="2" x2="42" y2="14" stroke="#a78bfa" stroke-width="1.6" stroke-linecap="round" />
+          <circle cx="42" cy="2" r="3" fill="#a78bfa" />
+          <circle cx="28" cy="40" r="6" fill="#0c0e13" stroke="#e2e8f0" stroke-width="1.5" />
+          <circle cx="28" cy="40" r="2.2" fill="#a78bfa" />
+          <circle cx="56" cy="40" r="6" fill="#0c0e13" stroke="#e2e8f0" stroke-width="1.5" />
+          <circle cx="56" cy="40" r="2.2" fill="#a78bfa" />
+          <path d="M 28 56 Q 42 63 56 56" fill="none" stroke="#c4b5fd" stroke-width="1.5" stroke-linecap="round" />
+        </g>
+        <text x="164" y="476" text-anchor="middle" class="lbl">Godot .NET</text>
+        <text x="164" y="493" text-anchor="middle" class="sub">GameHostNode · PCK</text>
+      </g>
+
+      <!-- Headless / Server Host -->
+      <g class="node" data-id="headless" data-modes="all,runtime,deps">
+        <g transform="translate(118, 550)">
+          <rect x="4" y="4" width="84" height="62" rx="10" fill="url(#emeraldGrad)" stroke="#34d399" stroke-width="1.7" />
+          <line x1="4" y1="20" x2="88" y2="20" stroke="#34d399" stroke-opacity="0.4" stroke-width="1.2" />
+          <circle cx="16" cy="12" r="2.2" fill="#34d399" />
+          <circle cx="25" cy="12" r="2.2" fill="#64748b" />
+          <circle cx="34" cy="12" r="2.2" fill="#64748b" />
+          <polyline points="20,33 32,42 20,51" fill="none" stroke="#e2e8f0" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+          <line x1="40" y1="51" x2="62" y2="51" stroke="#34d399" stroke-width="1.8" stroke-linecap="round" />
+        </g>
+        <text x="164" y="642" text-anchor="middle" class="lbl">Headless</text>
+        <text x="164" y="659" text-anchor="middle" class="sub">no-engine · server</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- TOP-CENTER: GAME LAYER & CONFIGGEN (FLOATING ICON GLYPHS)           -->
+      <!-- =================================================================== -->
+
+      <!-- Application -->
+      <g class="node" data-id="application" data-modes="all,runtime,deps">
+        <g transform="translate(442, 134)">
+          <!-- Interlocking modular composition icon -->
+          <rect x="6" y="8" width="32" height="32" rx="7" fill="#121723" stroke="#cbd5e1" stroke-width="1.6" />
+          <rect x="46" y="8" width="32" height="32" rx="7" fill="url(#cyanGrad)" stroke="#38bdf8" stroke-width="1.6" />
+          <rect x="26" y="44" width="32" height="32" rx="7" fill="url(#amberGrad)" stroke="#f5a623" stroke-width="1.6" />
+          <line x1="38" y1="24" x2="46" y2="24" stroke="#94a3b8" stroke-width="1.4" />
+          <line x1="22" y1="40" x2="34" y2="48" stroke="#94a3b8" stroke-width="1.4" />
+          <line x1="62" y1="40" x2="50" y2="48" stroke="#94a3b8" stroke-width="1.4" />
+        </g>
+        <text x="484" y="228" text-anchor="middle" class="lbl">Application</text>
+        <text x="484" y="244" text-anchor="middle" class="sub">compose &amp; commit</text>
+      </g>
+
+      <!-- Pure Domain (Functional Core Prism) -->
+      <g class="node" data-id="domain" data-modes="all,runtime,deps,guardrails">
+        <g transform="translate(652, 130)">
+          <!-- Outer dotted isolation ring (zero engine / zero IO!) -->
+          <circle cx="44" cy="46" r="42" fill="none" stroke="#38bdf8" stroke-opacity="0.32" stroke-width="1.2" stroke-dasharray="3 4" />
+          <!-- Pure crystalline diamond -->
+          <polygon points="44,10 78,46 44,82 10,46" fill="url(#cyanGrad)" stroke="#38bdf8" stroke-width="1.7" filter="url(#glowSoft)" />
+          <text x="44" y="51" text-anchor="middle" style="font-family:'JetBrains Mono',Consolas,monospace;font-size:15px;font-weight:600;fill:#e0f2fe">f(x)</text>
+        </g>
+        <text x="696" y="228" text-anchor="middle" class="lbl">Domain</text>
+        <text x="696" y="244" text-anchor="middle" class="sub">pure rules · zero IO</text>
+      </g>
+
+      <!-- ConfigGen -->
+      <g class="node" data-id="configgen" data-modes="all,deps">
+        <g transform="translate(882, 136)">
+          <!-- Table -> DTO icon -->
+          <rect x="4" y="10" width="76" height="58" rx="9" fill="#151412" stroke="#f5a623" stroke-width="1.5" stroke-dasharray="5 3" />
+          <line x1="4" y1="28" x2="80" y2="28" stroke="#f5a623" stroke-opacity="0.45" stroke-width="1.2" />
+          <line x1="4" y1="46" x2="80" y2="46" stroke="#f5a623" stroke-opacity="0.3" stroke-width="1.2" />
+          <line x1="30" y1="28" x2="30" y2="68" stroke="#f5a623" stroke-opacity="0.35" stroke-width="1.2" />
+          <circle cx="17" cy="19" r="2.2" fill="#f5a623" />
+          <text x="55" y="56" text-anchor="middle" style="font-family:'JetBrains Mono',monospace;font-size:12px;fill:#fbbf24">{ }</text>
+        </g>
+        <text x="924" y="228" text-anchor="middle" class="lbl">ConfigGen</text>
+        <text x="924" y="244" text-anchor="middle" class="sub">CSV / schema → DTO</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- CENTER: LAYER 1 PURE C# RUNTIME (ARC OF 3 MODULES OVER GLOWING CORE)-->
+      <!-- =================================================================== -->
+
+      <!-- Gameplay -->
+      <g class="node" data-id="gameplay" data-modes="all,runtime,deps">
+        <g transform="translate(442, 314)">
+          <!-- Layered UI / Scene / Audio viewport icon -->
+          <rect x="6" y="8" width="72" height="52" rx="9" fill="url(#violetGrad)" stroke="#a78bfa" stroke-width="1.7" />
+          <line x1="6" y1="23" x2="78" y2="23" stroke="#a78bfa" stroke-opacity="0.45" stroke-width="1.2" />
+          <circle cx="17" cy="15.5" r="2" fill="#a78bfa" />
+          <circle cx="25" cy="15.5" r="2" fill="#38bdf8" />
+          <!-- Inner stacked view/nav cards -->
+          <rect x="18" y="31" width="28" height="20" rx="4" fill="#131022" stroke="#c4b5fd" stroke-width="1.2" />
+          <rect x="38" y="37" width="28" height="20" rx="4" fill="#17132a" stroke="#e2e8f0" stroke-width="1.2" />
+        </g>
+        <text x="484" y="402" text-anchor="middle" class="lbl">Gameplay</text>
+        <text x="484" y="418" text-anchor="middle" class="sub">view · nav · save · audio</text>
+      </g>
+
+      <!-- Data -->
+      <g class="node" data-id="data" data-modes="all,runtime,deps">
+        <g transform="translate(664, 314)">
+          <!-- Classic clean stacked storage cylinder -->
+          <path d="M 10 20 L 10 62 A 32 11 0 0 0 74 62 L 74 20 Z" fill="url(#emeraldGrad)" stroke="#34d399" stroke-width="1.7" />
+          <ellipse cx="42" cy="20" rx="32" ry="11" fill="#101a18" stroke="#34d399" stroke-width="1.7" />
+          <path d="M 10 34 A 32 11 0 0 0 74 34" fill="none" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.3" />
+          <path d="M 10 48 A 32 11 0 0 0 74 48" fill="none" stroke="#34d399" stroke-opacity="0.55" stroke-width="1.3" />
+        </g>
+        <text x="706" y="402" text-anchor="middle" class="lbl">Data</text>
+        <text x="706" y="418" text-anchor="middle" class="sub">file · SQLite · config</text>
+      </g>
+
+      <!-- Networking (Optional) -->
+      <g class="node" data-id="networking" data-modes="all,runtime,deps,suites">
+        <g transform="translate(882, 314)">
+          <!-- Dashed optional aura + signal/socket icon -->
+          <circle cx="42" cy="38" r="37" fill="url(#coralGrad)" stroke="#fb7185" stroke-width="1.5" stroke-dasharray="5 3" />
+          <circle cx="42" cy="40" r="5" fill="#fb7185" filter="url(#glowSoft)" />
+          <path d="M 29 29 A 18 18 0 0 1 55 29" fill="none" stroke="#fda4af" stroke-width="1.6" stroke-linecap="round" />
+          <path d="M 21 21 A 29 29 0 0 1 63 21" fill="none" stroke="#fb7185" stroke-width="1.5" stroke-linecap="round" />
+          <line x1="42" y1="45" x2="42" y2="62" stroke="#fda4af" stroke-width="1.6" stroke-linecap="round" />
+          <line x1="32" y1="62" x2="52" y2="62" stroke="#fda4af" stroke-width="1.5" stroke-linecap="round" />
+        </g>
+        <text x="924" y="402" text-anchor="middle" class="lbl">Networking</text>
+        <text x="924" y="418" text-anchor="middle" class="sub">optional · HTTP · WS · hotfix</text>
+      </g>
+
+      <!-- GLOWING CENTERPIECE: GAMEHOST · CORE -->
+      <g class="node" data-id="core" data-modes="all,runtime,deps,suites">
+        <!-- Soft radial amber glow -->
+        <circle cx="706" cy="534" r="96" fill="url(#coreHalo)" />
+
+        <!-- Glowing amber rounded frame + inner hexagon (signature centerpiece) -->
+        <rect x="650" y="478" width="112" height="112" rx="22" fill="url(#amberGrad)" stroke="#f5a623" stroke-width="2.2" filter="url(#glowAmber)" />
+        <rect x="658" y="486" width="96" height="96" rx="16" fill="#10131b" stroke="#f5a623" stroke-opacity="0.45" stroke-width="1.1" />
+        <polygon points="706,498 738,516 738,552 706,570 674,552 674,516" fill="#161410" stroke="#fbbf24" stroke-width="1.5" />
+        <!-- Inner host pulse / DAG motif -->
+        <circle cx="706" cy="534" r="6" fill="#f5a623" filter="url(#glowSoft)" />
+        <line x1="706" y1="510" x2="706" y2="528" stroke="#38bdf8" stroke-width="1.7" stroke-linecap="round" />
+        <line x1="686" y1="546" x2="700" y2="538" stroke="#a78bfa" stroke-width="1.7" stroke-linecap="round" />
+        <line x1="726" y1="546" x2="712" y2="538" stroke="#34d399" stroke-width="1.7" stroke-linecap="round" />
+
+        <!-- 4 subtle micro-pills cleanly centered under Core -->
+        <g transform="translate(520, 628)">
+          <circle cx="8" cy="6" r="2.4" fill="#f5a623" /><text x="16" y="9" class="micro">FlowMachine</text>
+          <circle cx="104" cy="6" r="2.4" fill="#a78bfa" /><text x="112" y="9" class="micro">EventBus</text>
+          <circle cx="188" cy="6" r="2.4" fill="#34d399" /><text x="196" y="9" class="micro">Clock / Pool</text>
+          <circle cx="294" cy="6" r="2.4" fill="#fbbf24" /><text x="302" y="9" class="micro">ResourceStore</text>
+        </g>
+
+        <text x="706" y="616" text-anchor="middle" class="lbl-lg">GameHost · Core</text>
+        <text x="706" y="655" text-anchor="middle" class="sub">BCL only · module DAG · rollback</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- RIGHT WING: LAYER 4 OPTIONAL COMMERCIAL SUITES (BESPOKE GLYPHS)     -->
+      <!-- =================================================================== -->
+
+      <!-- Suite 1: AwithGameFrame.Simulation (Minimalist ECS Pipeline Glyph) -->
+      <g class="node" data-id="simulation" data-modes="all,deps,suites">
+        <g transform="translate(1206, 214)">
+          <!-- Subtle optional dashed frame around ECS glyph -->
+          <rect x="0" y="0" width="268" height="122" rx="16" fill="url(#violetGrad)" stroke="#a78bfa" stroke-width="1.5" stroke-dasharray="5 3" />
+          <!-- Node A: SparseSet Grid -->
+          <g transform="translate(22, 34)" stroke="#a78bfa" stroke-width="1.3" fill="#131122">
+            <rect x="0" y="0" width="16" height="16" rx="3" />
+            <rect x="20" y="0" width="16" height="16" rx="3" fill="#a78bfa" fill-opacity="0.3" />
+            <rect x="0" y="20" width="16" height="16" rx="3" fill="#38bdf8" fill-opacity="0.25" />
+            <rect x="20" y="20" width="16" height="16" rx="3" />
+          </g>
+          <text x="40" y="88" text-anchor="middle" class="micro">SparseSet</text>
+
+          <line x1="66" y1="52" x2="96" y2="52" stroke="#a78bfa" stroke-width="1.5" marker-end="url(#arrViolet)" />
+
+          <!-- Node B: FixedStep Clock -->
+          <g transform="translate(106, 28)">
+            <circle cx="24" cy="24" r="21" fill="#111522" stroke="#38bdf8" stroke-width="1.6" />
+            <line x1="24" y1="24" x2="24" y2="12" stroke="#e2e8f0" stroke-width="1.6" stroke-linecap="round" />
+            <line x1="24" y1="24" x2="34" y2="28" stroke="#38bdf8" stroke-width="1.6" stroke-linecap="round" />
+            <circle cx="24" cy="24" r="2.5" fill="#38bdf8" />
+          </g>
+          <text x="130" y="88" text-anchor="middle" class="micro">FixedStep</text>
+
+          <line x1="160" y1="52" x2="190" y2="52" stroke="#34d399" stroke-width="1.5" marker-end="url(#arrEmerald)" />
+
+          <!-- Node C: SHA-256 Checksum Diamond -->
+          <g transform="translate(198, 28)">
+            <polygon points="24,4 44,24 24,44 4,24" fill="#101a18" stroke="#34d399" stroke-width="1.6" />
+            <text x="24" y="29" text-anchor="middle" style="font-family:'JetBrains Mono',monospace;font-size:14px;font-weight:700;fill:#6ee7b7">#</text>
+          </g>
+          <text x="222" y="88" text-anchor="middle" class="micro">SHA-256</text>
+        </g>
+
+        <text x="1340" y="366" text-anchor="middle" class="lbl">Simulation</text>
+        <text x="1340" y="384" text-anchor="middle" class="sub">dual-end deterministic ECS</text>
+      </g>
+
+      <!-- Suite 2: AwithGameFrame.Server.Cluster (Minimalist 3-Node Constellation) -->
+      <g class="node" data-id="cluster" data-modes="all,deps,suites">
+        <g transform="translate(1206, 434)">
+          <rect x="0" y="0" width="268" height="174" rx="16" fill="url(#amberGrad)" stroke="#f5a623" stroke-width="1.5" stroke-dasharray="5 3" />
+
+          <!-- Constellation connection lines -->
+          <line x1="134" y1="42" x2="68" y2="96" stroke="#f5a623" stroke-width="1.4" />
+          <line x1="134" y1="42" x2="200" y2="96" stroke="#fb7185" stroke-width="1.4" />
+          <line x1="68" y1="96" x2="134" y2="144" stroke="#34d399" stroke-width="1.4" />
+          <line x1="134" y1="144" x2="200" y2="96" stroke="#fb7185" stroke-width="1.3" stroke-dasharray="3 3" />
+
+          <!-- Top Node: Gateway -->
+          <rect x="102" y="18" width="64" height="28" rx="7" fill="#121722" stroke="#38bdf8" stroke-width="1.5" />
+          <text x="134" y="36" text-anchor="middle" class="micro" fill="#e0f2fe">Gateway</text>
+
+          <!-- Left Node: Logic + Lock -->
+          <rect x="28" y="82" width="76" height="28" rx="7" fill="#1a1610" stroke="#f5a623" stroke-width="1.5" />
+          <text x="66" y="100" text-anchor="middle" class="micro" fill="#fef3c7">Logic · Lock</text>
+
+          <!-- Right Node: Push -->
+          <rect x="166" y="82" width="72" height="28" rx="7" fill="#1c1216" stroke="#fb7185" stroke-width="1.5" />
+          <text x="202" y="100" text-anchor="middle" class="micro" fill="#ffe4e6">Push</text>
+
+          <!-- Bottom Node: Sharded Battle Pool -->
+          <rect x="74" y="130" width="120" height="28" rx="7" fill="#101a18" stroke="#34d399" stroke-width="1.5" />
+          <text x="134" y="148" text-anchor="middle" class="micro" fill="#d1fae5">Sharded Battle</text>
+        </g>
+
+        <text x="1340" y="638" text-anchor="middle" class="lbl">Server.Cluster</text>
+        <text x="1340" y="656" text-anchor="middle" class="sub">.NET 8 · multi-node topology</text>
+      </g>
+
+      <!-- =================================================================== -->
+      <!-- BOTTOM BAND: LAYER 3 STANDALONE GUARDRAILS & CI TELEMETRY           -->
+      <!-- =================================================================== -->
+
+      <!-- Left: Slim CI & Verification Telemetry Bar -->
+      <g class="node" data-id="ci-gates" data-modes="all,guardrails,suites">
+        <text x="80" y="762" class="lbl">verification &amp; CI</text>
+        <text x="242" y="762" class="sub">verify.ps1 · 5 test suites · coverage ≥ 80–85%</text>
+
+        <rect x="68" y="782" width="668" height="46" rx="11" fill="#11151d" stroke="#3b475c" stroke-width="1.4" />
+        <!-- Green sine wave -->
+        <rect x="80" y="792" width="144" height="26" rx="6" fill="#0d1314" stroke="#34d399" stroke-opacity="0.4" stroke-width="1" />
+        <path d="M 88 805 Q 103 795, 118 805 T 148 805 T 178 804 T 214 805" fill="none" stroke="#34d399" stroke-width="1.8" filter="url(#glowSoft)" />
+        <!-- 5 Blue/Violet Test Bars -->
+        <g transform="translate(242, 792)">
+          <rect x="0" y="12" width="9" height="14" rx="1.5" fill="#38bdf8" opacity="0.7" />
+          <rect x="14" y="7" width="9" height="19" rx="1.5" fill="#38bdf8" opacity="0.85" />
+          <rect x="28" y="9" width="9" height="17" rx="1.5" fill="#38bdf8" opacity="0.8" />
+          <rect x="42" y="4" width="9" height="22" rx="1.5" fill="#38bdf8" />
+          <rect x="56" y="8" width="9" height="18" rx="1.5" fill="#a78bfa" opacity="0.9" />
+          <rect x="70" y="6" width="9" height="20" rx="1.5" fill="#34d399" opacity="0.9" />
+        </g>
+        <!-- Coral Analyzer Spikes -->
+        <g transform="translate(346, 792)" stroke="#fb7185" stroke-width="1.6">
+          <line x1="0" y1="24" x2="150" y2="24" stroke-opacity="0.45" stroke-width="1.2" />
+          <line x1="20" y1="24" x2="20" y2="11" />
+          <line x1="50" y1="24" x2="50" y2="16" />
+          <line x1="82" y1="24" x2="82" y2="6" />
+          <line x1="112" y1="24" x2="112" y2="13" />
+          <line x1="136" y1="24" x2="136" y2="17" />
+        </g>
+        <!-- Amber Coverage Bar -->
+        <rect x="520" y="797" width="200" height="16" rx="8" fill="#171a22" stroke="#475569" stroke-width="1.1" />
+        <rect x="522" y="799" width="166" height="12" rx="6" fill="#f5a623" filter="url(#glowSoft)" />
+      </g>
+
+      <!-- Connecting subtle hairline linking the 3 standalone Layer 3 tools -->
+      <line x1="896" y1="782" x2="1054" y2="782" stroke="#2c3649" stroke-width="1.2" stroke-dasharray="3 4" />
+      <line x1="1146" y1="782" x2="1308" y2="782" stroke="#2c3649" stroke-width="1.2" stroke-dasharray="3 4" />
+
+      <!-- Tool 1: Analyzers -->
+      <g class="node" data-id="analyzers" data-modes="all,deps,guardrails">
+        <g transform="translate(822, 744)">
+          <path d="M 32 4 L 60 15 L 60 36 C 60 54 47 66 32 72 C 17 66 4 54 4 36 L 4 15 Z" fill="url(#coralGrad)" stroke="#fb7185" stroke-width="1.7" />
+          <polyline points="20,37 29,46 46,28" fill="none" stroke="#ffe4e6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+        </g>
+        <text x="854" y="844" text-anchor="middle" class="lbl">Analyzers</text>
+        <text x="854" y="861" text-anchor="middle" class="sub">AWITH001–004 · PublicAPI</text>
+      </g>
+
+      <!-- Tool 2: awith CLI & AgentKit -->
+      <g class="node" data-id="cli-agentkit" data-modes="all,guardrails">
+        <g transform="translate(1062, 750)">
+          <rect x="4" y="4" width="76" height="54" rx="10" fill="url(#cyanGrad)" stroke="#38bdf8" stroke-width="1.7" />
+          <polyline points="20,23 31,31 20,39" fill="none" stroke="#e0f2fe" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" />
+          <line x1="38" y1="39" x2="60" y2="39" stroke="#38bdf8" stroke-width="1.9" stroke-linecap="round" />
+        </g>
+        <text x="1104" y="844" text-anchor="middle" class="lbl">awith CLI</text>
+        <text x="1104" y="861" text-anchor="middle" class="sub">check · skills · upm link</text>
+      </g>
+
+      <!-- Tool 3: unity-verification -->
+      <g class="node" data-id="unity-verify" data-modes="all,guardrails">
+        <g transform="translate(1312, 752)">
+          <path d="M 4 28 Q 42 -2 80 28 Q 42 58 4 28 Z" fill="url(#violetGrad)" stroke="#a78bfa" stroke-width="1.7" />
+          <circle cx="42" cy="28" r="12" fill="#131022" stroke="#e2e8f0" stroke-width="1.5" />
+          <circle cx="42" cy="28" r="4.5" fill="#a78bfa" filter="url(#glowSoft)" />
+        </g>
+        <text x="1354" y="844" text-anchor="middle" class="lbl">unity-verification</text>
+        <text x="1354" y="861" text-anchor="middle" class="sub">offscreen visual · zero-dep</text>
+      </g>
+
+      <!-- Subtle interactive hint (hidden in static PNG) -->
+      <text x="1542" y="886" text-anchor="end" class="title-sub interactive-hint" opacity="0.6">hover any icon to inspect paths &amp; dependency rules</text>
+    </svg>
+  </div>
+
+  <script>
+    if (new URLSearchParams(location.search).get('static') === '1') {
+      document.body.classList.add('static-mode');
+    }
+
+    const DETAILS = {
+      unity: {
+        title: 'Unity Host & Optional Plugins',
+        tag: 'Layer 2 · Unity',
+        color: '#38bdf8',
+        path: 'adapters/unity/ (+ unity-addressables, unity-hybridclr, unity-sqlite)',
+        desc: '通过 GameHostBehaviour 驱动宿主生命周期与 Tick(unscaledDt)，接入 uGUI、Scene、Audio、Input 与 AssetBundle。Addressables、HybridCLR 与 SQLite 按需选配。',
+        rule: '依赖方向：Unity → Gameplay / Data / Core（反向零引用）'
+      },
+      godot: {
+        title: 'Godot .NET Host',
+        tag: 'Layer 2 · Godot',
+        color: '#a78bfa',
+        path: 'adapters/godot/  ·  samples/Godot/',
+        desc: '通过 GameHostNode 接入 Godot 4.5+ .NET，提供 Control、Scene、Audio、Input、PCK 与退出协调器，独立原生适配，不复用 Unity 类型。',
+        rule: '依赖方向：Godot → Gameplay / Core'
+      },
+      headless: {
+        title: 'Headless & Game Server Host',
+        tag: 'Layer 2 · .NET Host',
+        color: '#34d399',
+        path: 'samples/Headless/  ·  games/<Name>/server/',
+        desc: '无引擎 .NET 运行宿主，直接运行同一份 Application 与 Domain DLL，实现快速玩法闭环验证与服务端逻辑复用。',
+        rule: '验证入口：dotnet run --project samples/Headless/AwithGameFrame.Headless.csproj'
+      },
+      application: {
+        title: 'Game Application & Shared Samples',
+        tag: 'Game Layer',
+        color: '#cbd5e1',
+        path: 'games/<Name>/src/<Name>.Application/  ·  samples/Shared/',
+        desc: '组合纯规则 Domain 与 Layer 1 框架模块，负责状态提交与副作用执行；通过 tools/game.ps1 编译为 DLL 接入引擎客户端。',
+        rule: '规则：公共框架永不反向依赖具体游戏工作区'
+      },
+      domain: {
+        title: 'Pure Domain (Functional Core)',
+        tag: 'Game Layer',
+        color: '#38bdf8',
+        path: 'games/<Name>/src/<Name>.Domain/',
+        desc: '纯 C# 领域规则层（显式输入 → 输出），零引擎引用、零隐式 IO，受编译期分析器保护，天然支持高确定性与单元测试。',
+        rule: '护栏：AWITH001–004 编译期拦截引擎与 IO 越界引用'
+      },
+      configgen: {
+        title: 'ConfigGen & Protocol Generator',
+        tag: 'Tooling',
+        color: '#f5a623',
+        path: 'tools/ConfigGen/  ·  samples/Protocol/',
+        desc: '脱离引擎的配置表与协议代码生成器：从 CSV/Excel 与 Schema 确定性生成强类型 JSON + DTO，附运行时结构与兼容性基线校验。',
+        rule: '约定：修改源文件后重新运行生成器，不手改生成产物'
+      },
+      gameplay: {
+        title: 'AwithGameFrame.Gameplay',
+        tag: 'Layer 1 · Gameplay',
+        color: '#a78bfa',
+        path: 'src/AwithGameFrame.Gameplay/Runtime/',
+        desc: '引擎无关的 ViewHandle / SceneHandle、可恢复 NavigationStack、输入、音频、本地化、用户设置、版本化原子存档与数值/效果诊断。',
+        rule: '依赖边界：Gameplay → Data / Core（绝不依赖 Networking 或引擎）'
+      },
+      data: {
+        title: 'AwithGameFrame.Data',
+        tag: 'Layer 1 · Data',
+        color: '#34d399',
+        path: 'src/AwithGameFrame.Data/Runtime/',
+        desc: '文件与冷热存储布局、JSON 序列化、数据库抽象契约、强类型配置表与生命周期日志；具体 SQLite 驱动由宿主注入。',
+        rule: '依赖边界：Data → Core + Newtonsoft.Json'
+      },
+      networking: {
+        title: 'AwithGameFrame.Networking (Optional)',
+        tag: 'Layer 1 · Optional',
+        color: '#fb7185',
+        path: 'src/AwithGameFrame.Networking/Runtime/',
+        desc: '可选网络包：16 MiB 有界 HTTP、弱网熔断调度、WebSocket 心跳重连与显式推送恢复、内容热更清单校验及幂等回执账本。',
+        rule: '依赖边界：仅依赖 Core，不进入 Data 或 Gameplay 依赖树'
+      },
+      core: {
+        title: 'AwithGameFrame.Core (GameHost)',
+        tag: 'Layer 1 · Core',
+        color: '#f5a623',
+        path: 'src/AwithGameFrame.Core/Runtime/',
+        desc: '跨引擎运行时唯一基座：实例级 GameHost 管理模块依赖 DAG（失败逆序回滚）、FlowMachine、同步 EventBus、时钟/定时器/对象池、ResourceStore 租约缓存与回放校验。',
+        rule: '依赖边界：仅使用 .NET Standard 2.1 BCL，零第三方包与零引擎引用'
+      },
+      simulation: {
+        title: 'AwithGameFrame.Simulation',
+        tag: 'Layer 4 · Opt-In',
+        color: '#a78bfa',
+        path: 'suites/AwithGameFrame.Simulation/',
+        desc: '双端共用确定性 ECS 与固定步长模拟核心（EntityId、SparseSet<T>、阶段化系统、SimulationCommandBuffer、DeterministicRng、快照与 SHA-256 分歧校验）。',
+        rule: '隔离边界：位于独立 Suites.sln，严格单向依赖 Layer 1，零反向污染'
+      },
+      cluster: {
+        title: 'AwithGameFrame.Server.Cluster',
+        tag: 'Layer 4 · Server',
+        color: '#f5a623',
+        path: 'suites/AwithGameFrame.Server.Cluster/',
+        desc: '面向中大型联机项目的 .NET 8 服务端集群拓扑套件：GatewayRouter 令牌桶限流、分布式锁与命令管线、跨节点定向推送与分片战斗服池。',
+        rule: '独立门禁：powershell -File tools/verify-suites.ps1 -CheckFormat'
+      },
+      'ci-gates': {
+        title: 'Verification & CI Quality Gates',
+        tag: 'Layer 3 · CI',
+        color: '#34d399',
+        path: 'tools/verify.ps1  ·  tests/  ·  .github/workflows/verify.yml',
+        desc: '5 个按模块拆分的测试工程 + 覆盖率门槛（Core/Data ≥ 80%，Gameplay/Net ≥ 85%）+ dotnet format + 仓外 NuGet 消费验证 + 双引擎真实宿主测试。',
+        rule: '标准交付命令：powershell -File tools/verify.ps1 -CheckFormat -CollectCoverage'
+      },
+      analyzers: {
+        title: 'AwithGameFrame.Analyzers',
+        tag: 'Layer 3 · Guardrail',
+        color: '#fb7185',
+        path: 'tools/Analyzers/  ·  src/*/PublicApi~/',
+        desc: '可独立引入任意外部游戏仓库的 Roslyn 编译期分析器：AWITH001–004 拦截 Domain 越界引用，配合 PublicApiAnalyzers 与 CS1591 阻止架构腐化。',
+        rule: '机制：TreatWarningsAsErrors + EnableNETAnalyzers'
+      },
+      'cli-agentkit': {
+        title: 'awith CLI & AgentKit',
+        tag: 'Layer 3 · CLI / AI',
+        color: '#38bdf8',
+        path: 'tools/AwithCli/  ·  agent/  ·  .agents/skills/',
+        desc: '跨平台 .NET Tool（awith check domain/docs/unity-meta、skills init、upm link）及低 Token Agent Skills 与跨会话任务交接体系。',
+        rule: '支持开发期本地 file: 源码直连与发布期一键切 Git Tag'
+      },
+      'unity-verify': {
+        title: 'com.awithgameframe.unity.verification',
+        tag: 'Layer 3 · UPM',
+        color: '#a78bfa',
+        path: 'adapters/unity-verification/',
+        desc: '零运行时依赖的独立 Unity 验收 UPM 包：离屏视觉对比、资源/图集与 Prefab 迁移检查，发布期通过 AWITH_STRIP_VERIFICATION 干净剥离。',
+        rule: '可脱离 Layer 1/2 独立接入任意现有 Unity 仓库'
+      }
+    };
+
+    const inspector = document.getElementById('inspector');
+    const insTitle = document.getElementById('insTitle');
+    const insTag = document.getElementById('insTag');
+    const insPath = document.getElementById('insPath');
+    const insDesc = document.getElementById('insDesc');
+    const insRule = document.getElementById('insRule');
+
+    document.querySelectorAll('.node').forEach(node => {
+      node.addEventListener('mouseenter', () => {
+        const info = DETAILS[node.dataset.id];
+        if (!info) return;
+        insTitle.textContent = info.title;
+        insTag.textContent = info.tag;
+        insTag.style.color = info.color;
+        insPath.textContent = info.path;
+        insDesc.textContent = info.desc;
+        insRule.textContent = info.rule;
+        inspector.classList.add('visible');
+      });
+      node.addEventListener('mouseleave', () => {
+        inspector.classList.remove('visible');
+      });
+    });
+
+    const modeButtons = document.querySelectorAll('.toolbar button[data-mode]');
+    modeButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        modeButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        const mode = btn.dataset.mode;
+        document.querySelectorAll('[data-modes]').forEach(el => {
+          const modes = el.dataset.modes.split(',');
+          if (mode === 'all' || modes.includes(mode)) {
+            el.classList.remove('dimmed');
+          } else {
+            el.classList.add('dimmed');
+          }
+        });
+      });
+    });
+
+    const svg = document.getElementById('arch');
+    let paused = false;
+    const toggleAnim = document.getElementById('toggleAnim');
+    toggleAnim.addEventListener('click', () => {
+      paused = !paused;
+      if (paused) {
+        svg.pauseAnimations();
+        toggleAnim.textContent = '继续动画';
+      } else {
+        svg.unpauseAnimations();
+        toggleAnim.textContent = '暂停动画';
+      }
+    });
+
+    document.getElementById('exportSvg').addEventListener('click', () => {
+      const clone = svg.cloneNode(true);
+      clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+      const style = document.createElementNS('http://www.w3.org/2000/svg', 'style');
+      style.textContent = document.querySelector('style').textContent;
+      clone.insertBefore(style, clone.firstChild);
+      const bg = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+      bg.setAttribute('width', '1600');
+      bg.setAttribute('height', '900');
+      bg.setAttribute('fill', '#0c0e13');
+      clone.insertBefore(bg, clone.firstChild);
+      const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml;charset=utf-8' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'awith-game-framework-architecture.svg';
+      a.click();
+    });
+  </script>
+</body>
+</html>

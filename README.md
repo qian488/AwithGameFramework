@@ -8,7 +8,13 @@
 
 所有层级均可按需独立采用，无需整套绑定；可与 VContainer、R3、Luban、YooAsset、Unity 6 CLI / MCP 等生态工具自由组合。详见 [产品方向](docs/product-direction.md) 与 [ADR 0004](docs/architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)。
 
-## 三层独立分包
+## 架构总览
+
+![AwithGameFramework 架构全景](docs/architecture/assets/architecture.png)
+
+> 浏览器交互版（支持悬停查看模块路径与依赖规则、切换视图与导出矢量图）位于 [architecture.html](docs/architecture/assets/architecture.html)；完整边界契约与宿主生命周期说明见 [架构概览](docs/architecture/overview.md)。
+
+## 分层独立分包
 
 | 层级 | 包名 | 分发形式 | 职责与独立性 |
 | --- | --- | --- | --- |

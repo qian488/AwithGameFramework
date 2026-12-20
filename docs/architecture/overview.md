@@ -2,7 +2,9 @@
 
 通用运行时、引擎适配、可运行示例和开发工具分别维护。Unity 与 Godot .NET 是当前实现的宿主，共享逻辑使用普通 C# 数据和 BCL API。
 
-按[产品方向](../product-direction.md)，具体游戏在 `games/<Name>` 维护外部 C# 代码、引擎工程与 .NET 服务端。默认一个游戏选择一个主引擎，多平台发布使用该引擎的构建能力。下图描述公共运行时与现有示例，游戏工作区在这些公共包之外组合依赖。
+按[产品方向](../product-direction.md)，具体游戏在 `games/<Name>` 维护外部 C# 代码、引擎工程与 .NET 服务端。默认一个游戏选择一个主引擎，多平台发布使用该引擎的构建能力。下图展示四层架构与核心调用链路（交互版见 [architecture.html](assets/architecture.html)），下方 Mermaid 图标注公共运行时与现有示例的精确包依赖，游戏工作区在这些公共包之外组合依赖。
+
+![AwithGameFramework 架构全景](assets/architecture.png)
 
 ## 依赖与源码边界
 
