@@ -701,5 +701,150 @@ namespace Test.Application.Tests
             Assert.That(session.UsedBagSlots, Is.EqualTo(session.BagCapacity));
             Assert.That(session.AutoPlaceReserveToBag(), Is.EqualTo(0));
         }
+
+        [Test]
+        public void FormatNextSynergyGoalTracksClosestBreakpointAndScalesAcrossTiers()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo(string.Empty));
+
+            session.StartRun(startStage: 1, seed: 7101u);
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo(string.Empty));
+
+            // Reserve-only items do not count toward active synergy progress.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: true, out BBadsOwnedItem tide1, out _), Is.True);
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo(string.Empty));
+
+            // Moving fish_tide to active bag creates a 1/2 Tide Charge goal.
+            Assert.That(session.TryMoveItemBetweenBagAndReserve(tide1.InstanceId, toReserve: false, out _), Is.True);
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo("Next Synergy: Tide Charge 1/2 (+4% HP / +14% Chg)"));
+
+            // With Tide Charge 2/4 (2-away) and Feline Swarm 1/2 (1-away), the closest 1-away goal wins.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo("Next Synergy: Feline Swarm 1/2 (+10% ATK / +8% Chg)"));
+
+            // With Tide Charge 3/4 (1-away from 4pc) and Feline Swarm 1/2 (1-away from 2pc), higher tier breakpoint wins.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.FormatNextSynergyGoal(), Is.EqualTo("Next Synergy: Tide Charge 3/4 (+8% HP / +29% Chg)"));
+
+            // When the only started synergy reaches 6/6 (maxed), no next synergy goal remains.
+            BBadsCampaignSession maxedSession = BBadsCampaignSession.CreateInMemory();
+            maxedSession.StartRun(startStage: 1, seed: 7102u);
+            for (int i = 0; i < 6; i++)
+            {
+                Assert.That(maxedSession.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            }
+            Assert.That(maxedSession.ActiveSynergies.Single(s => s.Synergy == BBadsSynergyTag.TideCharge).ActiveTier, Is.EqualTo(6));
+            Assert.That(maxedSession.FormatNextSynergyGoal(), Is.EqualTo(string.Empty));
+        }
+
+        [Test]
+        public void OfferAdvancesSynergyBreakpointDetectsMatchingOffersAndExcludesPurchasedOrInvalid()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            Assert.That(session.OfferAdvancesSynergyBreakpoint(0), Is.False);
+
+            session.StartRun(startStage: 1, seed: 2026u);
+            Assert.That(session.OfferAdvancesSynergyBreakpoint(-1), Is.False);
+            Assert.That(session.OfferAdvancesSynergyBreakpoint(BBadsCampaignRules.ShopSlotCount), Is.False);
+            for (int i = 0; i < session.Shop.Offers.Count; i++)
+            {
+                Assert.That(session.OfferAdvancesSynergyBreakpoint(i), Is.False,
+                    "Empty bag cannot reach a 2pc breakpoint from a single offer.");
+            }
+
+            // Grant one copy of offer 0's item into active bag so offer 0 completes a 2pc synergy breakpoint.
+            BBadsShopOffer offer0 = session.Shop.Offers[0];
+            BBadsShopItemDefinition def0 = BBadsCampaignRules.GetShopItem(offer0.ItemId);
+            Assert.That(session.TryGrantBonusItem(def0.Id, toReserve: false, out _, out _), Is.True);
+            Assert.That(session.OfferAdvancesSynergyBreakpoint(0), Is.True);
+
+            for (int i = 0; i < session.Shop.Offers.Count; i++)
+            {
+                BBadsShopItemDefinition def = BBadsCampaignRules.GetShopItem(session.Shop.Offers[i].ItemId);
+                bool expected = session.ActiveSynergies.Single(s => s.Synergy == def.PrimarySynergy).ActiveCount == 1
+                    || (def.SecondarySynergy.HasValue
+                        && def.SecondarySynergy.Value != def.PrimarySynergy
+                        && session.ActiveSynergies.Single(s => s.Synergy == def.SecondarySynergy.Value).ActiveCount == 1);
+                Assert.That(session.OfferAdvancesSynergyBreakpoint(i), Is.EqualTo(expected));
+            }
+
+            // Purchasing offer 0 clears its breakpoint eligibility.
+            Assert.That(session.TryBuyOffer(0, toReserve: false, out _, out _), Is.True);
+            Assert.That(session.OfferAdvancesSynergyBreakpoint(0), Is.False);
+
+            // Entering combat disables shop offer checks.
+            Assert.That(session.BeginStageCombat(), Is.True);
+            for (int i = 0; i < BBadsCampaignRules.ShopSlotCount; i++)
+            {
+                Assert.That(session.OfferAdvancesSynergyBreakpoint(i), Is.False);
+            }
+        }
+
+        [Test]
+        public void TrySellAllReserveLiquidatesReserveAtStandardValuePreservesActiveBagAndRespectsIntermission()
+        {
+            BBadsCampaignSession session = BBadsCampaignSession.CreateInMemory();
+            Assert.That(session.TrySellAllReserve(out int idleSold, out int idleGold), Is.False);
+            Assert.That(idleSold, Is.EqualTo(0));
+            Assert.That(idleGold, Is.EqualTo(0));
+
+            session.StartRun(startStage: 1, seed: 7070u);
+            Assert.That(session.TrySellAllReserve(out int emptySold, out int emptyGold), Is.False);
+            Assert.That(emptySold, Is.EqualTo(0));
+            Assert.That(emptyGold, Is.EqualTo(0));
+
+            // Mix active bag and reserve items.
+            Assert.That(session.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("fish_koi", toReserve: true, out _, out _), Is.True);
+
+            int expectedRefund = BBadsCampaignRules.GetSellRefund("cat_stray", 1)
+                + BBadsCampaignRules.GetSellRefund("fish_koi", 1);
+            Assert.That(session.ComputeReserveSellValue(), Is.EqualTo(expectedRefund));
+            int goldBefore = session.Gold;
+            float atkBefore = session.Stats.GetValue(BBadsStatKeys.AttackPower);
+
+            Assert.That(session.TrySellAllReserve(out int sold, out int earned), Is.True);
+            Assert.That(sold, Is.EqualTo(2));
+            Assert.That(earned, Is.EqualTo(expectedRefund));
+            Assert.That(session.Gold, Is.EqualTo(goldBefore + expectedRefund));
+            Assert.That(session.ReserveItems, Is.Empty);
+            Assert.That(session.UsedReserveSlots, Is.EqualTo(0));
+            Assert.That(session.ComputeReserveSellValue(), Is.EqualTo(0));
+            Assert.That(session.Inventory.Count, Is.EqualTo(1));
+            Assert.That(session.Inventory[0].ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(session.Inventory[0].InReserve, Is.False);
+            Assert.That(session.Stats.GetValue(BBadsStatKeys.AttackPower), Is.EqualTo(atkBefore).Within(0.001f));
+
+            // Second call with empty reserve returns false cleanly.
+            Assert.That(session.TrySellAllReserve(out int secondSold, out int secondGold), Is.False);
+            Assert.That(secondSold, Is.EqualTo(0));
+            Assert.That(secondGold, Is.EqualTo(0));
+
+            // Evolved Tier 2 item in reserve liquidates at Tier 2 sell value.
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out BBadsOwnedItem stray1, out _), Is.True);
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out BBadsOwnedItem stray2, out _), Is.True);
+            Assert.That(session.TryMergeItems(stray2.InstanceId, stray1.InstanceId, out BBadsOwnedItem evolvedStray, out _), Is.True);
+            Assert.That(evolvedStray.EvolutionTier, Is.EqualTo(2));
+            Assert.That(evolvedStray.InReserve, Is.True);
+
+            int tier2Refund = BBadsCampaignRules.GetSellRefund("cat_stray", 2);
+            int goldBeforeTier2 = session.Gold;
+            Assert.That(session.TrySellAllReserve(out int tier2Sold, out int tier2Gold), Is.True);
+            Assert.That(tier2Sold, Is.EqualTo(1));
+            Assert.That(tier2Gold, Is.EqualTo(tier2Refund));
+            Assert.That(session.Gold, Is.EqualTo(goldBeforeTier2 + tier2Refund));
+            Assert.That(session.ReserveItems, Is.Empty);
+
+            // Selling reserve is blocked outside intermission.
+            Assert.That(session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);
+            Assert.That(session.BeginStageCombat(), Is.True);
+            Assert.That(session.TrySellAllReserve(out int combatSold, out int combatGold), Is.False);
+            Assert.That(combatSold, Is.EqualTo(0));
+            Assert.That(combatGold, Is.EqualTo(0));
+            Assert.That(session.ReserveItems.Count, Is.EqualTo(1));
+        }
     }
 }

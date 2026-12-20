@@ -716,6 +716,64 @@ namespace Test.Client.Tests
                 "BBads toggle badge and reserve auto-place must leak zero AudioSource instances on teardown.");
         }
 
+        [UnityTest]
+        public IEnumerator ShopHeaderHasNoTrailingPipeAndSellReserveLiquidatesWithoutLeakingAudioSources()
+        {
+            var hud = Object.FindFirstObjectByType<BBadsCampaignHud>();
+            Assert.That(hud, Is.Not.Null);
+            hud.SetOverlayOpen(true);
+            yield return null;
+
+            Text headerText = hud.GetComponentsInChildren<Text>(true)
+                .Single(label => label.name == "HeaderSummary");
+            Assert.That(headerText.text, Does.StartWith("BBADS CAMPAIGN | Gold:"));
+            Assert.That(headerText.text.TrimEnd(), Does.Not.EndWith("|"),
+                "Campaign shop header must never leave a dangling trailing pipe.");
+            Assert.That(headerText.text, Does.Not.Contain("Endless"),
+                "Endless segment should stay hidden until Endless mode is unlocked or active.");
+
+            Button sellReserveBtn = hud.GetComponentsInChildren<Button>(true)
+                .Single(button => button.name == "SellReserveBtn");
+            Assert.That(hud.Session.ReserveItems, Is.Empty);
+            Assert.That(sellReserveBtn.interactable, Is.False);
+            Assert.That(ReadButtonLabel(sellReserveBtn), Is.EqualTo("Sell Reserve"));
+
+            // Grant 1 active bag item (for Next Synergy goal) and 2 reserve items for liquidation.
+            Assert.That(hud.Session.TryGrantBonusItem("fish_tide", toReserve: false, out _, out _), Is.True);
+            Assert.That(hud.Session.TryGrantBonusItem("cat_stray", toReserve: true, out _, out _), Is.True);
+            Assert.That(hud.Session.TryGrantBonusItem("fish_koi", toReserve: true, out _, out _), Is.True);
+            hud.RefreshView();
+            yield return null;
+
+            Text advisorText = hud.GetComponentsInChildren<Text>(true)
+                .Single(label => label.name == "ShopRecommendationText");
+            Assert.That(advisorText.text, Does.Contain("Next Synergy: Tide Charge 1/2"),
+                "Advisor line should surface the live next-synergy breakpoint goal.");
+
+            int expectedRefund = hud.Session.ComputeReserveSellValue();
+            Assert.That(expectedRefund, Is.GreaterThan(0));
+            Assert.That(sellReserveBtn.interactable, Is.True);
+            Assert.That(ReadButtonLabel(sellReserveBtn), Is.EqualTo($"Sell Res (+{expectedRefund}g)"));
+
+            int goldBeforeSell = hud.Session.Gold;
+            sellReserveBtn.onClick.Invoke();
+            yield return null;
+
+            Assert.That(hud.Session.Gold, Is.EqualTo(goldBeforeSell + expectedRefund));
+            Assert.That(hud.Session.ReserveItems, Is.Empty);
+            Assert.That(hud.Session.Inventory, Has.Count.EqualTo(1));
+            Assert.That(hud.Session.Inventory[0].ItemId, Is.EqualTo("fish_tide"));
+            Assert.That(sellReserveBtn.interactable, Is.False);
+            Assert.That(ReadButtonLabel(sellReserveBtn), Is.EqualTo("Sell Reserve"));
+            Assert.That(headerText.text, Does.Contain($"Gold: {hud.Session.Gold}g"));
+            Assert.That(headerText.text.TrimEnd(), Does.Not.EndWith("|"));
+
+            yield return SceneManager.LoadSceneAsync(BBadsSceneActions.ExitScene, LoadSceneMode.Single);
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "BBads shop header polish and SellReserveBtn liquidation must leak zero AudioSource instances.");
+        }
+
         void SetFocus(bool focused)
         {
             presenter.SendMessage("OnApplicationFocus", focused, SendMessageOptions.DontRequireReceiver);

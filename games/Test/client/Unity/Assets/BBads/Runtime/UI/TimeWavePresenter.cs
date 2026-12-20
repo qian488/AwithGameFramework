@@ -10,6 +10,11 @@ namespace BBads.UI
     [DisallowMultipleComponent]
     public sealed class TimeWavePresenter : MonoBehaviour
     {
+        static readonly Color NormalLabelColor = new Color(0.95f, 0.98f, 1f, 1f);
+        static readonly Color NormalBackgroundColor = new Color(0.08f, 0.14f, 0.22f, 0.82f);
+        static readonly Color BossLabelColor = new Color(1f, 0.86f, 0.34f, 1f);
+        static readonly Color BossBackgroundColor = new Color(0.48f, 0.07f, 0.10f, 0.90f);
+
         [SerializeField, Min(1)] int waveCount = 16;
         [SerializeField] TMP_Text waveText;
         [SerializeField] Image waveFill;
@@ -20,6 +25,7 @@ namespace BBads.UI
         int displayedWaveCount = -1;
         float displayedProgress = -1f;
         Vector3 waveTextBaseScale = Vector3.one;
+        Color waveTextBaseColor = Color.white;
         float wavePunchRemaining;
         const float WavePunchDuration = 0.45f;
 
@@ -37,7 +43,10 @@ namespace BBads.UI
         {
             waveText ??= GetComponent<TMP_Text>();
             if (waveText != null)
+            {
                 waveTextBaseScale = waveText.transform.localScale;
+                waveTextBaseColor = waveText.color;
+            }
             if (waveFill == null)
             {
                 Transform root = transform.parent;
@@ -56,7 +65,10 @@ namespace BBads.UI
         {
             wavePunchRemaining = 0f;
             if (waveText != null)
+            {
                 waveText.transform.localScale = waveTextBaseScale;
+                waveText.color = waveTextBaseColor;
+            }
             if (calloutBanner != null)
                 calloutBanner.SetActive(false);
             calloutDuration = 0f;
@@ -95,9 +107,11 @@ namespace BBads.UI
         {
             progress = Mathf.Clamp01(progress);
             bool waveChanged = displayedWave != wave || displayedWaveCount != totalWaves;
+            bool isFinalWave = wave >= totalWaves;
             if (waveChanged && waveText != null)
             {
                 waveText.text = $"WAVE {wave}/{totalWaves}";
+                waveText.color = isFinalWave ? BossLabelColor : waveTextBaseColor;
                 displayedWave = wave;
                 displayedWaveCount = totalWaves;
             }
@@ -111,35 +125,35 @@ namespace BBads.UI
 
             if (allowCallout && (waveChanged || (scenario != null && scenario.CampaignWaveCount > 0 && wave == 1)))
             {
-                bool isBossWave = scenario != null && scenario.IsBossStage && wave == totalWaves;
-                TriggerWaveCallout(wave, totalWaves, isBossWave, scenario?.BossUnitId);
+                bool isBossStage = scenario != null && scenario.IsBossStage;
+                TriggerWaveCallout(wave, totalWaves, isFinalWave, isBossStage, scenario?.BossUnitId);
             }
         }
 
-        void TriggerWaveCallout(int wave, int totalWaves, bool isBossWave, string bossUnitId)
+        void TriggerWaveCallout(int wave, int totalWaves, bool isFinalWave, bool isBossStage, string bossUnitId)
         {
             wavePunchRemaining = WavePunchDuration;
-            EnsureCalloutBanner();
             if (calloutBanner == null || calloutLabel == null || calloutBackground == null)
                 return;
 
-            calloutBossMode = isBossWave;
+            bool isBossEmphasis = isFinalWave || (isBossStage && wave >= totalWaves);
+            calloutBossMode = isBossEmphasis;
             calloutElapsed = 0f;
-            calloutDuration = isBossWave ? 2.15f : 1.35f;
-            if (isBossWave)
+            calloutDuration = isBossEmphasis ? 2.25f : 1.35f;
+            if (isBossEmphasis)
             {
-                string bossName = FormatBossName(bossUnitId);
+                string bossName = isBossStage ? FormatBossName(bossUnitId) : string.Empty;
                 calloutLabel.text = string.IsNullOrEmpty(bossName)
-                    ? $"BOSS WAVE {wave}/{totalWaves}"
-                    : $"BOSS WAVE · {bossName.ToUpperInvariant()}";
-                calloutLabel.color = new Color(1f, 0.86f, 0.36f, 1f);
-                calloutBackground.color = new Color(0.45f, 0.08f, 0.10f, 0.88f);
+                    ? "BOSS WAVE — HOLD THE LINE!"
+                    : $"BOSS WAVE · {bossName.ToUpperInvariant()} — HOLD THE LINE!";
+                calloutLabel.color = BossLabelColor;
+                calloutBackground.color = BossBackgroundColor;
             }
             else
             {
                 calloutLabel.text = $"WAVE {wave} / {totalWaves}";
-                calloutLabel.color = new Color(0.95f, 0.98f, 1f, 1f);
-                calloutBackground.color = new Color(0.08f, 0.14f, 0.22f, 0.82f);
+                calloutLabel.color = NormalLabelColor;
+                calloutBackground.color = NormalBackgroundColor;
             }
             calloutBanner.SetActive(true);
             calloutGroup.alpha = 0f;
@@ -198,7 +212,7 @@ namespace BBads.UI
             rect.anchorMin = new Vector2(0.5f, 0.5f);
             rect.anchorMax = new Vector2(0.5f, 0.5f);
             rect.pivot = new Vector2(0.5f, 0.5f);
-            rect.sizeDelta = new Vector2(420f, 52f);
+            rect.sizeDelta = new Vector2(480f, 54f);
             rect.anchoredPosition = new Vector2(0f, -96f);
 
             calloutGroup = calloutBanner.GetComponent<CanvasGroup>();
@@ -221,7 +235,7 @@ namespace BBads.UI
             calloutLabel.fontSharedMaterial = waveText.fontSharedMaterial;
             calloutLabel.alignment = TextAlignmentOptions.Center;
             calloutLabel.enableAutoSizing = true;
-            calloutLabel.fontSizeMin = 20f;
+            calloutLabel.fontSizeMin = 16f;
             calloutLabel.fontSizeMax = 30f;
             calloutLabel.fontStyle = FontStyles.Bold;
             calloutLabel.raycastTarget = false;

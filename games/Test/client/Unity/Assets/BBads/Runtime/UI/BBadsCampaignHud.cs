@@ -99,6 +99,8 @@ namespace BBads.UI
         private Button autoMergeButton;
         private Button autoPlaceReserveButton;
         private Text autoPlaceReserveLabel;
+        private Button sellReserveButton;
+        private Text sellReserveLabel;
         private Button deployStageButton;
         private Button saveButton;
         private Text saveButtonLabel;
@@ -903,6 +905,9 @@ namespace BBads.UI
             layout.childForceExpandHeight = true;
 
             headerSummaryText = CreateText(row, "HeaderSummary", string.Empty, Theme.BodyFontSize, TextAnchor.MiddleLeft, Theme.Accent.ToColor());
+            headerSummaryText.resizeTextForBestFit = true;
+            headerSummaryText.resizeTextMinSize = 11;
+            headerSummaryText.resizeTextMaxSize = Math.Max(13, Theme.BodyFontSize - 1);
             AddLayoutElement(headerSummaryText.gameObject, flexibleWidth: 1f, preferredHeight: 44f);
 
             campaignProgressText = CreateText(row, "CampaignProgressText", string.Empty, Theme.CaptionFontSize,
@@ -1017,9 +1022,12 @@ namespace BBads.UI
             shopRecommendationText = CreateText(box, "ShopRecommendationText", string.Empty,
                 Math.Max(12, Theme.CaptionFontSize - 3), TextAnchor.MiddleLeft, Theme.Accent.ToColor());
             shopRecommendationText.supportRichText = true;
+            shopRecommendationText.resizeTextForBestFit = true;
+            shopRecommendationText.resizeTextMinSize = 9;
+            shopRecommendationText.resizeTextMaxSize = Math.Max(12, Theme.CaptionFontSize - 3);
             AddLayoutElement(shopRecommendationText.gameObject, preferredHeight: 20f);
 
-            RectTransform actionsRow = CreateHorizontalRow(box, "ShopActionsRow", 32f, 8f);
+            RectTransform actionsRow = CreateHorizontalRow(box, "ShopActionsRow", 32f, 6f);
             int actionFontSize = Math.Max(11, Theme.CaptionFontSize - 2);
 
             claimWelcomeCrateButton = CreateButton(actionsRow, "ClaimWelcomeCrateBtn", "Claim Free Starter", OnClaimWelcomeCrateClicked, out Text claimLabel);
@@ -1031,7 +1039,7 @@ namespace BBads.UI
             claimColors.pressedColor = new Color(0.62f, 0.44f, 0.10f, 1f);
             claimColors.selectedColor = new Color(0.82f, 0.62f, 0.18f, 1f);
             claimWelcomeCrateButton.colors = claimColors;
-            AddLayoutElement(claimWelcomeCrateButton.gameObject, flexibleWidth: 1.1f, preferredHeight: 30f);
+            AddLayoutElement(claimWelcomeCrateButton.gameObject, flexibleWidth: 1.05f, preferredHeight: 30f);
 
             refreshShopButton = CreateButton(actionsRow, "RefreshShopBtn", "Refresh", OnRefreshShopClicked, out refreshShopLabel);
             ConfigureActionButtonLabel(refreshShopLabel, actionFontSize);
@@ -1043,11 +1051,15 @@ namespace BBads.UI
 
             autoMergeButton = CreateButton(actionsRow, "AutoMergeBtn", "Auto-Merge Items", OnAutoMergeClicked, out Text autoMergeLabel);
             ConfigureActionButtonLabel(autoMergeLabel, actionFontSize);
-            AddLayoutElement(autoMergeButton.gameObject, flexibleWidth: 1f, preferredHeight: 30f);
+            AddLayoutElement(autoMergeButton.gameObject, flexibleWidth: 0.95f, preferredHeight: 30f);
 
             autoPlaceReserveButton = CreateButton(actionsRow, "AutoPlaceReserveBtn", "Auto Place", OnAutoPlaceReserveClicked, out autoPlaceReserveLabel);
             ConfigureActionButtonLabel(autoPlaceReserveLabel, actionFontSize);
-            AddLayoutElement(autoPlaceReserveButton.gameObject, flexibleWidth: 0.95f, preferredHeight: 30f);
+            AddLayoutElement(autoPlaceReserveButton.gameObject, flexibleWidth: 0.9f, preferredHeight: 30f);
+
+            sellReserveButton = CreateButton(actionsRow, "SellReserveBtn", "Sell Reserve", OnSellReserveClicked, out sellReserveLabel);
+            ConfigureActionButtonLabel(sellReserveLabel, actionFontSize);
+            AddLayoutElement(sellReserveButton.gameObject, flexibleWidth: 0.9f, preferredHeight: 30f);
         }
 
         private static void ConfigureActionButtonLabel(Text label, int maxFontSize)
@@ -1172,18 +1184,27 @@ namespace BBads.UI
                 return;
             }
 
-            headerSummaryText.text = string.Format(
+            uiTextBuilder.Clear();
+            uiTextBuilder.AppendFormat(
                 CultureInfo.InvariantCulture,
-                "BBADS CAMPAIGN  |  Gold: {0}g  |  Stars: {1} ({2} total)  |  Bag: {3}/{4} (Res {5}/{6})  |  Unlocked: {7}  |  Best Endless: {8}",
+                "BBADS CAMPAIGN | Gold: {0}g | Stars: {1} ({2} total) | Bag: {3}/{4} (Res {5}/{6})",
                 Session.Gold,
                 Session.AvailableStars,
                 Session.TotalEarnedStars,
                 Session.UsedBagSlots,
                 Session.BagCapacity,
                 Session.UsedReserveSlots,
-                BBadsCampaignRules.ReserveCapacity,
-                Session.HighestUnlockedStage,
-                Session.BestEndlessWave);
+                BBadsCampaignRules.ReserveCapacity);
+
+            if (Session.IsEndlessUnlocked || Session.BestEndlessWave > 0)
+            {
+                uiTextBuilder.AppendFormat(
+                    CultureInfo.InvariantCulture,
+                    " | Endless: W{0}",
+                    Session.BestEndlessWave);
+            }
+
+            headerSummaryText.text = uiTextBuilder.ToString();
 
             UpdateProgressLabel();
 
@@ -1507,10 +1528,17 @@ namespace BBads.UI
 
             if (shopRecommendationText != null)
             {
-                shopRecommendationText.text = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "<color=#FFE066>Advisor:</color> {0}",
-                    recommendation);
+                string nextSynergyGoal = inShop ? Session.FormatNextSynergyGoal() : string.Empty;
+                shopRecommendationText.text = string.IsNullOrEmpty(nextSynergyGoal)
+                    ? string.Format(
+                        CultureInfo.InvariantCulture,
+                        "<color=#FFE066>Advisor:</color> {0}",
+                        recommendation)
+                    : string.Format(
+                        CultureInfo.InvariantCulture,
+                        "<color=#FFE066>Advisor:</color> {0}  <color=#8CE8FF>|  {1}</color>",
+                        recommendation,
+                        nextSynergyGoal);
             }
 
             for (int i = 0; i < offerCards.Count; i++)
@@ -1531,6 +1559,7 @@ namespace BBads.UI
                 BBadsShopOffer offer = shop.Offers[i];
                 BBadsShopItemDefinition def = BBadsCampaignRules.GetShopItem(offer.ItemId);
                 bool isRecommended = i == recommendedOfferSlot && !offer.IsPurchased;
+                bool isSynergyBreakpoint = !isRecommended && Session.OfferAdvancesSynergyBreakpoint(i);
                 if (card.CardBackground != null)
                 {
                     Color baseColor = GetOfferCardSurfaceColor(def.Rarity, offer.IsPurchased);
@@ -1544,14 +1573,16 @@ namespace BBads.UI
                 }
                 string rarityHex = GetRarityColorHex(def.Rarity);
                 string rarityTag = GetRarityLabel(def.Rarity);
-                string recTag = isRecommended ? " <color=#FFE066>[REC]</color>" : string.Empty;
+                string badgeTag = isRecommended
+                    ? " <color=#FFE066>[REC]</color>"
+                    : (isSynergyBreakpoint ? " <color=#7DFF9B>[SYN]</color>" : string.Empty);
                 card.TitleText.text = string.Format(
                     CultureInfo.InvariantCulture,
                     "<color={0}>{1}</color> [{2}]{3}",
                     rarityHex,
                     def.DisplayName,
                     rarityTag,
-                    recTag);
+                    badgeTag);
 
                 if (card.StatsText != null)
                     card.StatsText.text = FormatShopItemStats(def);
@@ -1626,6 +1657,16 @@ namespace BBads.UI
                     ? string.Format(CultureInfo.InvariantCulture, "Auto Place ({0})", reserveCount)
                     : "Auto Place";
                 autoPlaceReserveButton.interactable = inShop && reserveCount > 0;
+            }
+
+            if (sellReserveButton != null && sellReserveLabel != null)
+            {
+                int reserveCount = Session.ReserveItems.Count;
+                int sellValue = reserveCount > 0 ? Session.ComputeReserveSellValue() : 0;
+                sellReserveLabel.text = reserveCount > 0
+                    ? string.Format(CultureInfo.InvariantCulture, "Sell Res (+{0}g)", sellValue)
+                    : "Sell Reserve";
+                sellReserveButton.interactable = inShop && reserveCount > 0;
             }
         }
 
@@ -2047,6 +2088,25 @@ namespace BBads.UI
                 {
                     PlaySound(SynergyUnlockAudioKey);
                 }
+            }
+            else
+            {
+                PlaySound(UiCancelAudioKey);
+            }
+
+            RefreshView();
+        }
+
+        private void OnSellReserveClicked()
+        {
+            if (!CanChangeCampaign)
+                return;
+
+            bool sold = Session.TrySellAllReserve(out _, out _);
+            if (sold)
+            {
+                TriggerAutoSave();
+                PlaySound(ShopBuyAudioKey);
             }
             else
             {

@@ -569,6 +569,67 @@ namespace Test.Application.BBads
             return true;
         }
 
+        public int ComputeReserveSellValue()
+        {
+            if (reserveItems.Count == 0)
+            {
+                return 0;
+            }
+
+            int total = 0;
+            for (int i = 0; i < reserveItems.Count; i++)
+            {
+                BBadsOwnedItem item = reserveItems[i];
+                total += BBadsCampaignRules.GetSellRefund(item.ItemId, item.EvolutionTier);
+            }
+
+            return total;
+        }
+
+        public bool TrySellAllReserve(out int itemsSold, out int goldEarned)
+        {
+            itemsSold = 0;
+            goldEarned = 0;
+            if (!HasActiveRun || !InIntermission)
+            {
+                return false;
+            }
+
+            int refundTotal = 0;
+            int soldCount = 0;
+            for (int i = inventory.Count - 1; i >= 0; i--)
+            {
+                BBadsOwnedItem item = inventory[i];
+                if (!item.InReserve)
+                {
+                    continue;
+                }
+
+                refundTotal += BBadsCampaignRules.GetSellRefund(item.ItemId, item.EvolutionTier);
+                inventory.RemoveAt(i);
+                soldCount++;
+            }
+
+            if (soldCount <= 0)
+            {
+                return false;
+            }
+
+            Gold += refundTotal;
+            itemsSold = soldCount;
+            goldEarned = refundTotal;
+            RecalculateStats(announceSynergyChanges: false);
+
+            Notifications.Enqueue(new NotificationMessage(
+                "Reserve Liquidated",
+                string.Format(CultureInfo.InvariantCulture, "Sold {0} reserve item(s) for +{1}g.", soldCount, refundTotal),
+                NotificationSeverity.Success,
+                2.4,
+                "reserve_sell_all_" + soldCount + "_" + refundTotal));
+
+            return true;
+        }
+
         public bool TryMoveItemBetweenBagAndReserve(int instanceId, bool toReserve, out string reason)
         {
             if (!HasActiveRun || !InIntermission)
@@ -1357,6 +1418,119 @@ namespace Test.Application.BBads
             }
 
             return "Ready to Deploy!";
+        }
+
+        public string FormatNextSynergyGoal()
+        {
+            if (!HasActiveRun || activeSynergies == null || activeSynergies.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            BBadsSynergyBonus bestBonus = null;
+            int bestNextBreakpoint = 0;
+            int bestRemaining = int.MaxValue;
+
+            for (int i = 0; i < activeSynergies.Count; i++)
+            {
+                BBadsSynergyBonus bonus = activeSynergies[i];
+                if (bonus == null || bonus.ActiveCount <= 0 || bonus.ActiveCount >= 6)
+                {
+                    continue;
+                }
+
+                int nextBreakpoint = bonus.ActiveCount < 2 ? 2 : (bonus.ActiveCount < 4 ? 4 : 6);
+                int remaining = nextBreakpoint - bonus.ActiveCount;
+
+                if (remaining < bestRemaining ||
+                    (remaining == bestRemaining && nextBreakpoint > bestNextBreakpoint))
+                {
+                    bestRemaining = remaining;
+                    bestNextBreakpoint = nextBreakpoint;
+                    bestBonus = bonus;
+                }
+            }
+
+            if (bestBonus == null)
+            {
+                return string.Empty;
+            }
+
+            float masteryScale = 1f + BBadsCampaignRules.ComputeTalentBonus(
+                BBadsTalentKind.SynergyMastery,
+                GetTalentRank(BBadsTalentKind.SynergyMastery));
+            BBadsSynergyBonus preview = BuildSynergyPreviewBonus(bestBonus.Synergy, bestNextBreakpoint, masteryScale);
+            string statSummary = BBadsCampaignRules.FormatSynergyBonusSummary(preview)
+                .Replace("/", " / ", StringComparison.Ordinal);
+
+            return string.Format(
+                CultureInfo.InvariantCulture,
+                "Next Synergy: {0} {1}/{2} ({3})",
+                BBadsCampaignRules.GetSynergyDisplayName(bestBonus.Synergy),
+                bestBonus.ActiveCount,
+                bestNextBreakpoint,
+                statSummary);
+        }
+
+        public bool OfferAdvancesSynergyBreakpoint(int offerIndex)
+        {
+            if (!HasActiveRun || !InIntermission || shop == null || shop.Offers == null)
+            {
+                return false;
+            }
+
+            if (offerIndex < 0 || offerIndex >= shop.Offers.Count)
+            {
+                return false;
+            }
+
+            BBadsShopOffer offer = shop.Offers[offerIndex];
+            if (offer == null || offer.IsPurchased)
+            {
+                return false;
+            }
+
+            if (!BBadsCampaignRules.TryGetShopItem(offer.ItemId, out BBadsShopItemDefinition def))
+            {
+                return false;
+            }
+
+            if (IsSynergyOneAwayFromBreakpoint(def.PrimarySynergy))
+            {
+                return true;
+            }
+
+            return def.SecondarySynergy.HasValue &&
+                def.SecondarySynergy.Value != def.PrimarySynergy &&
+                IsSynergyOneAwayFromBreakpoint(def.SecondarySynergy.Value);
+        }
+
+        private bool IsSynergyOneAwayFromBreakpoint(BBadsSynergyTag tag)
+        {
+            int nextCount = GetActiveSynergyCount(tag) + 1;
+            return nextCount == 2 || nextCount == 4 || nextCount == 6;
+        }
+
+        private static BBadsSynergyBonus BuildSynergyPreviewBonus(BBadsSynergyTag tag, int targetTier, float masteryScale)
+        {
+            float tierScale = targetTier == 2 ? 1.0f : (targetTier == 4 ? 2.1f : 3.5f);
+            float scale = tierScale * masteryScale;
+
+            switch (tag)
+            {
+                case BBadsSynergyTag.TideCharge:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0f, 0.04f * scale, 0.14f * scale, 0f, 0f, "synergy_tide_surge");
+                case BBadsSynergyTag.FelineSwarm:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0.10f * scale, 0f, 0.08f * scale, 0f, 0f, "synergy_feline_frenzy");
+                case BBadsSynergyTag.IronBastion:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0f, 0.14f * scale, 0f, 5f * scale, 0f, "synergy_iron_bulwark");
+                case BBadsSynergyTag.StormVolley:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0.16f * scale, 0f, 0f, 0f, 0f, "synergy_storm_overcharge");
+                case BBadsSynergyTag.AlchemistVenom:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0.08f * scale, 0f, 0f, 0f, 0.10f * scale, "synergy_venom_toxin");
+                default:
+                    return new BBadsSynergyBonus(tag, targetTier, targetTier, 0f, 0f, 0f, 0f, 0f, string.Empty);
+            }
         }
 
         private void ConsiderSynergyBreakpoint(
