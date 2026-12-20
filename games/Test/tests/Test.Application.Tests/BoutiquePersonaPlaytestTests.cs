@@ -262,16 +262,11 @@ namespace Test.Application.Tests
                 if (persona is PlaytestPersonaKind.Standard or PlaytestPersonaKind.Optimal)
                 {
                     while (session.TryUpgradeCampfire()) decisions++;
-                    if (persona == PlaytestPersonaKind.Optimal)
-                    {
-                        if (session.TryEquipCharm("iron_deflect_seal")) decisions++;
-                        if (session.TryEquipCharm("posture_breaker_crest")) decisions++;
-                        if (session.TryEquipTechnique("sword_whirlwind_cleave")) decisions++;
-                    }
-                    else if (session.TryEquipCharm("hearthstone_ward"))
-                    {
+                    RainPassBuildPresetId preset = persona == PlaytestPersonaKind.Optimal
+                        ? RainPassBuildPresetId.ParryDuelist
+                        : RainPassBuildPresetId.IronWarden;
+                    if (session.TryApplyBuildPreset(preset, out _))
                         decisions++;
-                    }
                 }
 
                 var space = new PlaytestArenaSpace();
@@ -370,9 +365,17 @@ namespace Test.Application.Tests
 
                         if (willDeflectThisSwing && enemy.PhaseProgress >= 0.86f)
                         {
-                            run.Queue(CombatButtons.Guard);
-                            holdGuard = true;
-                            decisions++;
+                            if (persona == PlaytestPersonaKind.Optimal && player.Vitality.Posture * 4 >= player.PostureLimit * 3)
+                            {
+                                run.Queue(CombatButtons.Dodge);
+                                decisions++;
+                            }
+                            else
+                            {
+                                run.Queue(CombatButtons.Guard);
+                                holdGuard = true;
+                                decisions++;
+                            }
                         }
                         else if (persona != PlaytestPersonaKind.Novice && enemy.PhaseProgress >= 0.78f)
                         {
@@ -548,7 +551,7 @@ namespace Test.Application.Tests
             {
                 for (int step = 0; step < 5; step++)
                 {
-                    int action = rng.Next(6);
+                    int action = rng.Next(8);
                     if (action == 0) session.TryBuyOffer(rng.Next(BBadsCampaignRules.ShopSlotCount), rng.Next(2) == 0, out _, out _);
                     else if (action == 1) session.TryToggleShopLock(rng.Next(BBadsCampaignRules.ShopSlotCount));
                     else if (action == 2) session.TryRefreshShop(out _);
@@ -556,6 +559,8 @@ namespace Test.Application.Tests
                     else if (action == 4) session.AutoMergeAll();
                     else if (action == 5 && session.Inventory.Count > 0)
                         session.TrySellItem(session.Inventory[rng.Next(session.Inventory.Count)].InstanceId, out _, out _);
+                    else if (action == 6) session.AutoPlaceReserveToBag();
+                    else if (action == 7) session.TrySellAllReserve(out _, out _);
                     decisions++;
                 }
                 return;
@@ -625,6 +630,7 @@ namespace Test.Application.Tests
                     {
                         bool ownsDuplicate = session.Inventory.Any(inv => inv.ItemId == offer.ItemId);
                         if (ownsDuplicate) score += 25;
+                        if (session.OfferAdvancesSynergyBreakpoint(i)) score += 20;
                         if (itemDef.PrimarySynergy == BBadsSynergyTag.TideCharge ||
                             itemDef.PrimarySynergy == BBadsSynergyTag.FelineSwarm ||
                             itemDef.SecondarySynergy == BBadsSynergyTag.TideCharge ||
