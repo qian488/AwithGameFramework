@@ -69,6 +69,9 @@ namespace Test.Client.Combat
         private GameObject bossPanel;
         private Text bossNameText;
         private Text bossPhaseText;
+        private GameObject bossPhasePipsRoot;
+        private readonly Image[] bossPhasePipBgs = new Image[3];
+        private readonly Text[] bossPhasePipLabels = new Text[3];
         private RectTransform bossHealthFill;
         private RectTransform bossPostureFill;
         private Image bossPostureImage;
@@ -102,6 +105,9 @@ namespace Test.Client.Combat
         private CanvasGroup lowHpTonicGroup;
         private Image lowHpTonicBg;
         private Text lowHpTonicText;
+        private GameObject postureCriticalRoot;
+        private CanvasGroup postureCriticalGroup;
+        private Image postureCriticalBg;
 
         // Center Impact Banner, Title Banner, Finish Hold & Reticles
         private GameObject impactBannerRoot;
@@ -174,6 +180,8 @@ namespace Test.Client.Combat
         private readonly List<DrawerItemBinding> charmButtons = new List<DrawerItemBinding>();
         private readonly List<DrawerItemBinding> techniqueButtons = new List<DrawerItemBinding>();
         private readonly List<DrawerItemBinding> affixButtons = new List<DrawerItemBinding>();
+        private readonly List<DrawerItemBinding> presetButtons = new List<DrawerItemBinding>(3);
+        private RainPassBuildPresetId? activePreset;
 
         private bool disposed;
         private bool visible;
@@ -236,6 +244,7 @@ namespace Test.Client.Combat
                 if (deflectStreakRoot != null) deflectStreakRoot.SetActive(false);
                 if (shadowStepRoot != null) shadowStepRoot.SetActive(false);
                 if (lowHpTonicRoot != null) lowHpTonicRoot.SetActive(false);
+                if (postureCriticalRoot != null) postureCriticalRoot.SetActive(false);
                 if (encounterMenuRoot != null) encounterMenuRoot.SetActive(false);
                 if (ownedEventSystem != null) ownedEventSystem.SetActive(false);
             }
@@ -600,13 +609,39 @@ namespace Test.Client.Combat
         {
             RectTransform panel = CreatePanel(safeAreaRoot, "Boss Bar Panel", ElevatedColor,
                 new Vector2(0.5f, 1f), new Vector2(0.5f, 1f), new Vector2(0.5f, 1f),
-                new Vector2(0f, -18f), new Vector2(420f, 76f));
+                new Vector2(0f, -18f), new Vector2(460f, 76f));
             bossPanel = panel.gameObject;
 
             bossNameText = CreateText(panel, "Boss Name", "GROVE OUTRIDER", 16, FontStyle.Bold, InkColor,
-                TextAnchor.MiddleLeft, new Vector2(14f, -8f), new Vector2(226f, 22f), new Vector2(0f, 1f));
+                TextAnchor.MiddleLeft, new Vector2(14f, -8f), new Vector2(184f, 22f), new Vector2(0f, 1f));
+            bossNameText.resizeTextForBestFit = true;
+            bossNameText.resizeTextMinSize = 12;
+            bossNameText.resizeTextMaxSize = 16;
+
+            RectTransform pipsContainer = CreatePanel(panel, "Boss Phase Pips", new Color(0.06f, 0.09f, 0.13f, 0.85f),
+                new Vector2(1f, 1f), new Vector2(1f, 1f), new Vector2(1f, 1f),
+                new Vector2(-158f, -10f), new Vector2(94f, 18f));
+            pipsContainer.GetComponent<Image>().raycastTarget = false;
+            bossPhasePipsRoot = pipsContainer.gameObject;
+            for (int i = 0; i < 3; i++)
+            {
+                RectTransform pip = CreatePanel(pipsContainer, "Boss Phase Pip " + (i + 1), BarTrackColor,
+                    new Vector2(0f, 0.5f), new Vector2(0f, 0.5f), new Vector2(0f, 0.5f),
+                    new Vector2(2f + i * 31f, 0f), new Vector2(28f, 16f));
+                Image pipBg = pip.GetComponent<Image>();
+                pipBg.raycastTarget = false;
+                Text pipLabel = CreateText(pip, "Label", "P" + (i + 1), 10, FontStyle.Bold, InkColor,
+                    TextAnchor.MiddleCenter, Vector2.zero, new Vector2(28f, 16f), new Vector2(0.5f, 0.5f));
+                bossPhasePipBgs[i] = pipBg;
+                bossPhasePipLabels[i] = pipLabel;
+            }
+            bossPhasePipsRoot.SetActive(false);
+
             bossPhaseText = CreateText(panel, "Boss Phase", "PHASE I", 11, FontStyle.Bold, AmberColor,
-                TextAnchor.MiddleRight, new Vector2(-14f, -8f), new Vector2(166f, 22f), new Vector2(1f, 1f));
+                TextAnchor.MiddleRight, new Vector2(-14f, -8f), new Vector2(138f, 22f), new Vector2(1f, 1f));
+            bossPhaseText.resizeTextForBestFit = true;
+            bossPhaseText.resizeTextMinSize = 8;
+            bossPhaseText.resizeTextMaxSize = 11;
 
             RectTransform hpTrack = CreatePanel(panel, "Boss HP Track", BarTrackColor,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
@@ -753,6 +788,31 @@ namespace Test.Client.Combat
             lowHpTonicText.resizeTextMaxSize = 13;
             lowHpTonicRoot = lowHpPanel.gameObject;
             lowHpTonicRoot.SetActive(false);
+
+            RectTransform postureCriticalPanel = CreatePanel(safeAreaRoot, "Player Posture Critical Badge",
+                new Color(0.34f, 0.18f, 0.05f, 0.95f),
+                new Vector2(0f, 0f), new Vector2(0f, 0f), new Vector2(0f, 0f),
+                new Vector2(404f, 66f), new Vector2(244f, 36f));
+            postureCriticalBg = postureCriticalPanel.GetComponent<Image>();
+            postureCriticalBg.raycastTarget = false;
+            postureCriticalGroup = postureCriticalPanel.gameObject.AddComponent<CanvasGroup>();
+            postureCriticalGroup.alpha = 1f;
+            postureCriticalGroup.blocksRaycasts = false;
+            postureCriticalGroup.interactable = false;
+            RectTransform postureCriticalAccent = CreatePanel(postureCriticalPanel, "Posture Critical Accent", AmberColor,
+                new Vector2(0f, 0f), new Vector2(0f, 1f), new Vector2(0f, 0.5f),
+                Vector2.zero, new Vector2(4f, 0f));
+            postureCriticalAccent.offsetMin = Vector2.zero;
+            postureCriticalAccent.offsetMax = new Vector2(4f, 0f);
+            postureCriticalAccent.GetComponent<Image>().raycastTarget = false;
+            Text postureCriticalText = CreateText(postureCriticalPanel, "Player Posture Critical Text",
+                "POSTURE CRITICAL · DODGE", 12, FontStyle.Bold, new Color(1f, 0.90f, 0.62f, 1f),
+                TextAnchor.MiddleCenter, new Vector2(4f, 0f), new Vector2(232f, 32f), new Vector2(0.5f, 0.5f));
+            postureCriticalText.resizeTextForBestFit = true;
+            postureCriticalText.resizeTextMinSize = 9;
+            postureCriticalText.resizeTextMaxSize = 12;
+            postureCriticalRoot = postureCriticalPanel.gameObject;
+            postureCriticalRoot.SetActive(false);
         }
 
         private void BuildCenterIndicators()
@@ -943,7 +1003,7 @@ namespace Test.Client.Combat
 
             RectTransform modal = CreatePanel(scrim, "Campfire Modal", ElevatedColor,
                 new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f),
-                Vector2.zero, new Vector2(1040f, 600f));
+                Vector2.zero, new Vector2(1040f, 640f));
 
             RectTransform topBar = CreatePanel(modal, "Top Accent", AmberColor,
                 new Vector2(0f, 1f), new Vector2(1f, 1f), new Vector2(0.5f, 1f),
@@ -1041,6 +1101,16 @@ namespace Test.Client.Combat
                     () => HandleAffixClick(capturedId), out Text label);
                 affixButtons.Add(new DrawerItemBinding(affix.Id.ToString(), btn, label));
             }
+
+            // Section 5: One-Click Build Presets
+            CreateText(modal, "Presets Heading", "BUILD PRESETS", 12, FontStyle.Bold, AccentColor,
+                TextAnchor.MiddleLeft, new Vector2(22f, -546f), new Vector2(146f, 34f), new Vector2(0f, 1f));
+            AddPresetButton(modal, RainPassBuildPresetId.ParryDuelist, "Rain Pass Preset Duelist",
+                "PARRY DUELIST · DEFLECT & BREAK", 176f, 272f);
+            AddPresetButton(modal, RainPassBuildPresetId.ShadowSkirmisher, "Rain Pass Preset Skirmisher",
+                "SHADOW SKIRMISHER · DODGE & BOW", 458f, 272f);
+            AddPresetButton(modal, RainPassBuildPresetId.IronWarden, "Rain Pass Preset Warden",
+                "IRON WARDEN · HP & POSTURE", 740f, 278f);
 
             // Footer: Live Stat Summary
             drawerStatsSummaryText = CreateText(modal, "Stats Summary", "", 13, FontStyle.Bold, InkColor,
@@ -1239,6 +1309,14 @@ namespace Test.Client.Combat
                     ? $"LOW HP · [Q] TONIC ({tonicRem:0.0}s)"
                     : "LOW HP · [Q] TONIC");
             }
+
+            bool showPostureCritical = !drawerOpen
+                && run.PracticeStage == AdventurePracticeStage.None
+                && (run.Status == RunStatus.Fighting || run.Status == RunStatus.Proceed)
+                && player.Vitality.Alive
+                && player.PostureLimit > 0
+                && player.Vitality.Posture * 4 >= player.PostureLimit * 3;
+            postureCriticalRoot.SetActive(showPostureCritical);
         }
 
         private void RefreshBossBar(CombatRun run, AdventureRegionSpec region)
@@ -1268,6 +1346,7 @@ namespace Test.Client.Combat
             bool isBoss = enemy.IsBoss;
             bossPhase2Tick.gameObject.SetActive(isBoss);
             bossPhase3Tick.gameObject.SetActive(isBoss);
+            if (bossPhasePipsRoot != null) bossPhasePipsRoot.SetActive(isBoss);
 
             string enemyName = run.TrialOpponent != null
                 ? run.TrialOpponent.Name
@@ -1287,6 +1366,7 @@ namespace Test.Client.Combat
             SetThresholdTick(bossPhase3Tick, region.Phase3HealthThreshold);
 
             BossPhase phase = adventure.UpdateBossHealth(enemy.Vitality.Health, enemy.HealthLimit);
+            RefreshBossPhasePips(phase);
             if (phase == BossPhase.Phase3Desperation)
             {
                 SetText(bossPhaseText, "PHASE III · DESPERATION");
@@ -1301,6 +1381,39 @@ namespace Test.Client.Combat
             {
                 SetText(bossPhaseText, "PHASE I · OPENING");
                 bossPhaseText.color = AccentColor;
+            }
+        }
+
+        private void RefreshBossPhasePips(BossPhase activePhase)
+        {
+            if (bossPhasePipsRoot == null) return;
+            int activeIndex = (int)activePhase;
+            Color activeColor = activePhase == BossPhase.Phase3Desperation ? DangerColor
+                : activePhase == BossPhase.Phase2Enrage ? AmberColor
+                : AccentColor;
+            Color activeInk = new Color(0.06f, 0.09f, 0.13f, 1f);
+            Color passedBg = new Color(0.14f, 0.17f, 0.21f, 0.72f);
+            Color passedInk = new Color(0.45f, 0.50f, 0.58f, 0.78f);
+            Color upcomingBg = new Color(0.20f, 0.24f, 0.30f, 0.94f);
+
+            for (int i = 0; i < 3; i++)
+            {
+                int pipPhase = i + 1;
+                if (pipPhase == activeIndex)
+                {
+                    bossPhasePipBgs[i].color = activeColor;
+                    bossPhasePipLabels[i].color = activeInk;
+                }
+                else if (pipPhase < activeIndex)
+                {
+                    bossPhasePipBgs[i].color = passedBg;
+                    bossPhasePipLabels[i].color = passedInk;
+                }
+                else
+                {
+                    bossPhasePipBgs[i].color = upcomingBg;
+                    bossPhasePipLabels[i].color = InkColor;
+                }
             }
         }
 
@@ -1510,6 +1623,19 @@ namespace Test.Client.Combat
                 }
             }
 
+            if (postureCriticalGroup != null && postureCriticalRoot != null && postureCriticalRoot.activeSelf)
+            {
+                float pulse = 0.5f + 0.5f * Mathf.Sin(Time.unscaledTime * 8.5f);
+                postureCriticalGroup.alpha = Mathf.Lerp(0.76f, 1.0f, pulse);
+                if (postureCriticalBg != null)
+                {
+                    postureCriticalBg.color = Color.Lerp(
+                        new Color(0.32f, 0.17f, 0.05f, 0.94f),
+                        new Color(0.48f, 0.24f, 0.06f, 0.98f),
+                        pulse);
+                }
+            }
+
             if (titleBannerRoot != null && titleBannerRoot.activeSelf)
             {
                 if (drawerOpen)
@@ -1639,6 +1765,14 @@ namespace Test.Client.Combat
                 binding.Label.color = active ? AmberColor : InkColor;
             }
 
+            for (int i = 0; i < presetButtons.Count; i++)
+            {
+                DrawerItemBinding binding = presetButtons[i];
+                bool isActive = activePreset.HasValue &&
+                    string.Equals(binding.Id, activePreset.Value.ToString(), StringComparison.Ordinal);
+                binding.Label.color = isActive ? AccentColor : InkColor;
+            }
+
             AdventureCombatBalance bal = adventure.ComputeCombatBalance();
             SetText(drawerStatsSummaryText,
                 $"LIVE STATS  |  HP {bal.PlayerMaxHealth}  ·  POSTURE {bal.PlayerMaxPosture}  ·  " +
@@ -1705,6 +1839,7 @@ namespace Test.Client.Combat
                 : adventure.TryUnlockCharm(charmId);
             if (changed)
             {
+                activePreset = null;
                 PlaySound(wasUnlocked ? SoundConfirm : SoundSynergyUnlock, wasUnlocked ? 0.72f : 0.78f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
@@ -1719,9 +1854,44 @@ namespace Test.Client.Combat
         {
             if (adventure.TryEquipTechnique(techniqueId))
             {
+                activePreset = null;
                 PlaySound(SoundConfirm, 0.72f);
                 onLoadoutChanged?.Invoke();
                 RefreshDrawer();
+            }
+            else
+            {
+                PlaySound(SoundCancel, 0.60f);
+            }
+        }
+
+        private void AddPresetButton(
+            Transform modal,
+            RainPassBuildPresetId preset,
+            string buttonName,
+            string buttonLabel,
+            float x,
+            float width)
+        {
+            Button btn = CreateButton(modal, buttonName, buttonLabel,
+                new Vector2(0f, 1f), new Vector2(0f, 1f), new Vector2(0f, 1f),
+                new Vector2(x, -546f), new Vector2(width, 34f), 11,
+                () => HandleApplyBuildPreset(preset), out Text label);
+            label.resizeTextForBestFit = true;
+            label.resizeTextMinSize = 8;
+            label.resizeTextMaxSize = 11;
+            presetButtons.Add(new DrawerItemBinding(preset.ToString(), btn, label));
+        }
+
+        private void HandleApplyBuildPreset(RainPassBuildPresetId preset)
+        {
+            if (adventure.TryApplyBuildPreset(preset, out _))
+            {
+                activePreset = preset;
+                PlaySound(SoundSynergyUnlock, 0.76f);
+                onLoadoutChanged?.Invoke();
+                RefreshDrawer();
+                RefreshToast();
             }
             else
             {

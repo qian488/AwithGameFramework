@@ -121,6 +121,13 @@ namespace Test.Application.Combat
         public bool CanAscendNgPlus { get; }
     }
 
+    public enum RainPassBuildPresetId
+    {
+        ParryDuelist = 0,
+        ShadowSkirmisher = 1,
+        IronWarden = 2
+    }
+
     public sealed class RainPassAdventureSession
     {
         public const int SaveSchemaVersion = 1;
@@ -131,6 +138,96 @@ namespace Test.Application.Combat
         private const string CampfireModifierSource = "adventure:campfire";
         private const string CharmModifierSourcePrefix = "adventure:charm:";
         private const string AffixModifierSourcePrefix = "adventure:affix:";
+
+        private static readonly string[] ParryDuelistCharms =
+        {
+            "obsidian_counter_plate",
+            "posture_breaker_crest",
+            "iron_deflect_seal",
+            "bloodletting_edge",
+            "cinder_anvil_seal",
+            "sovereign_ember_crown",
+            "gale_step_anklet",
+            "hearthstone_ward",
+            "reed_whistle_charm",
+            "lantern_pilgrim_bell",
+            "quicksilver_fletching",
+            "stormdraw_quiver"
+        };
+
+        private static readonly string[] ShadowSkirmisherCharms =
+        {
+            "gale_step_anklet",
+            "quicksilver_fletching",
+            "sovereign_ember_crown",
+            "stormdraw_quiver",
+            "reed_whistle_charm",
+            "bloodletting_edge",
+            "posture_breaker_crest",
+            "lantern_pilgrim_bell",
+            "iron_deflect_seal",
+            "cinder_anvil_seal",
+            "obsidian_counter_plate",
+            "hearthstone_ward"
+        };
+
+        private static readonly string[] IronWardenCharms =
+        {
+            "hearthstone_ward",
+            "cinder_anvil_seal",
+            "obsidian_counter_plate",
+            "iron_deflect_seal",
+            "lantern_pilgrim_bell",
+            "posture_breaker_crest",
+            "reed_whistle_charm",
+            "gale_step_anklet",
+            "bloodletting_edge",
+            "sovereign_ember_crown",
+            "stormdraw_quiver",
+            "quicksilver_fletching"
+        };
+
+        private static readonly string[] ParryDuelistSwordTechs =
+        {
+            "sword_tempest_riposte",
+            RainPassAdventureRules.DefaultSwordTechniqueId,
+            "sword_whirlwind_cleave"
+        };
+
+        private static readonly string[] ParryDuelistBowTechs =
+        {
+            "bow_piercing_volley",
+            "bow_rain_of_needles",
+            RainPassAdventureRules.DefaultBowTechniqueId
+        };
+
+        private static readonly string[] ShadowSkirmisherSwordTechs =
+        {
+            "sword_whirlwind_cleave",
+            RainPassAdventureRules.DefaultSwordTechniqueId,
+            "sword_tempest_riposte"
+        };
+
+        private static readonly string[] ShadowSkirmisherBowTechs =
+        {
+            "bow_rain_of_needles",
+            "bow_piercing_volley",
+            RainPassAdventureRules.DefaultBowTechniqueId
+        };
+
+        private static readonly string[] IronWardenSwordTechs =
+        {
+            RainPassAdventureRules.DefaultSwordTechniqueId,
+            "sword_tempest_riposte",
+            "sword_whirlwind_cleave"
+        };
+
+        private static readonly string[] IronWardenBowTechs =
+        {
+            RainPassAdventureRules.DefaultBowTechniqueId,
+            "bow_piercing_volley",
+            "bow_rain_of_needles"
+        };
 
         private static readonly JsonSerializer Serializer = new JsonSerializer();
         private static readonly Dictionary<string, StatusEffectSpec> StatusCatalog = BuildStatusCatalog();
@@ -441,6 +538,120 @@ namespace Test.Application.Combat
                 2.2,
                 "tech-equip:" + spec.Id));
             return true;
+        }
+
+        public bool TryApplyBuildPreset(RainPassBuildPresetId preset, out string summary)
+        {
+            if (!Enum.IsDefined(typeof(RainPassBuildPresetId), preset))
+            {
+                summary = string.Empty;
+                return false;
+            }
+
+            string presetName;
+            string[] charmPriority;
+            string[] swordPriority;
+            string[] bowPriority;
+
+            switch (preset)
+            {
+                case RainPassBuildPresetId.ShadowSkirmisher:
+                    presetName = "Shadow Skirmisher";
+                    charmPriority = ShadowSkirmisherCharms;
+                    swordPriority = ShadowSkirmisherSwordTechs;
+                    bowPriority = ShadowSkirmisherBowTechs;
+                    break;
+                case RainPassBuildPresetId.IronWarden:
+                    presetName = "Iron Warden";
+                    charmPriority = IronWardenCharms;
+                    swordPriority = IronWardenSwordTechs;
+                    bowPriority = IronWardenBowTechs;
+                    break;
+                default:
+                    presetName = "Parry Duelist";
+                    charmPriority = ParryDuelistCharms;
+                    swordPriority = ParryDuelistSwordTechs;
+                    bowPriority = ParryDuelistBowTechs;
+                    break;
+            }
+
+            int budget = CharmSlotBudget;
+            int usedSlots = 0;
+            var selectedCharms = new List<string>();
+            var selectedNames = new List<string>();
+
+            for (int i = 0; i < charmPriority.Length && usedSlots < budget; i++)
+            {
+                string charmId = charmPriority[i];
+                if (!IsCharmUnlocked(charmId) || selectedCharms.Contains(charmId)) continue;
+                CharmSpec spec = RainPassAdventureRules.FindCharm(charmId);
+                if (spec == null || usedSlots + spec.SlotCost > budget) continue;
+
+                selectedCharms.Add(spec.Id);
+                selectedNames.Add(spec.Name);
+                usedSlots += spec.SlotCost;
+            }
+
+            for (int i = 0; i < unlockedCharms.Count && usedSlots < budget; i++)
+            {
+                string charmId = unlockedCharms[i];
+                if (selectedCharms.Contains(charmId)) continue;
+                CharmSpec spec = RainPassAdventureRules.FindCharm(charmId);
+                if (spec == null || usedSlots + spec.SlotCost > budget) continue;
+
+                selectedCharms.Add(spec.Id);
+                selectedNames.Add(spec.Name);
+                usedSlots += spec.SlotCost;
+            }
+
+            equippedCharms.Clear();
+            equippedCharms.AddRange(selectedCharms);
+
+            EquippedSwordTechnique = SelectBestUnlockedTechnique(
+                swordPriority,
+                WeaponStanceKind.Sword,
+                RainPassAdventureRules.DefaultSwordTechniqueId);
+            EquippedBowTechnique = SelectBestUnlockedTechnique(
+                bowPriority,
+                WeaponStanceKind.Bow,
+                RainPassAdventureRules.DefaultBowTechniqueId);
+
+            RebuildStats();
+
+            WeaponTechniqueSpec swordSpec = RainPassAdventureRules.FindTechnique(EquippedSwordTechnique);
+            WeaponTechniqueSpec bowSpec = RainPassAdventureRules.FindTechnique(EquippedBowTechnique);
+            string charmsText = selectedNames.Count > 0 ? string.Join(", ", selectedNames) : "No charms";
+            string swordName = swordSpec != null ? swordSpec.Name : EquippedSwordTechnique;
+            string bowName = bowSpec != null ? bowSpec.Name : EquippedBowTechnique;
+            summary = $"{presetName}: {charmsText} · {swordName} / {bowName} ({usedSlots}/{budget} slots)";
+
+            while (Notifications.Active != null &&
+                !string.IsNullOrEmpty(Notifications.Active.DedupKey) &&
+                Notifications.Active.DedupKey.StartsWith("preset:", StringComparison.Ordinal))
+            {
+                Notifications.DismissCurrent();
+            }
+
+            Notifications.Enqueue(new NotificationMessage(
+                $"Preset: {presetName}",
+                summary,
+                NotificationSeverity.Success,
+                2.6,
+                "preset:" + preset));
+            return true;
+        }
+
+        private string SelectBestUnlockedTechnique(string[] priority, WeaponStanceKind kind, string fallbackId)
+        {
+            for (int i = 0; i < priority.Length; i++)
+            {
+                string id = priority[i];
+                if (!IsTechniqueUnlocked(id)) continue;
+                WeaponTechniqueSpec spec = RainPassAdventureRules.FindTechnique(id);
+                if (spec != null && spec.WeaponKind == kind) return spec.Id;
+            }
+
+            return fallbackId;
         }
 
         public bool TryUpgradeCampfire()

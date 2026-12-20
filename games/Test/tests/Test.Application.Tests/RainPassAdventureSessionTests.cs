@@ -885,6 +885,155 @@ namespace Test.Application.Tests
             Assert.That(RainPassAdventureSession.EvaluateCombatRank(deflects: 0, finishes: 0, bowInterrupts: 0, damageTaken: 0, perfectDodges: -3), Is.EqualTo("B"));
         }
 
+        [Test]
+        public void BuildPresetsRespectUnlockedCharmsTechniquesSlotCapacityAndDeterminism()
+        {
+            var session = new RainPassAdventureSession();
+
+            // Invalid enum value is rejected cleanly
+            Assert.That(session.TryApplyBuildPreset((RainPassBuildPresetId)99, out string invalidSummary), Is.False);
+            Assert.That(invalidSummary, Is.Empty);
+
+            // Starter progression: only starter charms and techniques may be equipped
+            Assert.That(session.CharmSlotBudget, Is.EqualTo(2));
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ParryDuelist, out string starterDuelist), Is.True);
+            Assert.That(starterDuelist, Does.Contain("Parry Duelist"));
+            Assert.That(session.EquippedCharms, Is.EqualTo(new[] { "iron_deflect_seal", "stormdraw_quiver" }));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo(RainPassAdventureRules.DefaultSwordTechniqueId));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo(RainPassAdventureRules.DefaultBowTechniqueId));
+            Assert.That(session.UsedCharmSlots, Is.LessThanOrEqualTo(session.CharmSlotBudget));
+
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ShadowSkirmisher, out string starterSkirmisher), Is.True);
+            Assert.That(starterSkirmisher, Does.Contain("Shadow Skirmisher"));
+            Assert.That(session.EquippedCharms, Is.EqualTo(new[] { "stormdraw_quiver", "iron_deflect_seal" }));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo(RainPassAdventureRules.DefaultSwordTechniqueId));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo(RainPassAdventureRules.DefaultBowTechniqueId));
+
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.IronWarden, out string starterWarden), Is.True);
+            Assert.That(starterWarden, Does.Contain("Iron Warden"));
+            Assert.That(session.EquippedCharms, Is.EqualTo(new[] { "iron_deflect_seal", "stormdraw_quiver" }));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo(RainPassAdventureRules.DefaultSwordTechniqueId));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo(RainPassAdventureRules.DefaultBowTechniqueId));
+
+            // Full progression: unlock all 6 regions, upgrade campfire to Rank 4 (4 slots), buy all merchant charms
+            for (int i = 0; i < RainPassAdventureRules.Regions.Count; i++)
+                session.RecordRegionVictory(RainPassAdventureRules.Regions[i].Id, elapsedTicks: 300 + i * 20);
+            for (int rank = 0; rank < 4; rank++)
+                Assert.That(session.TryUpgradeCampfire(), Is.True);
+            Assert.That(session.CharmSlotBudget, Is.EqualTo(4));
+            Assert.That(session.TryUnlockCharm("lantern_pilgrim_bell"), Is.True);
+            Assert.That(session.TryUnlockCharm("reed_whistle_charm"), Is.True);
+            Assert.That(session.TryUnlockCharm("quicksilver_fletching"), Is.True);
+            Assert.That(session.TryUnlockCharm("obsidian_counter_plate"), Is.True);
+
+            // 1. Parry Duelist
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ParryDuelist, out string duelistSummary), Is.True);
+            Assert.That(duelistSummary, Does.Contain("Parry Duelist"));
+            Assert.That(duelistSummary, Does.Contain("Tempest Riposte"));
+            Assert.That(session.EquippedCharms,
+                Is.EqualTo(new[] { "obsidian_counter_plate", "posture_breaker_crest", "iron_deflect_seal" }));
+            Assert.That(session.UsedCharmSlots, Is.EqualTo(4));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo("sword_tempest_riposte"));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo("bow_piercing_volley"));
+            Assert.That(session.Notifications.Active, Is.Not.Null);
+            AdventureCombatBalance duelistBalance = session.ComputeCombatBalance();
+
+            // Repeating the same preset is strictly deterministic
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ParryDuelist, out string duelistRepeat), Is.True);
+            Assert.That(duelistRepeat, Is.EqualTo(duelistSummary));
+            Assert.That(session.EquippedCharms,
+                Is.EqualTo(new[] { "obsidian_counter_plate", "posture_breaker_crest", "iron_deflect_seal" }));
+
+            // 2. Shadow Skirmisher
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ShadowSkirmisher, out string skirmisherSummary), Is.True);
+            Assert.That(skirmisherSummary, Does.Contain("Shadow Skirmisher"));
+            Assert.That(skirmisherSummary, Does.Contain("Whirlwind Cleave"));
+            Assert.That(session.EquippedCharms,
+                Is.EqualTo(new[] { "gale_step_anklet", "quicksilver_fletching", "sovereign_ember_crown" }));
+            Assert.That(session.UsedCharmSlots, Is.EqualTo(4));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo("sword_whirlwind_cleave"));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo("bow_rain_of_needles"));
+            AdventureCombatBalance skirmisherBalance = session.ComputeCombatBalance();
+
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.ShadowSkirmisher, out string skirmisherRepeat), Is.True);
+            Assert.That(skirmisherRepeat, Is.EqualTo(skirmisherSummary));
+
+            // 3. Iron Warden
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.IronWarden, out string wardenSummary), Is.True);
+            Assert.That(wardenSummary, Does.Contain("Iron Warden"));
+            Assert.That(wardenSummary, Does.Contain("Hearthstone Ward"));
+            Assert.That(session.EquippedCharms,
+                Is.EqualTo(new[] { "hearthstone_ward", "cinder_anvil_seal" }));
+            Assert.That(session.UsedCharmSlots, Is.EqualTo(4));
+            Assert.That(session.EquippedSwordTechnique, Is.EqualTo(RainPassAdventureRules.DefaultSwordTechniqueId));
+            Assert.That(session.EquippedBowTechnique, Is.EqualTo(RainPassAdventureRules.DefaultBowTechniqueId));
+            AdventureCombatBalance wardenBalance = session.ComputeCombatBalance();
+
+            Assert.That(session.TryApplyBuildPreset(RainPassBuildPresetId.IronWarden, out string wardenRepeat), Is.True);
+            Assert.That(wardenRepeat, Is.EqualTo(wardenSummary));
+
+            // Archetype stat signatures hold cleanly across all 3 presets
+            Assert.That(duelistBalance.PlayerDeflectTicks, Is.GreaterThan(skirmisherBalance.PlayerDeflectTicks));
+            Assert.That(duelistBalance.PlayerDeflectTicks, Is.GreaterThan(wardenBalance.PlayerDeflectTicks));
+            Assert.That(skirmisherBalance.PlayerDodgeStamina, Is.GreaterThan(duelistBalance.PlayerDodgeStamina));
+            Assert.That(skirmisherBalance.PlayerBowDamage, Is.GreaterThan(wardenBalance.PlayerBowDamage));
+            Assert.That(wardenBalance.PlayerMaxHealth, Is.GreaterThan(duelistBalance.PlayerMaxHealth));
+            Assert.That(wardenBalance.PlayerMaxHealth, Is.GreaterThan(skirmisherBalance.PlayerMaxHealth));
+        }
+
+        [Test]
+        public async Task BuildPresetLoadoutsSurviveSaveAndReloadForAllPresets()
+        {
+            string tempDir = Path.Combine(Path.GetTempPath(), "RainPassPresets_" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var session = new RainPassAdventureSession(tempDir);
+                await session.OpenAsync();
+                for (int i = 0; i < RainPassAdventureRules.Regions.Count; i++)
+                    session.RecordRegionVictory(RainPassAdventureRules.Regions[i].Id, elapsedTicks: 260 + i * 15);
+                for (int rank = 0; rank < 4; rank++)
+                    Assert.That(session.TryUpgradeCampfire(), Is.True);
+                Assert.That(session.TryUnlockCharm("quicksilver_fletching"), Is.True);
+                Assert.That(session.TryUnlockCharm("obsidian_counter_plate"), Is.True);
+
+                RainPassBuildPresetId[] presets =
+                {
+                    RainPassBuildPresetId.ParryDuelist,
+                    RainPassBuildPresetId.ShadowSkirmisher,
+                    RainPassBuildPresetId.IronWarden
+                };
+
+                for (int i = 0; i < presets.Length; i++)
+                {
+                    RainPassBuildPresetId preset = presets[i];
+                    Assert.That(session.TryApplyBuildPreset(preset, out string summary), Is.True);
+                    Assert.That(summary, Is.Not.Empty);
+                    var expectedCharms = new List<string>(session.EquippedCharms);
+                    string expectedSword = session.EquippedSwordTechnique;
+                    string expectedBow = session.EquippedBowTechnique;
+                    AdventureCombatBalance expectedBalance = session.ComputeCombatBalance();
+
+                    await session.SaveAsync();
+
+                    var reloaded = new RainPassAdventureSession(tempDir);
+                    await reloaded.OpenAsync();
+                    Assert.That(reloaded.EquippedCharms, Is.EqualTo(expectedCharms));
+                    Assert.That(reloaded.EquippedSwordTechnique, Is.EqualTo(expectedSword));
+                    Assert.That(reloaded.EquippedBowTechnique, Is.EqualTo(expectedBow));
+                    AdventureCombatBalance reloadedBalance = reloaded.ComputeCombatBalance();
+                    Assert.That(reloadedBalance.PlayerMaxHealth, Is.EqualTo(expectedBalance.PlayerMaxHealth));
+                    Assert.That(reloadedBalance.PlayerMaxPosture, Is.EqualTo(expectedBalance.PlayerMaxPosture));
+                    Assert.That(reloadedBalance.PlayerDeflectTicks, Is.EqualTo(expectedBalance.PlayerDeflectTicks));
+                    Assert.That(reloadedBalance.PlayerBowDamage, Is.EqualTo(expectedBalance.PlayerBowDamage));
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                    Directory.Delete(tempDir, recursive: true);
+            }
+        }
+
         private sealed class SpreadStubCombatSpace : ICombatSpace
         {
             private Vector3[] positions = Array.Empty<Vector3>();

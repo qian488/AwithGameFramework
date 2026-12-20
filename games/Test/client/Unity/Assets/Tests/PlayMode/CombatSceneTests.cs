@@ -705,6 +705,257 @@ namespace Test.Client.Tests
         }
 
         [UnityTest]
+        public IEnumerator AdventureBuildPresetsBossPhasePipsAndPostureCriticalCueHoldCleanly()
+        {
+            string directory = Path.Combine(Path.GetTempPath(), "RainPassIter5-" + System.Guid.NewGuid().ToString("N"));
+            var saved = new RainPassAdventureSession(directory);
+            saved.RecordRegionVictory(AdventureRegionId.CedarOutskirts, 120);
+            saved.RecordRegionVictory(AdventureRegionId.MistwoodBridge, 130);
+            saved.RecordRegionVictory(AdventureRegionId.SaltCauseway, 140);
+            saved.RecordRegionVictory(AdventureRegionId.TidalBastion, 150);
+            saved.RecordRegionVictory(AdventureRegionId.EmberFoundry, 160);
+            for (int rank = 0; rank < 4; rank++)
+                Assert.That(saved.TryUpgradeCampfire(), Is.True);
+            Assert.That(saved.TryUnlockCharm("obsidian_counter_plate"), Is.True);
+            Assert.That(saved.TrySelectRegion(AdventureRegionId.EmberFoundry), Is.True);
+            var save = saved.SaveAsync();
+            yield return new WaitUntil(() => save.IsCompleted);
+            save.GetAwaiter().GetResult();
+
+            TestVerificationHooks.AdventureSaveDirectory = directory;
+            try
+            {
+                yield return SceneManager.LoadSceneAsync("CombatShowcase");
+                var showcase = Object.FindObjectOfType<CombatShowcase>();
+                yield return AwaitAdventure(() => showcase.AdventureReady || showcase.Failure != null);
+                Assert.That(showcase.Failure, Is.Null);
+                int baselineAudioSources = showcase.GetComponentsInChildren<AudioSource>(true).Length;
+
+                Assert.That(showcase.StartAdventure(), Is.True);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                RainPassAdventureSession session = showcase.AdventureSession;
+                Assert.That(session, Is.Not.Null);
+
+                var allTransforms = showcase.GetComponentsInChildren<Transform>(true);
+                var allRects = showcase.GetComponentsInChildren<RectTransform>(true);
+                var allButtons = showcase.GetComponentsInChildren<Button>(true);
+
+                // 1. Open Campfire Drawer and verify all 3 one-click build preset buttons with zero overlap.
+                Button drawerToggle = allButtons.Single(b => b.name == "Campfire Drawer Toggle");
+                drawerToggle.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Button presetDuelist = allButtons.Single(b => b.name == "Rain Pass Preset Duelist");
+                Button presetSkirmisher = allButtons.Single(b => b.name == "Rain Pass Preset Skirmisher");
+                Button presetWarden = allButtons.Single(b => b.name == "Rain Pass Preset Warden");
+                Assert.That(presetDuelist.gameObject.activeInHierarchy && presetDuelist.interactable, Is.True);
+                Assert.That(presetSkirmisher.gameObject.activeInHierarchy && presetSkirmisher.interactable, Is.True);
+                Assert.That(presetWarden.gameObject.activeInHierarchy && presetWarden.interactable, Is.True);
+
+                RectTransform duelistRect = (RectTransform)presetDuelist.transform;
+                RectTransform skirmisherRect = (RectTransform)presetSkirmisher.transform;
+                RectTransform wardenRect = (RectTransform)presetWarden.transform;
+                RectTransform presetsHeading = allRects.Single(rt => rt.name == "Presets Heading");
+                RectTransform statsSummary = allRects.Single(rt => rt.name == "Stats Summary");
+                RectTransform[] affixRects =
+                {
+                    allRects.Single(rt => rt.name == "Affix_TempestWind"),
+                    allRects.Single(rt => rt.name == "Affix_UnforgivingPosture"),
+                    allRects.Single(rt => rt.name == "Affix_RelentlessFoes"),
+                    allRects.Single(rt => rt.name == "Affix_IronmanVow")
+                };
+
+                Assert.That(RectsOverlap(duelistRect, skirmisherRect), Is.False, "Preset Duelist and Skirmisher must not overlap.");
+                Assert.That(RectsOverlap(skirmisherRect, wardenRect), Is.False, "Preset Skirmisher and Warden must not overlap.");
+                Assert.That(RectsOverlap(duelistRect, wardenRect), Is.False, "Preset Duelist and Warden must not overlap.");
+                RectTransform[] presetRects = { duelistRect, skirmisherRect, wardenRect };
+                for (int i = 0; i < presetRects.Length; i++)
+                {
+                    Assert.That(RectsOverlap(presetRects[i], presetsHeading), Is.False,
+                        $"Preset button {presetRects[i].name} must not overlap Presets Heading.");
+                    Assert.That(RectsOverlap(presetRects[i], statsSummary), Is.False,
+                        $"Preset button {presetRects[i].name} must not overlap Stats Summary.");
+                    for (int a = 0; a < affixRects.Length; a++)
+                    {
+                        Assert.That(RectsOverlap(presetRects[i], affixRects[a]), Is.False,
+                            $"Preset button {presetRects[i].name} must not overlap {affixRects[a].name}.");
+                    }
+                }
+
+                Text toastTitle = allTransforms.Single(t => t.name == "Toast Title").GetComponent<Text>();
+                Text toastBody = allTransforms.Single(t => t.name == "Toast Body").GetComponent<Text>();
+
+                presetDuelist.onClick.Invoke();
+                yield return null;
+                Assert.That(session.EquippedSwordTechnique, Is.EqualTo("sword_tempest_riposte"));
+                Assert.That(session.IsCharmEquipped("obsidian_counter_plate"), Is.True);
+                Assert.That(session.IsCharmEquipped("posture_breaker_crest"), Is.True);
+                Assert.That(session.IsCharmEquipped("iron_deflect_seal"), Is.True);
+                Assert.That(session.Notifications.Active, Is.Not.Null);
+                StringAssert.Contains("PARRY DUELIST", toastTitle.text);
+                StringAssert.Contains("Parry Duelist", toastBody.text);
+
+                presetSkirmisher.onClick.Invoke();
+                yield return null;
+                Assert.That(session.EquippedSwordTechnique, Is.EqualTo("sword_whirlwind_cleave"));
+                Assert.That(session.EquippedBowTechnique, Is.EqualTo("bow_rain_of_needles"));
+                Assert.That(session.IsCharmEquipped("gale_step_anklet"), Is.True);
+                StringAssert.Contains("SHADOW SKIRMISHER", toastTitle.text);
+                StringAssert.Contains("Shadow Skirmisher", toastBody.text);
+
+                presetWarden.onClick.Invoke();
+                yield return null;
+                Assert.That(session.EquippedSwordTechnique, Is.EqualTo(RainPassAdventureRules.DefaultSwordTechniqueId));
+                Assert.That(session.IsCharmEquipped("hearthstone_ward"), Is.True);
+                Assert.That(session.IsCharmEquipped("cinder_anvil_seal"), Is.True);
+                Assert.That(showcase.Run.View(0).HealthLimit, Is.EqualTo(session.ComputeCombatBalance().PlayerMaxHealth));
+                StringAssert.Contains("IRON WARDEN", toastTitle.text);
+                StringAssert.Contains("Iron Warden", toastBody.text);
+
+                Button closeDrawer = allButtons.Single(b => b.name == "Close Drawer");
+                closeDrawer.onClick.Invoke();
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                // 2. Verify Boss Phase Pips stay hidden for non-boss Courtyard guards and highlight P1->P2->P3 for Gate Boss.
+                Transform bossBar = allTransforms.Single(t => t.name == "Boss Bar Panel");
+                Transform bossPhasePips = bossBar.Find("Boss Phase Pips");
+                Assert.That(bossPhasePips, Is.Not.Null, "Expected Boss Phase Pips container on Boss Bar Panel.");
+                Assert.That(bossBar.gameObject.activeInHierarchy, Is.True);
+                Assert.That(bossPhasePips.gameObject.activeInHierarchy, Is.False,
+                    "Boss Phase Pips must stay hidden for non-boss Courtyard guards.");
+
+                RectTransform postureCriticalBadge = allRects.Single(rt => rt.name == "Player Posture Critical Badge");
+                Text postureCriticalText = postureCriticalBadge.GetComponentInChildren<Text>(true);
+                Assert.That(postureCriticalBadge.gameObject.activeInHierarchy, Is.False,
+                    "Player Posture Critical Badge must stay hidden at low posture.");
+
+                CombatRun run = showcase.Run;
+                Assert.That(run.EnterGateViaShortcut(), Is.True);
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(run.Encounter, Is.EqualTo(Encounter.Gate));
+                Assert.That(bossPhasePips.gameObject.activeInHierarchy, Is.True,
+                    "Boss Phase Pips must be visible during Gate Boss encounters.");
+
+                Image pip1Bg = bossPhasePips.Find("Boss Phase Pip 1").GetComponent<Image>();
+                Image pip2Bg = bossPhasePips.Find("Boss Phase Pip 2").GetComponent<Image>();
+                Image pip3Bg = bossPhasePips.Find("Boss Phase Pip 3").GetComponent<Image>();
+                Text bossPhaseText = bossBar.Find("Boss Phase").GetComponent<Text>();
+
+                RectTransform pipsRect = (RectTransform)bossPhasePips;
+                RectTransform bossNameRect = (RectTransform)bossBar.Find("Boss Name");
+                RectTransform bossPhaseRect = (RectTransform)bossBar.Find("Boss Phase");
+                RectTransform bossHpTrackRect = (RectTransform)bossBar.Find("Boss HP Track");
+                RectTransform bossPostureTrackRect = (RectTransform)bossBar.Find("Boss Posture Track");
+                Assert.That(RectsOverlap(pipsRect, bossNameRect), Is.False, "Boss Phase Pips must not overlap Boss Name.");
+                Assert.That(RectsOverlap(pipsRect, bossPhaseRect), Is.False, "Boss Phase Pips must not overlap Boss Phase label.");
+                Assert.That(RectsOverlap(pipsRect, bossHpTrackRect), Is.False, "Boss Phase Pips must not overlap Boss HP Track.");
+                Assert.That(RectsOverlap(pipsRect, bossPostureTrackRect), Is.False, "Boss Phase Pips must not overlap Boss Posture Track.");
+
+                StringAssert.Contains("PHASE I", bossPhaseText.text);
+                Color phase1Pip1Color = pip1Bg.color;
+                Color phase1Pip2Color = pip2Bg.color;
+                Color phase1Pip3Color = pip3Bg.color;
+                Assert.That(phase1Pip1Color, Is.Not.EqualTo(phase1Pip2Color));
+                Assert.That(phase1Pip1Color, Is.Not.EqualTo(phase1Pip3Color));
+
+                int bossMaxHp = run.View(1).HealthLimit;
+                Assert.That(run.ApplyPlayerTechniqueBurst(Mathf.RoundToInt(bossMaxHp * 0.42f), 0, reach: 30f), Is.True);
+                yield return null;
+                StringAssert.Contains("PHASE II", bossPhaseText.text);
+                Assert.That(pip2Bg.color, Is.Not.EqualTo(phase1Pip2Color));
+                Assert.That(pip2Bg.color, Is.Not.EqualTo(pip1Bg.color));
+                Assert.That(pip2Bg.color, Is.Not.EqualTo(pip3Bg.color));
+
+                Assert.That(run.ApplyPlayerTechniqueBurst(Mathf.RoundToInt(bossMaxHp * 0.35f), 0, reach: 30f), Is.True);
+                yield return null;
+                StringAssert.Contains("PHASE III", bossPhaseText.text);
+                Assert.That(pip3Bg.color, Is.Not.EqualTo(phase1Pip3Color));
+                Assert.That(pip3Bg.color, Is.Not.EqualTo(pip1Bg.color));
+                Assert.That(pip3Bg.color, Is.Not.EqualTo(pip2Bg.color));
+
+                // 3. Raise player posture pressure >= 75% by blocking Phase III Boss strikes and verify Posture Critical Badge + zero overlap.
+                for (int tick = 0; tick < 900 && run.View(0).Vitality.Posture * 4 < run.View(0).PostureLimit * 3; tick++)
+                {
+                    Vector3 bossPos = showcase.Space.Fighter(1).Root.localPosition;
+                    Vector3 playerPos = showcase.Space.Fighter(0).Root.localPosition;
+                    if (Vector3.Distance(playerPos, bossPos) > 1.85f)
+                    {
+                        showcase.Space.Fighter(0).Root.localPosition = bossPos - Vector3.forward * 1.45f;
+                        Physics.SyncTransforms();
+                        playerPos = showcase.Space.Fighter(0).Root.localPosition;
+                    }
+                    Vector3 toBoss = bossPos - playerPos;
+                    var lookDir = new Numerics.Vector3(toBoss.x, 0f, toBoss.z);
+                    if (lookDir.LengthSquared() < 0.001f) lookDir = Numerics.Vector3.UnitZ;
+                    run.Step(Numerics.Vector3.Zero, lookDir, guard: true);
+                }
+
+                FighterView pressuredPlayer = run.View(0);
+                Assert.That(pressuredPlayer.Vitality.Alive, Is.True);
+                Assert.That(pressuredPlayer.Vitality.Posture * 4, Is.GreaterThanOrEqualTo(pressuredPlayer.PostureLimit * 3));
+                yield return null;
+                Canvas.ForceUpdateCanvases();
+
+                Assert.That(postureCriticalBadge.gameObject.activeInHierarchy, Is.True,
+                    "Player Posture Critical Badge must appear when alive and posture >= 75% of limit.");
+                StringAssert.Contains("POSTURE CRITICAL · DODGE", postureCriticalText.text);
+
+                RectTransform playerVitality = allRects.Single(rt => rt.name == "Player Vitality Panel");
+                RectTransform lowHpPrompt = allRects.Single(rt => rt.name == "Low HP Tonic Prompt");
+                RectTransform shadowStepPill = allRects.Single(rt => rt.name == "Shadow Step Pill");
+                RectTransform deflectStreakPill = allRects.Single(rt => rt.name == "Deflect Streak Pill");
+                RectTransform controlsPanel = allRects.Single(rt => rt.name == "Controls Hint Panel");
+                RectTransform regionHeader = allRects.Single(rt => rt.name == "Region Header");
+                RectTransform bossBarRect = (RectTransform)bossBar;
+
+                Assert.That(RectsOverlap(postureCriticalBadge, playerVitality), Is.False,
+                    "Player Posture Critical Badge must not overlap Player Vitality Panel.");
+                Assert.That(RectsOverlap(postureCriticalBadge, lowHpPrompt), Is.False,
+                    "Player Posture Critical Badge must not overlap Low HP Tonic Prompt.");
+                Assert.That(RectsOverlap(postureCriticalBadge, shadowStepPill), Is.False,
+                    "Player Posture Critical Badge must not overlap Shadow Step Pill.");
+                Assert.That(RectsOverlap(postureCriticalBadge, deflectStreakPill), Is.False,
+                    "Player Posture Critical Badge must not overlap Deflect Streak Pill.");
+                Assert.That(RectsOverlap(postureCriticalBadge, controlsPanel), Is.False,
+                    "Player Posture Critical Badge must not overlap Controls Hint Panel.");
+                Assert.That(RectsOverlap(postureCriticalBadge, regionHeader), Is.False,
+                    "Player Posture Critical Badge must not overlap Region Header.");
+                Assert.That(RectsOverlap(postureCriticalBadge, bossBarRect), Is.False,
+                    "Player Posture Critical Badge must not overlap Boss Bar Panel.");
+
+                // Relieving posture hides the Posture Critical Badge cleanly.
+                Assert.That(run.ApplyPlayerTonic(healthRestore: 0, postureRelief: 250), Is.True);
+                Assert.That(run.View(0).Vitality.Posture * 4, Is.LessThan(run.View(0).PostureLimit * 3));
+                yield return null;
+                Assert.That(postureCriticalBadge.gameObject.activeInHierarchy, Is.False,
+                    "Player Posture Critical Badge must hide once posture drops below 75%.");
+
+                // 4. Exit cleanly and confirm zero AudioSource leaks.
+                run.TogglePause();
+                yield return AwaitAdventure(() => showcase.CanLeaveAdventure);
+                showcase.ShowTrialSelection();
+                yield return null;
+                Assert.That(showcase.GetComponentsInChildren<AudioSource>(true).Length, Is.EqualTo(baselineAudioSources),
+                    "Exiting Adventure after Iteration 5 test leaked AudioSource instances.");
+            }
+            finally
+            {
+                TestVerificationHooks.AdventureSaveDirectory = null;
+                if (Directory.Exists(directory)) Directory.Delete(directory, recursive: true);
+            }
+            yield return SceneManager.LoadSceneAsync("SampleScene");
+            yield return null;
+            Assert.That(Object.FindObjectsOfType<AudioSource>().Length, Is.Zero,
+                "Unloading CombatShowcase after Iteration 5 test leaked AudioSource instances.");
+        }
+
+        [UnityTest]
         public IEnumerator NewRoutesLoadDistinctNativeLayoutsAndRestoreTheOriginalSelection()
         {
             yield return SceneManager.LoadSceneAsync("CombatShowcase");
