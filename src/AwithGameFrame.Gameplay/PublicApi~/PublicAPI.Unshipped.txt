@@ -288,3 +288,80 @@ AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.PlaytestTrialResult(int 
 AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.Seed.get -> int
 AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.SimulatedSeconds.get -> double
 AwithGameFrame.Gameplay.Diagnostics.PlaytestTrialResult.SoftLocked.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty
+AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty.Easy = 0 -> AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty
+AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty.Hard = 2 -> AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty
+AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty.Normal = 1 -> AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry.Difficulty.get -> AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry.DisplayName.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry.Id.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry.PvpBotEntry(string id, string displayName, AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty difficulty, int tierOrder) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry.TierOrder.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.BotId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.DisplayName.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.Draws.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.EloRating.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.Losses.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.MatchesPlayed.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.OverallScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.PvpBotRating(string botId, string displayName, int tierOrder, double eloRating, int matchesPlayed, int wins, int losses, int draws) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.TierOrder.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpBotRating.Wins.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderEvaluator
+static AwithGameFrame.Gameplay.Diagnostics.PvpLadderEvaluator.Evaluate(string scenarioId, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry> entries, int seedsPerPair, int baseSeed, System.Func<int, AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry, AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry, AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome> runMatch, AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate gate = null, bool swapSeats = true) -> AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MaxAdjacentScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MaxDrawRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MaxMirrorDeviation.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MaxSeatBias.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MaxSoftLockRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MinAdjacentEloGap.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MinAdjacentScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.MinCrossTierScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.PvpLadderGate(double minAdjacentScoreRate = 0.6, double maxAdjacentScoreRate = 0.95, double minCrossTierScoreRate = 0.75, double maxMirrorDeviation = 0.12, double maxSeatBias = 0.1, double maxSoftLockRate = 0, double maxDrawRate = 0.65, double minAdjacentEloGap = 40, bool requireStrictEloMonotonicity = true) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderGate.RequireStrictEloMonotonicity.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.Entries.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry>
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.GetMatchup(string firstBotId, string secondBotId) -> AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.Matchups.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary>
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.OverallCloseMatchRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.OverallSeatZeroBias.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.OverallSoftLockRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.Passed.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.PvpLadderReport(string scenarioId, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpBotEntry> entries, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary> matchups, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpBotRating> ratings, int totalMatches, double overallSeatZeroBias, double overallCloseMatchRate, double overallSoftLockRate, System.Collections.Generic.IReadOnlyList<string> violations) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.Ratings.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.PvpBotRating>
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.ScenarioId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.ToMarkdown() -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.TotalMatches.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpLadderReport.Violations.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.IsCloseMatch.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.Metrics.get -> System.Collections.Generic.IReadOnlyDictionary<string, double>
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.PvpMatchOutcome(int seed, int winnerSeat, double simulatedSeconds, bool isCloseMatch = false, bool softLocked = false, int seatZeroDecisions = 0, int seatOneDecisions = 0, System.Collections.Generic.IReadOnlyDictionary<string, double> metrics = null) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.Seed.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.SeatOneDecisions.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.SeatZeroDecisions.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.SoftLocked.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchOutcome.WinnerSeat.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.AverageSimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.CloseMatchRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.CloseMatches.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.DrawRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.Draws.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.FirstBotId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.FirstScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.FirstWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.FirstWins.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.MatchCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.P50SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.P95SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.PvpMatchupSummary(string firstBotId, string secondBotId, int matchCount, int firstWins, int secondWins, int draws, int softLocks, int closeMatches, double seatZeroScoreRate, double averageSimulatedSeconds, double p50SimulatedSeconds, double p95SimulatedSeconds) -> void
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SeatZeroScoreRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SecondBotId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SecondWins.get -> int
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SoftLockRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SoftLocks.get -> int
