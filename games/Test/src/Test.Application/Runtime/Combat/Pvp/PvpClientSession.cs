@@ -137,6 +137,14 @@ namespace Test.Application.Combat.Pvp
             }, cancellationToken);
         }
 
+        /// <summary>Requests a server-hosted PvP bot opponent of the given difficulty for the open seat in the current room.</summary>
+        public Task AddBotAsync(AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty difficulty = AwithGameFrame.Gameplay.Diagnostics.PvpBotDifficulty.Normal,
+            CancellationToken cancellationToken = default)
+        {
+            if (!IsConnected) throw new InvalidOperationException("The PvP session is not connected.");
+            return SendAsync("addBot", new { difficulty = difficulty.ToString().ToLowerInvariant() }, cancellationToken);
+        }
+
         public Task SendInputAsync(long simulationTick, PvpButtons buttons, int moveX, int moveY, int aimX, int aimY,
             CancellationToken cancellationToken = default, string expectedMatchId = null)
         {

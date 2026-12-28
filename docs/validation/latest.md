@@ -2,6 +2,40 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## PvP 三档机器人难度梯度体系与服务端补位实测（2026-12-28）
+
+- **Layer 1 通用 PvP 难度评估器（`AwithGameFrame.Gameplay.Diagnostics`）**：
+  - 新增零引擎依赖的 [PvpLadderEvaluator.cs](../../src/AwithGameFrame.Gameplay/Runtime/Diagnostics/PvpLadderEvaluator.cs)（配套 `.meta` 与 [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)），支持 `PvpBotDifficulty`（`Easy / Normal / Hard`）、席位互换循环赛（非镜像复用同种子消噪、镜像推进独立种子）、N×N 胜率/得分矩阵、Elo 评级迭代、先手偏差检测、焦灼率/软锁/平局门禁及 Markdown 战报导出。
+  - 新增单元测试 [PvpLadderEvaluatorTests.cs](../../tests/AwithGameFrame.Gameplay.Tests/PvpLadderEvaluatorTests.cs)，`AwithGameFrame.Gameplay.Tests` 全量 **146/146** 通过。
+- **三条 PvP 路线公平三档机器人（零属性作弊，纯公共规则/线协议操作）与 780 局循环赛实测（[PvpDifficultyLadderTests.cs](../../games/Test/tests/Test.Application.Tests/PvpDifficultyLadderTests.cs)）**：
+  - **Rain Pass PvP**（[PvpBotControllers.cs](../../games/Test/src/Test.Application/Runtime/Combat/Pvp/PvpBotControllers.cs) `RainPassPvpBot`，按弹反/提前格挡帧窗、收招反击与近身间距分层；240 局）：Elo `Easy 630 < Normal 1059 < Hard 1311`，`Normal vs Easy 95.0%`、`Hard vs Normal 82.5%`、`Hard vs Easy 100.0%`，Seat0 偏差 `-1.3%`，平局 `0.0%`，软锁 `0.0%`，P50 `2.6–4.7s`。
+  - **BBads PvP**（`BBadsPvpBot`，按双鱼夹心最优阵型概率分层；240 局）：Elo `Easy 846 < Normal 996 < Hard 1157`，`Normal vs Easy 67.5%`、`Hard vs Normal 68.7%`、`Hard vs Easy 88.7%`，Seat0 偏差 `-1.5%`，软锁 `0.0%`。
+  - **M001 TrunkDuel PvP**（[DuelPvpBot.cs](../../games/Test/src/Test.Application/Runtime/TrunkDuel/DuelPvpBot.cs)，按随机合成 / 邻格扩散合成 / 满经济循环与空闲食物回收及最优赐福分层；300 局）：Elo `Easy 719 < Normal 1058 < Hard 1222`，`Normal vs Easy 94.0%`、`Hard vs Normal 78.0%`、`Hard vs Easy 90.0%`，Seat0 偏差 `-1.5%`，软锁 `0.0%`。
+- **服务端单人 PvP 机器人补位闭环实测（[PvpBotBackfillTests.cs](../../games/Test/server/Test.Server.Tests/PvpBotBackfillTests.cs)）**：
+  - [PvpRealtimeModule.cs](../../games/Test/server/Test.Server/Runtime/Pvp/PvpRealtimeModule.cs) 新增 WebSocket `addBot` 协议（配套 `PvpClientSession.AddBotAsync`），[DuelOnlineModule.cs](../../games/Test/server/Test.Server/Runtime/TrunkDuel/DuelOnlineModule.cs) 新增 `POST /trunk-duel/add-bot`（配套 `DuelOnlineClient.AddBotAsync`）。
+  - 3 条路线单客户端加 Hard 服务端机器人实战完赛全部通过：Rain Pass 零分歧且生成有效回放证据、BBads 服务端 Hard 机器人 2 鱼阵击败 1 鱼人类并确认 `bot-hard` 身份、M001 服务端 Hard 机器人完整出兵合成并打完对局。
+- **全量仓库与游戏门禁通过**：
+  - `tools/verify.ps1 -CheckFormat`（`Core` 102、`Data` 136、`Gameplay` 146、`Networking` 111、`Tools` 156、`Template` 14 + 文档/格式/依赖/AgentKit/Headless 全部通过）。
+  - `tools/verify-suites.ps1 -CheckFormat`（`Simulation` 6/6、`Server.Cluster` 6/6）。
+  - `Test.Domain.Tests` **96/96**、`Test.Application.Tests` **260/260**、`Test.Server.Tests` **37/37** 全绿，已执行 `tools/game.ps1 sync -Name Test` 同步 Unity 工作区程序集。
+
+## 第 9 轮自动化迭代、框架池化实测与 TMP 退出 SIGSEGV 根治（2026-12-28）
+
+- **Unity PlayMode 退出偶发 SIGSEGV 根因定位与修复**：
+  - 在隔离快照运行 `BBadsDragInputTests` 100% 复现测试写完 `PlayMode.xml` 后于 `Application::CoreShutdown` 触发的原生段错；对比前后资产发现 [CardDragInfoView.cs](../../games/Test/client/Unity/Assets/BBads/Runtime/Backpack/CardDragInfoView.cs)（`TextMeshProUGUI`）使用的 `→`（Unicode `8594`）缺失于静态主字体 `LiberationSans SDF.asset`，触发 TMP 动态写入 `LiberationSans SDF - Fallback.asset` 并在退出 PlayMode 瞬间引发资产重导入与 `-batchmode -nographics` 退出堆破坏。
+  - 将 `CardDragInfoView.cs` 中 4 处 `→` 替换为静态字库原生支持的 `->` 后，定向与全量 PlayMode 均零重导入、零 SIGSEGV、一次干净退出（`Saving results to: ...PlayMode.xml` → `Cleanup mono`，退出码 `0`）。
+- **框架技术项推进与 Unity 实测**：
+  - `UnityViewFactory` 受控视图池化（`UnityViewPoolOptions` + `OnResetForPool` + `ClearIdlePoolAsync` / `DisposeAsync`）：新增 [PresentationAndAudioIntegrationTests.cs](../../games/Test/client/Unity/Assets/Tests/PlayMode/PresentationAndAudioIntegrationTests.cs) 用例 `UnityViewFactoryPoolingReusesViewsResetsHooksAndReleasesLeasesOnDispose`，在 Unity **2022.3.16f1** PlayMode 实测通过（12ms），验证池化复用同一 `GameObject`、回收回调、`maxIdlePerKey=2` 上限、非池化键直销毁与全部 `ResourceStore` 租约归零释放。
+  - `HybridClrBootstrap`：在 [HybridSmoke.cs](../../tools/UnityFixtures/HybridCLR/HybridSmoke.cs) 夹具中接入 `ValidateLoadOrder` 与 `RunAsync` 失败回滚及启动移交校验（待下一轮 IL2CPP Player 夹具复跑实机覆盖）。
+- **三条游戏线自动化迭代与全量验证**：
+  - **BBads**：L1 Novice 模拟首关正常使用初始金币购买 2 件基础道具，首关首通率由 `2/15` 升至 `15/15`（分布 `7→2, 8→3, 9→1, 11→2, 13→1, 15→6`，总胜率 40%，Standard/Optimal 维持 100%，0% 死锁）。
+  - **M001**：L1 Standard/Optimal 败局闭环接入 `EvaluateRosterSwaps` / `TrySwapRosterAndRetry`（Compare Squad）与 `EvaluateFormationMoves`；新增 [TrunkDuelCampaignSessionTests.cs](../../games/Test/tests/Test.Application.Tests/TrunkDuelCampaignSessionTests.cs) 多流派回归测试 `LateCampaignStagesSupportMultipleDistinctFactionArchetypes`，验证两套零重叠英雄与阵营的 4 人流派（`Dawnwatch+Ironroot` vs `Stormspire+Voidlantern`）均可固定步实战通关第 3–4 章后期关（Stage 12 & 14）。
+  - **Rain Pass**：L2/L3 真实引擎遥测（[BoutiqueGameFeelTelemetryTests.cs](../../games/Test/client/Unity/Assets/Tests/PlayMode/BoutiqueGameFeelTelemetryTests.cs)）将敌方真实前摇采样由 1 次扩充为连续 `>= 3` 次，实测 `383–384ms (N=3)`、镜头遮挡 `0.0%` / 最大跳角 `1.1°`（11,954 帧）、Frame P95 `0.48ms`。
+- **完整门禁与证据**：
+  - `.NET`：`Test.Domain.Tests` **96/96**、`Test.Application.Tests` **257/257**、`Test.Server.Tests` **34/34**、`tools/verify.ps1 -CheckFormat` 全绿（含 5 个主测试工程 + 模板 14/14 + Headless）、`tools/verify-suites.ps1 -CheckFormat` 全绿（`Simulation` 6/6、`Server.Cluster` 6/6）。
+  - `tools/playtest.ps1 -Name Test -WithUnity`（证据 `artifacts/PlaytestDigest/iteration-9/digest.md`）：L1 126 局全绿、L2/L3 全绿（BBads P95 `0.29ms`、M001 P95 `1.95ms`、Rain Pass P95 `0.48ms`）。
+  - Unity **2022.3.16f1** 全量测试（证据 `artifacts/game-unity/Test/20261228-141859-81b35d49`）：EditMode **16/16** + PlayMode **93/93** = **109/109** 一次全过，退出码 `0`。
+
 ## 第 8 轮精品 Demo 打磨（2026-12-20）
 
 - **Rain Pass** 第五章首通前，持弓锁定 Cinder Smith 时可判断是否来得及射中重锤前摇。真实命中增加 18 架势伤害，命中反馈区分重锤被打断和仍会落下。 [第五章弓箭窗口](../../games/Test/design/rain-pass-adventure/verification.md)

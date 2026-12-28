@@ -5,6 +5,7 @@ using System.Net.Http;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Gameplay.Diagnostics;
 using AwithGameFrame.Networking;
 using Newtonsoft.Json;
 
@@ -66,6 +67,10 @@ namespace Test.Application.TrunkDuel
 
         public Task<DuelOnlineState> JoinAsync(string roomCode, string profile, CancellationToken token = default) =>
             ReadAsync("join", new { roomCode, profile }, token);
+
+        public Task<DuelOnlineState> AddBotAsync(string roomCode, string seatToken,
+            PvpBotDifficulty difficulty = PvpBotDifficulty.Normal, CancellationToken token = default) =>
+            ReadAsync("add-bot", new { roomCode, seatToken, difficulty = difficulty.ToString().ToLowerInvariant() }, token);
 
         public Task<DuelProfile> ProfileAsync(string profile, CancellationToken token = default) =>
             DecodeAsync<DuelProfile>("profile", new { profile }, token);

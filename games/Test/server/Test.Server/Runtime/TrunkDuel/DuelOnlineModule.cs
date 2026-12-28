@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
+using AwithGameFrame.Gameplay.Diagnostics;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Test.Application.Coop;
@@ -81,6 +82,7 @@ namespace Test.Server.TrunkDuel
             web.MapGet("/trunk-duel/status", (Func<IResult>)(() => Results.Ok(new { ready = readiness.Snapshot().Ready })));
             web.MapPost("/trunk-duel/create", (Func<DuelProfileRequest, CancellationToken, Task<IResult>>)CreateAsync);
             web.MapPost("/trunk-duel/join", (Func<JoinRequest, CancellationToken, Task<IResult>>)JoinAsync);
+            web.MapPost("/trunk-duel/add-bot", (Func<BotRequest, IResult>)AddBot);
             web.MapPost("/trunk-duel/state", (Func<SeatRequest, IResult>)State);
             web.MapPost("/trunk-duel/command", (Func<CommandRequest, IResult>)Command);
             web.MapPost("/trunk-duel/leave", (Func<SeatRequest, IResult>)Leave);
@@ -155,12 +157,37 @@ namespace Test.Server.TrunkDuel
                 return;
             }
 
+            foreach (Seat member in room.Seats)
+            {
+                if (member != null && member.IsBot)
+                    member.LastSeen = clock;
+            }
+
             bool hostExpired = clock - room.Seats[0].LastSeen > ReconnectTicks;
             bool guestExpired = clock - room.Seats[1].LastSeen > ReconnectTicks;
             if (hostExpired && guestExpired) RemoveRoom(room);
             else if (hostExpired || guestExpired) room.Match.Forfeit(hostExpired ? 0 : 1);
             else if (!IsPaused(room))
             {
+                if (room.Match.Phase == DuelPhase.Preparing)
+                {
+                    foreach (Seat member in room.Seats)
+                    {
+                        if (member == null || !member.IsBot || room.Match.IsReady(member.Index) ||
+                            member.LastPreparedRound == room.Match.Round)
+                            continue;
+                        IReadOnlyList<DuelCommand> botCommands = DuelPvpBot.PrepareSeat(
+                            room.Match, member.Index, member.BotDifficulty, member.BotSeed);
+                        member.LastPreparedRound = room.Match.Round;
+                        if (room.Replay != null)
+                        {
+                            var replayCapture = room.Replay;
+                            for (int c = 0; c < botCommands.Count; c++)
+                                DuelReplayArchive.Record(ref replayCapture, room.Match, member.Index, botCommands[c]);
+                            room.Replay = replayCapture;
+                        }
+                    }
+                }
                 var capture = room.Replay;
                 DuelReplayArchive.Step(ref capture, room.Match);
                 room.Replay = capture;
@@ -202,6 +229,30 @@ namespace Test.Server.TrunkDuel
                 room.LastActivity = clock;
                 room.Match.Start();
                 return Reply(room, seat);
+            }
+        }
+
+        private IResult AddBot(BotRequest request)
+        {
+            lock (gate)
+            {
+                if (!FindSeat(request.RoomCode, request.SeatToken, out var room, out var seat)) return Results.NotFound();
+                if (room.Match.Phase != DuelPhase.WaitingForOpponent || room.Seats[1] != null) return Results.Conflict();
+                Touch(room, seat);
+                PvpBotDifficulty difficulty = PvpBotDifficulty.Normal;
+                if (!string.IsNullOrWhiteSpace(request.Difficulty))
+                    Test.Application.Combat.Pvp.PvpBotFactory.TryParseDifficulty(request.Difficulty, out difficulty);
+                string botName = "bot-" + difficulty.ToString().ToLowerInvariant();
+                var botSeat = new Seat(1, clock, botName)
+                {
+                    IsBot = true,
+                    BotDifficulty = difficulty,
+                    BotSeed = room.MatchId.GetHashCode()
+                };
+                room.Seats[1] = botSeat;
+                room.LastActivity = clock;
+                room.Match.Start();
+                return Reply(room, seat, accepted: true);
             }
         }
 
@@ -409,9 +460,14 @@ namespace Test.Server.TrunkDuel
             internal bool Accepted { get; set; }
             internal bool Left { get; set; }
             internal bool AssignmentAcknowledged { get; set; }
+            internal bool IsBot { get; set; }
+            internal PvpBotDifficulty BotDifficulty { get; set; }
+            internal int BotSeed { get; set; }
+            internal int LastPreparedRound { get; set; }
         }
 
         private sealed record JoinRequest(string RoomCode, string Profile);
+        private sealed record BotRequest(string RoomCode, string SeatToken, string Difficulty = "normal");
         private sealed record RosterRequest(string Profile, int[] Candidates);
         private sealed record UpgradeRequest(string Profile, int HeroId);
         private sealed record SeatRequest(string RoomCode, string SeatToken);

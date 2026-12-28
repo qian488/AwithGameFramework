@@ -7,6 +7,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Hosting;
+using AwithGameFrame.Gameplay.Diagnostics;
 using AwithGameFrame.Networking.Realtime;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
@@ -100,7 +101,7 @@ namespace Test.Server.Pvp
         {
             if (room.Tournament != null && !AdvanceTournament(room)) return;
             if ((room.State == "WaitingForPlayers" || room.State == "Finished") && room.Players.All(seat => seat?.Peer == null) &&
-                room.Players.All(seat => seat == null || seat.ResumeThrough <= clock))
+                room.Players.All(seat => seat == null || seat.IsBot || seat.ResumeThrough <= clock))
             {
                 rooms.Remove(room.Id);
                 return;
@@ -109,18 +110,18 @@ namespace Test.Server.Pvp
             if (room.State != "Running") return;
             var first = room.Players[0];
             var second = room.Players[1];
-            if (first.Peer == null || second.Peer == null)
+            if (!IsSeatConnected(first) || !IsSeatConnected(second))
             {
-                bool firstExpired = first.Peer == null && clock >= first.ResumeThrough;
-                bool secondExpired = second.Peer == null && clock >= second.ResumeThrough;
+                bool firstExpired = !IsSeatConnected(first) && clock >= first.ResumeThrough;
+                bool secondExpired = !IsSeatConnected(second) && clock >= second.ResumeThrough;
                 if (firstExpired || secondExpired)
-                    Finish(room, first.Peer != null ? 0 : second.Peer != null ? 1 : -1, "PlayerDisconnected");
+                    Finish(room, IsSeatConnected(first) ? 0 : IsSeatConnected(second) ? 1 : -1, "PlayerDisconnected");
                 return;
             }
 
             int tick = room.Match.Snapshot.Tick + 1;
-            var firstControls = Consume(first, tick);
-            var secondControls = Consume(second, tick);
+            var firstControls = Consume(first, room.Match.Snapshot, tick);
+            var secondControls = Consume(second, room.Match.Snapshot, tick);
             var result = room.Match.Advance(PvpFrameSync.Decode(tick, 0, firstControls), PvpFrameSync.Decode(tick, 1, secondControls));
             if (room.Frames != null)
             {
@@ -178,8 +179,12 @@ namespace Test.Server.Pvp
         private static void LogReplayEvidenceFailure(Room room, Exception error) =>
             Program.Log("warning", "pvp_replay_recording_failed", new { room.MatchId, Error = error.Message });
 
-        private static PvpFrameControls Consume(Seat seat, int tick)
+        private static bool IsSeatConnected(Seat seat) => seat != null && (seat.Peer != null || seat.IsBot);
+
+        private static PvpFrameControls Consume(Seat seat, PvpNetworkSnapshot snapshot, int tick)
         {
+            if (seat.IsBot)
+                return seat.Bot.NextControls(snapshot, tick);
             if (seat.Inputs.Remove(tick, out var input))
             {
                 seat.Confirmed = input.InputSequence;
@@ -266,6 +271,7 @@ namespace Test.Server.Pvp
                 switch (type.GetString())
                 {
                     case "input": Input(peer, body.Deserialize<WireInput>(Json)); break;
+                    case "addBot": AddBot(peer, body); break;
                     case "tournamentReady": ReadyTournament(peer, body.Deserialize<PvpTournamentReady>(Json)); break;
                     case "recovery":
                         if (peer.Room != null)
@@ -278,6 +284,36 @@ namespace Test.Server.Pvp
                     default: throw new RealtimeProtocolException("Unknown PvP command.");
                 }
             }
+        }
+
+        private void AddBot(Peer peer, JsonElement body)
+        {
+            var room = peer.Room;
+            var seat = peer.Seat;
+            if (room == null || seat == null || room.Tournament != null || room.State != "WaitingForPlayers")
+                return;
+
+            int botSlot = 1 - seat.Slot;
+            if (room.Players[botSlot] != null)
+                return;
+
+            PvpBotDifficulty difficulty = PvpBotDifficulty.Normal;
+            if (body.TryGetProperty("difficulty", out var topDiff) && topDiff.ValueKind == JsonValueKind.String)
+            {
+                PvpBotFactory.TryParseDifficulty(topDiff.GetString(), out difficulty);
+            }
+            else if (body.TryGetProperty("message", out var payload) && payload.ValueKind == JsonValueKind.Object &&
+                payload.TryGetProperty("difficulty", out var nestedDiff) && nestedDiff.ValueKind == JsonValueKind.String)
+            {
+                PvpBotFactory.TryParseDifficulty(nestedDiff.GetString(), out difficulty);
+            }
+
+            int botSeed = StringComparer.Ordinal.GetHashCode(room.MatchId ?? room.Id);
+            IPvpBotController controller = PvpBotFactory.Create(room.Mode, botSlot, difficulty, botSeed);
+            string botId = "bot-" + difficulty.ToString().ToLowerInvariant();
+            room.Players[botSlot] = new Seat(botId, botSlot) { Bot = controller };
+            room.State = "Running";
+            Broadcast(room);
         }
 
         private void Join(Peer peer, PvpJoinRequest request)
@@ -406,7 +442,7 @@ namespace Test.Server.Pvp
             else if (input.RoomId != room.Id || input.MatchId != room.MatchId || input.PlayerId != seat.Id || input.SessionEpoch != seat.Epoch)
                 reason = "SessionMismatch";
             else if (room.State != "Running" || room.Pending != null || room.StorageFailed ||
-                !room.Players.All(candidate => candidate?.Peer != null)) reason = "NotRunning";
+                !room.Players.All(IsSeatConnected)) reason = "NotRunning";
             else if (input.InputSequence <= 0 || (input.Buttons & ~allowedButtons) != 0 ||
                 !ValidMoveX(room, input.MoveX) || !ValidAxis(input.MoveY) || !ValidAxis(input.AimX) || !ValidAxis(input.AimY))
                 reason = "InvalidInput";
@@ -494,7 +530,7 @@ namespace Test.Server.Pvp
                 SessionEpoch = seat.Epoch, SnapshotSequence = sequence, ServerTick = snapshot.Tick,
                 ConfirmedInputSequence = seat.Confirmed, StateHash = snapshot.StateHash, PlayerCount = 2,
                 CueCount = cues.Count, RoomState = room.State, Mode = room.Mode, Winner = room.Winner,
-                PeerConnected = room.Players[1 - seat.Slot]?.Peer != null,
+                PeerConnected = IsSeatConnected(room.Players[1 - seat.Slot]),
                 RemainingTicks = snapshot.CountdownTicksRemaining, Phase = snapshot.Phase?.ToString()
             };
             if (room.Frames != null)
@@ -635,6 +671,8 @@ namespace Test.Server.Pvp
             internal readonly string ResumeToken;
             internal readonly Dictionary<int, WireInput> Inputs = new Dictionary<int, WireInput>();
             internal Peer Peer;
+            internal IPvpBotController Bot;
+            internal bool IsBot => Bot != null;
             internal WireInput LastApplied;
             internal long Epoch;
             internal long LastReceived;
