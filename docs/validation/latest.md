@@ -2,6 +2,16 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## PvP 机器人难度评估器与商业韧性适配工具更新（2026-12-28）
+
+- **Layer 1 通用 PvP 难度评估器（`AwithGameFrame.Gameplay.Diagnostics`）**：
+  - 新增零引擎依赖的 [PvpLadderEvaluator.cs](../../src/AwithGameFrame.Gameplay/Runtime/Diagnostics/PvpLadderEvaluator.cs)（配套 `.meta` 与 [PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)），提供 `PvpBotDifficulty`、固定种子循环赛 + 先后手互换（非镜像复用同种子消噪、镜像推进独立种子）、Elo 评级迭代、Seat0 先手偏差检测、软锁/平局/焦灼率门禁及 Markdown 战报导出。
+  - 新增单元测试 [PvpLadderEvaluatorTests.cs](../../tests/AwithGameFrame.Gameplay.Tests/PvpLadderEvaluatorTests.cs)，`AwithGameFrame.Gameplay.Tests` 全量 **146/146** 通过。
+- **引擎适配与工具夹具同步**：
+  - `HybridClrBootstrap` 接入 [HybridSmoke.cs](../../tools/UnityFixtures/HybridCLR/HybridSmoke.cs) 夹具的加载顺序校验、失败回滚与启动移交路径；同步 `tools/playtest.ps1` 与 `tools/workspace-dev.ps1` 辅助脚本。
+  - `UnityViewFactory` 受控池化（`UnityViewPoolOptions` + `OnResetForPool` + `ClearIdlePoolAsync` / `DisposeAsync`）已在 `dev` 分支 Unity **2022.3.16f1** PlayMode 实测通过。
+- **主分支质量门禁**：`tools/verify.ps1 -CheckFormat`（`Core` 102、`Data` 136、`Gameplay` 146、`Networking` 111、`Tools` 156、`Template` 14 + 文档/格式/依赖/AgentKit/Headless）与 `tools/verify-suites.ps1 -CheckFormat`（`Simulation` 6/6、`Server.Cluster` 6/6）全部通过。
+
 ## M4 外部独立仓库全闭环狗食实测与 v0.2.0 发布准备（2026-12-17）
 
 - 外部独立游戏仓库全闭环实测（`tools/verify-external-dogfood.ps1 -Configuration Release -EditorPath '<Unity 2022.3.16f1>'`）通过：

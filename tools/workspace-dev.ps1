@@ -197,11 +197,14 @@ function Invoke-WorkspaceDev($game) {
         if ($PlayerPath) {
             $playerEvidence = Join-Path $runRoot 'player-smoke'
             $playerArguments = @{ PlayerPath = $PlayerPath; EvidenceDirectory = $playerEvidence }
-            $playerSmokeScript = Join-Path $gameRoot 'verify-player.ps1'
-            if (-not (Test-Path -LiteralPath $playerSmokeScript -PathType Leaf)) {
-                $playerSmokeScript = Join-Path $gameRoot 'verify-rain-pass.ps1'
-            }
-            $relativeSmokeScript = "games/$Name/$(Split-Path -Leaf $playerSmokeScript)"
+            $playerSmokeScript = @(
+                (Join-Path $gameRoot 'scripts/verify/verify-player.ps1'),
+                (Join-Path $gameRoot 'scripts/verify/verify-rain-pass.ps1'),
+                (Join-Path $gameRoot 'verify-player.ps1'),
+                (Join-Path $gameRoot 'verify-rain-pass.ps1')
+            ) | Where-Object { Test-Path -LiteralPath $_ -PathType Leaf } | Select-Object -First 1
+            if (-not $playerSmokeScript) { $playerSmokeScript = Join-Path $gameRoot 'verify-player.ps1' }
+            $relativeSmokeScript = $playerSmokeScript.Substring($repositoryRoot.Length + 1).Replace('\', '/')
             $phases['player-smoke'].commands = @(@{ executable = $relativeSmokeScript; arguments = $playerArguments })
             Invoke-DevPhase 'player-smoke' 'Check player-smoke/Player-runtime.log for the Player smoke result.' {
                 if (-not (Test-Path -LiteralPath $playerSmokeScript -PathType Leaf)) {

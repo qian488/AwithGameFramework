@@ -1,10 +1,11 @@
 using System;
 using System.IO;
+using System.Threading.Tasks;
 using AwithGameFrame.Unity.HybridUpdate;
 using UnityEngine;
 public sealed class HybridSmoke : MonoBehaviour
 {
-    private void Start()
+    private async void Start()
     {
         try
         {
@@ -23,9 +24,40 @@ public sealed class HybridSmoke : MonoBehaviour
                 throw new Exception("Changed hot-update data was accepted");
             }
             catch (InvalidDataException error) when (error.Message.Contains("hash mismatch")) { }
-            var assemblies = HybridClrUpdate.Load(manifest, "fixture-player", "StandaloneWindows64", path => File.ReadAllBytes(Path.Combine(update, path)));
-            var answer = assemblies[0].GetType("AwithHybridFixture.HotLogic", true).GetMethod("Check").Invoke(null, null);
-            if (!Equals(answer, 42)) throw new Exception("Wrong hot code result");
+
+            // Verify HybridClrBootstrap order validation, failure rollback, and end-to-end startup handoff.
+            bool rolledBack = false;
+            try
+            {
+                var badOrderOptions = new HybridClrBootstrapOptions(
+                    "fixture-player",
+                    "StandaloneWindows64",
+                    manifest.assemblies[0].assembly,
+                    "AwithHybridFixture.HotLogic",
+                    "Check",
+                    new[] { "MissingRequiredAssembly", manifest.assemblies[0].assembly });
+                await HybridClrBootstrap.RunAsync(
+                    badOrderOptions,
+                    _ => Task.FromResult(manifest),
+                    path => File.ReadAllBytes(Path.Combine(update, path)),
+                    rollbackAsync: (_, _) => { rolledBack = true; return Task.CompletedTask; });
+                throw new Exception("Missing required load-order assembly was accepted");
+            }
+            catch (InvalidDataException) { }
+            if (!rolledBack) throw new Exception("HybridClrBootstrap did not invoke rollback on load-order failure");
+
+            var bootstrapOptions = new HybridClrBootstrapOptions(
+                "fixture-player",
+                "StandaloneWindows64",
+                manifest.assemblies[0].assembly,
+                "AwithHybridFixture.HotLogic",
+                "Check",
+                new[] { manifest.assemblies[0].assembly });
+            var bootstrapResult = await HybridClrBootstrap.RunAsync(
+                bootstrapOptions,
+                _ => Task.FromResult(manifest),
+                path => File.ReadAllBytes(Path.Combine(update, path)));
+            if (!Equals(bootstrapResult.EntryReturnValue, 42)) throw new Exception("Wrong hot code result");
             Debug.Log("AWITH_HYBRIDCLR_PLAYER_PASSED");
             Application.Quit(0);
         }
