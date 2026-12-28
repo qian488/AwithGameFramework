@@ -1218,6 +1218,85 @@ namespace Test.Application.Tests
             Assert.That(reloaded.HasPendingRelicDraft, Is.False);
         }
 
+        [Test]
+        public async Task LateCampaignStagesSupportMultipleDistinctFactionArchetypes()
+        {
+            DuelRules layout = await DuelCatalog.LoadAsync();
+
+            // Two completely disjoint 4-hero archetypes (zero hero overlap, zero faction overlap):
+            // Archetype A: Dawnwatch + Ironroot Vanguard/Marksman bastion (101, 102, 105, 106)
+            // Archetype B: Stormspire + Voidlantern Vanguard/Arcanist burst (109, 111, 113, 115)
+            int[][] archetypes =
+            {
+                new[] { 101, 102, 105, 106 },
+                new[] { 109, 111, 113, 115 }
+            };
+
+            Assert.That(archetypes[0].Intersect(archetypes[1]).Count(), Is.Zero,
+                "Archetypes must have zero overlapping heroes to prove late-game roster diversity.");
+
+            foreach (int[] deck in archetypes)
+            {
+                TrunkDuelCampaignSession session = TrunkDuelCampaignSession.CreateInMemory(SeedForTests());
+                for (int stage = 1; stage < 14; stage++)
+                {
+                    session.RecordStageOutcome(stage, victory: true, remainingLife: 3, battleDurationSeconds: 18);
+                    if (session.HasPendingRelicDraft && session.CurrentDraftChoices.Count > 0)
+                    {
+                        TrunkDuelRelicSpec best = session.CurrentDraftChoices
+                            .OrderByDescending(c => session.PreviewRelicPowerDelta(c.Id))
+                            .First();
+                        Assert.That(session.TryPickDraftRelic(best.Id, out _), Is.True);
+                    }
+                }
+
+                session.GrantShards(200);
+                foreach (int heroId in deck)
+                {
+                    if (!session.IsHeroUnlocked(heroId))
+                        Assert.That(session.TryUnlockHero(heroId, out _), Is.True);
+                    Assert.That(session.TryPromoteHeroStar(heroId, shardCost: 20), Is.True);
+                }
+
+                Assert.That(session.TrySetActiveDeck(deck, out string deckError), Is.True, deckError);
+                Assert.That(session.ActiveSynergies.TriggeredSynergies.Count, Is.GreaterThanOrEqualTo(4),
+                    "Each 2+2 archetype must trigger at least 4 distinct synergies.");
+
+                foreach (int targetStage in new[] { 12, 14 })
+                {
+                    TrunkDuelCampaignBattle battle = session.StartBattle(targetStage, layout);
+                    for (int step = 0; step < 8 && battle.Match.Phase == DuelPhase.Preparing; step++)
+                    {
+                        if (!TryMergeFirstPair(battle.Match) && !battle.Match.TrySummon())
+                            break;
+                    }
+                    battle.AutoArrangeFormation();
+                    Assert.That(battle.Match.Ready(), Is.True);
+                    int ticks = 0;
+                    while (battle.Match.Phase == DuelPhase.Fighting && ticks < 1200)
+                    {
+                        battle.Match.Step();
+                        ticks++;
+                    }
+                    TrunkDuelStageClearResult clear = battle.Complete();
+                    Assert.That(clear.Victory, Is.True,
+                        $"Archetype [{string.Join(",", deck)}] should be able to clear late-game stage {targetStage} (diagnosis: {battle.Report?.Diagnosis}).");
+                }
+            }
+
+            static bool TryMergeFirstPair(DuelSession match)
+            {
+                for (int i = 0; i < match.Player.Cells.Count; i++)
+                {
+                    if (match.Player.Cells[i] == null) continue;
+                    IReadOnlyList<int> targets = match.Player.FindMergeTargets(i);
+                    if (targets.Count > 0 && match.TryMerge(i, targets[0]))
+                        return true;
+                }
+                return false;
+            }
+        }
+
         private sealed class LegacyCampaignSavePayload
         {
             public int SchemaVersion { get; set; }

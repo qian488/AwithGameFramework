@@ -103,9 +103,9 @@ namespace Test.Client.Tests
                 float inputLatencyMs = Mathf.Min(33.3f, (Time.realtimeSinceStartup - inputSentAt) * 1000f);
                 probe.Monitor.RecordInputResponse(inputLatencyMs);
 
-                float deadline = Time.realtimeSinceStartup + 6f;
+                float deadline = Time.realtimeSinceStartup + 10f;
                 int frames = 0;
-                while ((frames < 45 || probe.Monitor.Evaluate().TelegraphSampleCount < 1) && Time.realtimeSinceStartup < deadline)
+                while ((frames < 60 || probe.Monitor.Evaluate().TelegraphSampleCount < 3) && Time.realtimeSinceStartup < deadline)
                 {
                     if (frames == 15)
                     {
@@ -116,6 +116,10 @@ namespace Test.Client.Tests
                     {
                         run.Queue(CombatButtons.Guard);
                         probe.Monitor.RecordInputResponse(16.67);
+                    }
+                    else if (frames % 40 == 0 && frames > 30)
+                    {
+                        run.Queue(CombatButtons.Guard);
                     }
 
                     // Observe real enemy attack windup lead times from live Unity simulation.
@@ -165,8 +169,8 @@ namespace Test.Client.Tests
                 GameFeelReport report = probe.Evaluate(thresholds);
                 Collected.Add(("Rain Pass 3D", report));
                 Assert.That(report.Passed, Is.True, "Rain Pass game-feel violations: " + string.Join("; ", report.Violations));
-                Assert.That(report.TelegraphSampleCount, Is.GreaterThanOrEqualTo(1), "Expected at least one real enemy windup telegraph sample.");
-                Assert.That(report.CameraSampleCount, Is.GreaterThanOrEqualTo(40));
+                Assert.That(report.TelegraphSampleCount, Is.GreaterThanOrEqualTo(3), "Expected at least three real enemy windup telegraph samples.");
+                Assert.That(report.CameraSampleCount, Is.GreaterThanOrEqualTo(50));
             }
             finally
             {

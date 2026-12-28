@@ -86,7 +86,7 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 - [ ] 在真实预发布环境验证 HTTPS/WSS、双客户端连接与服务恢复。现有证据覆盖本机 HTTP、HTTPS/WSS 和 Windows Player。 [最近验证](validation/latest.md)
 - [ ] 平台 SDK、分析、崩溃上报与云存储等基础设施接入；具体账号、支付、广告和存档业务在项目中实现并验证。
 - [ ] 移动前后台、Web/其他导出目标的设备运行、具体 SDK/AOT 兼容性；Unity 许可证 CI 与 Godot Linux CI 的真实远端证据。
-- [x] **商业联机工程韧性沉淀**（详见[商业联机架构对照与启发](research/commercial-online-architecture-notes.md)，.NET 纯 C# 契约、模板与 CLI 已完成单元测试，Unity 适配待真实编辑器实测）：
+- [x] **商业联机工程韧性沉淀**（详见[商业联机架构对照与启发](research/commercial-online-architecture-notes.md)，.NET 纯 C# 契约、模板、CLI 与 `UnityViewFactory` 受控池化已完成单元/Unity 2022.3.16f1 PlayMode 实测，`HybridClrBootstrap` 已接入 IL2CPP 夹具待实机复跑）：
   - [x] `Networking` 可选扩展：`HttpRequestDispatcher` / `HttpCallOptions` 请求策略分级与 FIFO 调度、`FailoverHttpTransport` 主备端点故障转移装饰器，以及 `HttpPushPullCoordinator` 纯 HTTP 单调 ID Pull/ACK 推送协调器。
   - [x] 模板与范例：`templates/portable-feature` 三态会话驱动适配范例（`Online` / `LocalSimulation` / `Replay`，配合 `AWITH_STRIP_VERIFICATION` 发布宏剥离），以及 `templates/game-workspace/server` 分片无锁 `ShardedGameHostPool` 与 `RoomAdmissionToken` 模板。
   - [x] 热更、表现与工具补强：`HybridClrBootstrap` AOT 启动壳端到端编排、`UnityViewFactory` 可选受控池化（`UnityViewPoolOptions` + `OnResetForPool`）、`ConfigTimestamp` 显式 UTC/时区配置契约、`StorageChannelLayout` 冷热存储通道隔离，以及 `awith skills init --with-notes` 外部仓库 `notes` 避坑经验索引约定。

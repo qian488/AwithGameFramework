@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Core.Hosting;
 using AwithGameFrame.Core.Resources;
 using AwithGameFrame.Extensions.Presentation;
 using AwithGameFrame.Gameplay.Audio;
@@ -33,6 +34,52 @@ namespace Test.Client.Tests
                 {
                     Releases++;
                     UnityEngine.Object.Destroy(clip);
+                    return Task.CompletedTask;
+                }));
+            }
+        }
+
+        private sealed class TrackingPooledViewBehaviour : UnityViewBehaviour
+        {
+            public int ShowCount;
+            public int HideCount;
+            public int PoolResetCount;
+
+            public override Task ShowAsync(CancellationToken cancellationToken)
+            {
+                ShowCount++;
+                return Task.CompletedTask;
+            }
+
+            public override Task HideAsync(CancellationToken cancellationToken)
+            {
+                HideCount++;
+                return Task.CompletedTask;
+            }
+
+            public override void OnResetForPool()
+            {
+                PoolResetCount++;
+            }
+        }
+
+        private sealed class SyntheticViewPrefabLoader : IResourceLoader
+        {
+            public int Loads;
+            public int Releases;
+
+            public Task<LoadedResource> LoadAsync(string key, Type resourceType, CancellationToken cancellationToken)
+            {
+                if (resourceType != typeof(GameObject))
+                    throw new NotSupportedException("Only GameObject prefabs are supported.");
+                Loads++;
+                var prefab = new GameObject(key + "_Prefab", typeof(RectTransform));
+                prefab.SetActive(false);
+                prefab.AddComponent<TrackingPooledViewBehaviour>();
+                return Task.FromResult(new LoadedResource(prefab, () =>
+                {
+                    Releases++;
+                    UnityEngine.Object.Destroy(prefab);
                     return Task.CompletedTask;
                 }));
             }
@@ -297,6 +344,102 @@ namespace Test.Client.Tests
                 await audio.DisposeAsync();
                 await resources.DisposeAsync();
                 UnityEngine.Object.Destroy(root);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator UnityViewFactoryPoolingReusesViewsResetsHooksAndReleasesLeasesOnDispose()
+        {
+            var run = VerifyUnityViewFactoryPoolingAsync();
+            while (!run.IsCompleted) yield return null;
+            run.GetAwaiter().GetResult();
+        }
+
+        private static async Task VerifyUnityViewFactoryPoolingAsync()
+        {
+            var canvasObj = new GameObject("PooledViewCanvas", typeof(RectTransform), typeof(Canvas));
+            var poolRootObj = new GameObject("PooledViewIdleRoot", typeof(RectTransform));
+            poolRootObj.transform.SetParent(canvasObj.transform, false);
+
+            var host = new GameHost();
+            var loader = new SyntheticViewPrefabLoader();
+            var viewStore = new ResourceStore(loader);
+            var poolStore = new ResourceStore(loader);
+            var createdContents = new System.Collections.Generic.List<GameObject>();
+            var poolOptions = new UnityViewPoolOptions(
+                poolStore,
+                maxIdlePerKey: 2,
+                poolRoot: poolRootObj.transform,
+                shouldPool: request => !string.Equals(request.Key, "unpooled_popup", StringComparison.Ordinal));
+            var factory = new UnityViewFactory(
+                (RectTransform)canvasObj.transform,
+                initialize: (_, content) => createdContents.Add(content),
+                eventSystem: () => null,
+                poolOptions: poolOptions);
+            var viewService = new ViewService(host.Context, factory, viewStore);
+
+            try
+            {
+                // 1) Open and close a pooled view -> recycled into poolRoot with OnResetForPool invoked.
+                ViewHandle first = await viewService.OpenAsync(new ViewRequest("pooled_hud"));
+                Assert.That(createdContents.Count, Is.EqualTo(1));
+                GameObject firstContent = createdContents[0];
+                var firstHooks = firstContent.GetComponent<TrackingPooledViewBehaviour>();
+                Assert.That(firstHooks.ShowCount, Is.EqualTo(1));
+                Assert.That(firstHooks.PoolResetCount, Is.EqualTo(0));
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(0));
+
+                await first.CloseAsync();
+                Assert.That(firstHooks.HideCount, Is.EqualTo(1));
+                Assert.That(firstHooks.PoolResetCount, Is.EqualTo(1));
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(1));
+                Assert.That(firstContent.transform.parent.parent, Is.EqualTo(poolRootObj.transform));
+                Assert.That(firstContent.activeInHierarchy, Is.False);
+
+                // 2) Re-open the same key -> exact same GameObject is reused without reloading prefab.
+                int loadsBeforeReuse = loader.Loads;
+                ViewHandle second = await viewService.OpenAsync(new ViewRequest("pooled_hud"));
+                Assert.That(loader.Loads, Is.EqualTo(loadsBeforeReuse), "Pool hit must not trigger a second prefab load.");
+                Assert.That(createdContents.Count, Is.EqualTo(2));
+                Assert.That(object.ReferenceEquals(createdContents[1], firstContent), Is.True, "Pooled content instance must be reused.");
+                Assert.That(firstHooks.ShowCount, Is.EqualTo(2));
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(0));
+                await second.CloseAsync();
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(1));
+
+                // 3) Burst 3 concurrent instances via factory then dispose all -> capped at maxIdlePerKey = 2.
+                await using (var burstScope = new ResourceScope(viewStore))
+                {
+                    IView burstA = await factory.CreateAsync(new ViewRequest("pooled_hud"), burstScope, CancellationToken.None);
+                    IView burstB = await factory.CreateAsync(new ViewRequest("pooled_hud"), burstScope, CancellationToken.None);
+                    IView burstC = await factory.CreateAsync(new ViewRequest("pooled_hud"), burstScope, CancellationToken.None);
+                    await burstA.DisposeAsync();
+                    await burstB.DisposeAsync();
+                    await burstC.DisposeAsync();
+                }
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(2), "Idle pool must respect maxIdlePerKey=2.");
+
+                // 4) Non-pooled key bypasses the pool and releases its lease immediately on close.
+                ViewHandle unpooled = await viewService.OpenAsync(new ViewRequest("unpooled_popup"));
+                await unpooled.CloseAsync();
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(2));
+
+                // 5) ClearIdlePoolAsync & DisposeAsync destroy all idle views and release all resource leases.
+                await factory.ClearIdlePoolAsync();
+                Assert.That(factory.IdlePooledCount, Is.EqualTo(0));
+                await viewService.StopAsync();
+                await factory.DisposeAsync();
+                await poolStore.DisposeAsync();
+                await viewStore.DisposeAsync();
+                Assert.That(loader.Releases, Is.EqualTo(loader.Loads), "Every loaded prefab lease must be released cleanly.");
+            }
+            finally
+            {
+                await viewService.StopAsync();
+                await factory.DisposeAsync();
+                await poolStore.DisposeAsync();
+                await viewStore.DisposeAsync();
+                UnityEngine.Object.Destroy(canvasObj);
             }
         }
     }

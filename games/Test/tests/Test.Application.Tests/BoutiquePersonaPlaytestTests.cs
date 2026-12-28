@@ -211,6 +211,9 @@ namespace Test.Application.Tests
             Assert.That(fuzzer.Passed, Is.True, string.Join("; ", fuzzer.Violations));
             Assert.That(optimal.WinRate, Is.GreaterThanOrEqualTo(standard.WinRate));
             Assert.That(optimal.MetricAverages["stagesCleared"], Is.GreaterThanOrEqualTo(novice.MetricAverages["stagesCleared"]));
+            int noviceFirstClears = CollectedTrials[("BBads-15Stg", PlaytestPersonaKind.Novice)].Count(t => t.ClearedCheckpoints >= 1);
+            Assert.That(noviceFirstClears, Is.GreaterThanOrEqualTo(10),
+                "Stage 1 opening curve must allow most novices who claim Welcome Crate + buy 1 item to clear 1-1.");
         }
 
         [Test]
@@ -303,8 +306,12 @@ namespace Test.Application.Tests
                     break;
                 }
 
-                // Between-chapter progression decisions for Standard/Optimal personas.
-                if (persona is PlaytestPersonaKind.Standard or PlaytestPersonaKind.Optimal)
+                // Between-chapter progression decisions.
+                if (persona == PlaytestPersonaKind.Novice && session.CampfireRank < region.RecommendedCampfireRank)
+                {
+                    if (session.TryUpgradeCampfire()) decisions++;
+                }
+                else if (persona is PlaytestPersonaKind.Standard or PlaytestPersonaKind.Optimal)
                 {
                     while (session.TryUpgradeCampfire()) decisions++;
                     RainPassBuildPresetId preset = persona == PlaytestPersonaKind.Optimal
@@ -613,15 +620,18 @@ namespace Test.Application.Tests
 
             if (persona == PlaytestPersonaKind.Novice)
             {
-                // Novice claims the highlighted free starter crate at Stage 1, then buys 1 affordable item.
+                // Novice claims the highlighted free starter crate at Stage 1, then spends starting gold on up to 2 items
+                // in Stage 1 (or 1 item in later intermissions) without optimizing synergies, merges, talents, or rerolls.
                 if (!session.HasClaimedWelcomeCrate && session.TryClaimWelcomeCrate(out _, out _))
                     decisions++;
-                for (int i = 0; i < session.Shop.Offers.Count; i++)
+                int buyBudget = session.CurrentStageNumber == 1 ? 2 : 1;
+                int bought = 0;
+                for (int i = 0; i < session.Shop.Offers.Count && bought < buyBudget; i++)
                 {
                     if (!session.Shop.Offers[i].IsPurchased && session.TryBuyOffer(i, toReserve: false, out _, out _))
                     {
                         decisions++;
-                        break;
+                        bought++;
                     }
                 }
                 return;
@@ -869,20 +879,45 @@ namespace Test.Application.Tests
                 {
                     stagesCleared++;
                 }
-                else if (persona == PlaytestPersonaKind.Optimal)
+                else if (persona is PlaytestPersonaKind.Standard or PlaytestPersonaKind.Optimal)
                 {
-                    // Optimal persona retries once with tactical repositioning of a surviving/backline piece.
-                    TrunkDuelCampaignBattle retry = battle.Retry();
-                    DuelSession retryMatch = retry.Match;
-                    int emptySlot = Enumerable.Range(0, retryMatch.Player.Cells.Count)
-                        .LastOrDefault(i => retryMatch.Player.Cells[i] == null);
-                    int occupiedSlot = Enumerable.Range(0, retryMatch.Player.Cells.Count)
-                        .FirstOrDefault(i => retryMatch.Player.Cells[i] != null);
-                    if (retryMatch.Player.Cells[emptySlot] == null && retryMatch.Player.Cells[occupiedSlot] != null)
+                    // Exercise round-8 Compare Squad (EvaluateRosterSwaps) first, then round-6 formation move advisor.
+                    TrunkDuelCampaignBattle retry = null;
+                    if (battle.CanCompareRoster)
                     {
-                        retry.TryReposition(occupiedSlot, emptySlot);
-                        decisions++;
+                        TrunkDuelRosterSwap bestSwap = battle.EvaluateRosterSwaps()
+                            .Where(swap => swap.After.Victory)
+                            .Aggregate((TrunkDuelRosterSwap)null, (best, candidate) =>
+                                best == null || candidate.IsBetterThan(best) ? candidate : best);
+                        if (bestSwap != null && battle.TrySwapRosterAndRetry(bestSwap, out retry))
+                            decisions++;
                     }
+
+                    if (retry == null)
+                    {
+                        retry = battle.Retry();
+                        TrunkDuelFormationMove winningMove = retry.EvaluateFormationMoves()
+                            .FirstOrDefault(move => move.After.Victory);
+                        if (winningMove != null && retry.TryReposition(winningMove.Source, winningMove.Target))
+                        {
+                            decisions++;
+                        }
+                        else
+                        {
+                            DuelSession fallbackMatch = retry.Match;
+                            int emptySlot = Enumerable.Range(0, fallbackMatch.Player.Cells.Count)
+                                .LastOrDefault(i => fallbackMatch.Player.Cells[i] == null);
+                            int occupiedSlot = Enumerable.Range(0, fallbackMatch.Player.Cells.Count)
+                                .FirstOrDefault(i => fallbackMatch.Player.Cells[i] != null);
+                            if (fallbackMatch.Player.Cells[emptySlot] == null && fallbackMatch.Player.Cells[occupiedSlot] != null)
+                            {
+                                retry.TryReposition(occupiedSlot, emptySlot);
+                                decisions++;
+                            }
+                        }
+                    }
+
+                    DuelSession retryMatch = retry.Match;
                     retryMatch.Ready();
                     int retryTicks = 0;
                     while (retryMatch.Phase == DuelPhase.Fighting && retryTicks < maxTicks)

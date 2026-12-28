@@ -267,7 +267,7 @@ namespace BBads.Backpack
                             ? " " + hazardLabel
                             : (pctDelta < 0f ? " Slowed" : " Boosted");
                         return FormattableString.Invariant(
-                            $"{chargeTag} · <color={colorHex}>{baseCycle:0.00}s → {effCycle:0.00}s ({pctDelta:+0%;-0%}{reason})</color>");
+                            $"{chargeTag} · <color={colorHex}>{baseCycle:0.00}s -> {effCycle:0.00}s ({pctDelta:+0%;-0%}{reason})</color>");
                     }
                     if (nextItem != null)
                     {
@@ -299,7 +299,7 @@ namespace BBads.Backpack
                     float curDps = curUnit.attack / Mathf.Max(0.01f, curUnit.attackInterval);
                     float nextDps = nextUnit.attack / Mathf.Max(0.01f, nextUnit.attackInterval);
                     return FormattableString.Invariant(
-                        $"<color=#FFD966>LV.{current.mergeLevel}→{upgraded.mergeLevel}</color> · ATK {FormatNumber(curUnit.attack)}→<color=#7DFF8A>{FormatNumber(nextUnit.attack)} (+{FormatNumber(atkDelta)})</color> · HP +{FormatNumber(hpDelta)} · DPS {curDps:0.1}→{nextDps:0.1}");
+                        $"<color=#FFD966>LV.{current.mergeLevel}->{upgraded.mergeLevel}</color> · ATK {FormatNumber(curUnit.attack)}-><color=#7DFF8A>{FormatNumber(nextUnit.attack)} (+{FormatNumber(atkDelta)})</color> · HP +{FormatNumber(hpDelta)} · DPS {curDps:0.1}->{nextDps:0.1}");
                 }
             }
             else if (current.type == ItemType.Fish)
@@ -308,11 +308,11 @@ namespace BBads.Backpack
                 float curCycle = current.cooldown / safeRate;
                 float nextCycle = upgraded.cooldown / safeRate;
                 return FormattableString.Invariant(
-                    $"<color=#FFD966>LV.{current.mergeLevel}→{upgraded.mergeLevel}</color> · Charge +{FormatNumber(current.activationAmount)}→<color=#7DFF8A>+{FormatNumber(upgraded.activationAmount)}</color> · Cycle {curCycle:0.00}s→{nextCycle:0.00}s");
+                    $"<color=#FFD966>LV.{current.mergeLevel}->{upgraded.mergeLevel}</color> · Charge +{FormatNumber(current.activationAmount)}-><color=#7DFF8A>+{FormatNumber(upgraded.activationAmount)}</color> · Cycle {curCycle:0.00}s->{nextCycle:0.00}s");
             }
 
             return FormattableString.Invariant(
-                $"<color=#FFD966>Evolve Lv.{current.mergeLevel} → Lv.{upgraded.mergeLevel}</color>");
+                $"<color=#FFD966>Evolve Lv.{current.mergeLevel} -> Lv.{upgraded.mergeLevel}</color>");
         }
 
         UnitDefinition ResolveUnit(ItemDefinition item)
