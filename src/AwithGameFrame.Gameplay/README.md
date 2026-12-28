@@ -12,6 +12,7 @@
 | 读取输入、维护动作和上下文 | `InputService` / `InputModule` | [输入](Runtime/Input/README.md) |
 | 管理播放、音量、并发和资源 | `AudioService` / `AudioModule` | [音频](Runtime/Audio/README.md) |
 | 原子保存进度、恢复备份和逐版迁移 | `VersionedSaveService<T>` | 下文版本化存档 |
+| 评估 PvP 机器人难度梯度与席位公平性 | `PvpLadderEvaluator` | 固定种子循环赛、先手互换、Elo 评级与门禁报告 |
 
 存档显式传入目录、`ISerializer` 和数据结构版本。设置与视图布局采用纯规则计算、服务提交和执行效果的分工，见 [函数式核心指南](../../docs/guides/functional-core.md)。共享组合示例见 [Shared](../../samples/Shared/README.md)，验证入口见 [参考](../../docs/reference/verification.md)。
 
