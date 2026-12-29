@@ -365,3 +365,55 @@ AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SecondBotId.get -> string
 AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SecondWins.get -> int
 AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SoftLockRate.get -> double
 AwithGameFrame.Gameplay.Diagnostics.PvpMatchupSummary.SoftLocks.get -> int
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.ArchetypeBalanceSummary(string archetypeId, int runCount, int wins, double pickShare, double winRate, double winRateDelta, double averageProgress, double averageSimulatedSeconds) -> void
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.ArchetypeId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.AverageProgress.get -> double
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.AverageSimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.PickShare.get -> double
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.RunCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.WinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.WinRateDelta.get -> double
+AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary.Wins.get -> int
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.BalanceHealthGate(double minArchetypeWinRate = 0.25, double maxArchetypeWinRate = 1, double maxArchetypeWinRateSpread = 0.5, double minNormalizedDiversity = 0.7, double maxTagWinRateDelta = 0.45, double minTagWinRateDelta = -0.45, int minSamplesForTagGate = 4) -> void
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MaxArchetypeWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MaxArchetypeWinRateSpread.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MaxTagWinRateDelta.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MinArchetypeWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MinNormalizedDiversity.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MinSamplesForTagGate.get -> int
+AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate.MinTagWinRateDelta.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.ArchetypeId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.BalanceRunSample(int seed, string archetypeId, bool won, double progressScore = 0, double simulatedSeconds = 0, System.Collections.Generic.IReadOnlyList<string> tags = null) -> void
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.ProgressScore.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.Seed.get -> int
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.SimulatedSeconds.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.Tags.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample.Won.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryAnalyzer
+static AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryAnalyzer.Analyze(string scenarioId, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.BalanceRunSample> samples, AwithGameFrame.Gameplay.Diagnostics.BalanceHealthGate gate = null) -> AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.ArchetypeWinRateSpread.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.Archetypes.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary>
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.BalanceTelemetryReport(string scenarioId, int totalRuns, double overallWinRate, double archetypeWinRateSpread, double normalizedWinningDiversity, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary> archetypes, System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary> tagDeltas, System.Collections.Generic.IReadOnlyList<string> violations) -> void
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.GetArchetype(string archetypeId) -> AwithGameFrame.Gameplay.Diagnostics.ArchetypeBalanceSummary
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.GetTagDelta(string tagId) -> AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.NormalizedWinningDiversity.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.OverallWinRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.Passed.get -> bool
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.ScenarioId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.TagDeltas.get -> System.Collections.Generic.IReadOnlyList<AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary>
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.ToMarkdown(int maxTags = 12) -> string
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.TotalRuns.get -> int
+AwithGameFrame.Gameplay.Diagnostics.BalanceTelemetryReport.Violations.get -> System.Collections.Generic.IReadOnlyList<string>
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.AverageProgressDelta.get -> double
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.PickCount.get -> int
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.PickRate.get -> double
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.TagDeltaSummary(string tagId, int pickCount, double pickRate, double winRateWhenPicked, double winRateWhenAbsent, double winRateDelta, double averageProgressDelta) -> void
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.TagId.get -> string
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.WinRateDelta.get -> double
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.WinRateWhenAbsent.get -> double
+AwithGameFrame.Gameplay.Diagnostics.TagDeltaSummary.WinRateWhenPicked.get -> double

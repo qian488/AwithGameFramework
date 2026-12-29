@@ -22,15 +22,15 @@ $latestPath = Join-Path $repository 'artifacts/PlaytestDigest/latest.md'
 $previousEnv = $env:AWITH_PLAYTEST_DIGEST_DIR
 $env:AWITH_PLAYTEST_DIGEST_DIR = $digestDir
 try {
-    Write-Host "=== L1: Headless Persona Monte-Carlo Balance Suite ($Name) ==="
+    Write-Host "=== L1: Headless Persona, Meta Balance Delta & PvP Ladder Suite ($Name) ==="
     $appTests = Join-Path $repository "games/$Name/tests/$Name.Application.Tests/$Name.Application.Tests.csproj"
     if (-not (Test-Path -LiteralPath $appTests -PathType Leaf)) {
         throw "Application tests project not found: $appTests"
     }
 
-    & dotnet test $appTests -c Release --filter "FullyQualifiedName~PersonaPlaytest"
+    & dotnet test $appTests -c Release --filter "FullyQualifiedName~PersonaPlaytest|FullyQualifiedName~IndustryBalanceAuditTests|FullyQualifiedName~PvpDifficultyLadderTests"
     if ($LASTEXITCODE -ne 0) {
-        throw "L1 Persona Playtest suite failed (exit $LASTEXITCODE)."
+        throw "L1 Persona / Industry Balance / PvP Ladder suite failed (exit $LASTEXITCODE)."
     }
 
     $unityStatus = 'Skipped (pass -WithUnity -EditorPath <Unity.exe> to run real-engine L2/L3 telemetry)'
@@ -53,6 +53,8 @@ try {
 
     # Build L4 1-Minute Executive Playtest Digest
     $l1Path = Join-Path $digestDir 'l1-persona-summary.md'
+    $balancePath = Join-Path $digestDir 'industry-balance-summary.md'
+    $pvpPath = Join-Path $digestDir 'pvp-ladder-summary.md'
     $l2Path = Join-Path $digestDir 'l2-gamefeel-summary.md'
     $digestPath = Join-Path $digestDir 'digest.md'
 
@@ -61,7 +63,7 @@ try {
     $lines.Add('')
     $lines.Add("- Generated: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss zzz')")
     $lines.Add("- Run ID: ``$runId``")
-    $lines.Add("- L1 Headless Persona Bots: **PASSED**")
+    $lines.Add("- L1 Headless Persona Bots, Balance Delta & PvP Ladders: **PASSED**")
     $lines.Add("- L2/L3 Unity Game-Feel Telemetry: **$unityStatus**")
     $lines.Add('')
     $lines.Add('## L1 · Persona Balance & Zero-Softlock Matrix')
@@ -72,6 +74,24 @@ try {
         }
     } else {
         $lines.Add('_No L1 persona summary generated._')
+    }
+
+    if (Test-Path -LiteralPath $balancePath -PathType Leaf) {
+        $lines.Add('')
+        $lines.Add('## Industry Meta & Build Balance Delta')
+        $lines.Add('')
+        foreach ($line in (Get-Content -LiteralPath $balancePath -Encoding UTF8)) {
+            $lines.Add($line)
+        }
+    }
+
+    if (Test-Path -LiteralPath $pvpPath -PathType Leaf) {
+        $lines.Add('')
+        $lines.Add('## PvP 3-Tier Bot Difficulty Ladders')
+        $lines.Add('')
+        foreach ($line in (Get-Content -LiteralPath $pvpPath -Encoding UTF8)) {
+            $lines.Add($line)
+        }
     }
 
     $lines.Add('')
