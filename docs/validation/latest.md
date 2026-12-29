@@ -2,6 +2,15 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 通用平衡遥测分析器与四柱统一试玩总报更新（2026-12-29）
+
+- **Layer 1 通用平衡遥测分析器（`AwithGameFrame.Gameplay.Diagnostics`）**：
+  - 新增零引擎依赖的 [BalanceTelemetryAnalyzer.cs](../../src/AwithGameFrame.Gameplay/Runtime/Diagnostics/BalanceTelemetryAnalyzer.cs)（配套 `.meta`、[PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)、[README.md](../../src/AwithGameFrame.Gameplay/README.md)），提供流派/阵营胜率差（Spread）、胜场标准化香农多样性指数（Normalized Shannon Diversity）及单件道具/遗物 Win-Rate Delta / Progress Delta 门禁与 Markdown 战报导出。
+  - 新增单元测试 [BalanceTelemetryAnalyzerTests.cs](../../tests/AwithGameFrame.Gameplay.Tests/BalanceTelemetryAnalyzerTests.cs)，`AwithGameFrame.Gameplay.Tests` 全量 **149/149** 通过。
+- **统一自动化试玩总报工具（`tools/playtest.ps1`）**：
+  - 升级 [playtest.ps1](../../tools/playtest.ps1) 支持单命令聚合 L1 画像试玩、流派/道具 Win-Rate Delta 审计、PvP 三档天梯循环赛与可选 Unity 实机 L2/L3 手感遥测总报。
+- **主分支质量门禁**：`tools/verify.ps1 -CheckFormat`（`Core` 102、`Data` 136、`Gameplay` 149、`Networking` 111、`Tools` 156、`Template` 14 + 文档/格式/依赖/AgentKit/Headless）与 `tools/verify-suites.ps1 -CheckFormat`（`Simulation` 6/6、`Server.Cluster` 6/6）全部通过。
+
 ## PvP 机器人难度评估器与商业韧性适配工具更新（2026-12-28）
 
 - **Layer 1 通用 PvP 难度评估器（`AwithGameFrame.Gameplay.Diagnostics`）**：
