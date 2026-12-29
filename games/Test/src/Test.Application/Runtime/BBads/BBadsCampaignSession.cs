@@ -158,6 +158,7 @@ namespace Test.Application.BBads
         private BBadsHazardKind activeHazardKind = BBadsHazardKind.None;
         private double activeHazardRemainingSeconds;
         private int nextInstanceId = 1;
+        private int nonRareShopRollStreak;
 
         private BBadsCampaignSession(VersionedSaveService<BBadsCampaignSaveData> saveService, BBadsCampaignSaveData data)
         {
@@ -215,6 +216,7 @@ namespace Test.Application.BBads
         public int UsedBagSlots => BBadsCampaignRules.ComputeUsedBagSlots(inventory);
         public int UsedReserveSlots => BBadsCampaignRules.ComputeUsedReserveSlots(inventory);
         public BBadsShopState Shop => shop;
+        public int NonRareShopRollStreak => nonRareShopRollStreak;
         public IReadOnlyList<BBadsOwnedItem> Inventory => readOnlyInventory;
         public IReadOnlyList<BBadsOwnedItem> ReserveItems => readOnlyReserveItems;
         public IReadOnlyList<BBadsSynergyBonus> ActiveSynergies => activeSynergies;
@@ -350,6 +352,7 @@ namespace Test.Application.BBads
             CurrentStageNumber = startStage;
             BagExpansionCount = 0;
             nextInstanceId = 1;
+            nonRareShopRollStreak = 0;
             inventory.Clear();
             lastSynergyTiers.Clear();
             StatusEffects.Clear();
@@ -792,15 +795,58 @@ namespace Test.Application.BBads
             }
 
             Gold -= cost;
-            shop = BBadsCampaignRules.RollShop(
+            shop = BBadsCampaignRules.RollShopSmoothed(
                 RunSeed,
                 CurrentStageNumber,
                 shop.RollCounter + 1,
                 shop.RefreshCountThisIntermission + 1,
-                shop.Offers);
+                shop.Offers,
+                GetPreferredActiveSynergies(),
+                nonRareShopRollStreak);
+            UpdateNonRareRollStreak(shop);
 
             reason = string.Empty;
             return true;
+        }
+
+        private IReadOnlyList<BBadsSynergyTag> GetPreferredActiveSynergies()
+        {
+            if (activeSynergies == null || activeSynergies.Count == 0)
+                return Array.Empty<BBadsSynergyTag>();
+
+            var sorted = new List<BBadsSynergyBonus>(activeSynergies.Count);
+            for (int i = 0; i < activeSynergies.Count; i++)
+            {
+                if (activeSynergies[i].ActiveCount > 0)
+                    sorted.Add(activeSynergies[i]);
+            }
+            if (sorted.Count == 0)
+                return Array.Empty<BBadsSynergyTag>();
+
+            sorted.Sort((a, b) =>
+            {
+                int cmp = b.ActiveCount.CompareTo(a.ActiveCount);
+                return cmp != 0 ? cmp : ((int)a.Synergy).CompareTo((int)b.Synergy);
+            });
+
+            var tags = new List<BBadsSynergyTag>(sorted.Count);
+            for (int i = 0; i < sorted.Count; i++)
+                tags.Add(sorted[i].Synergy);
+            return tags;
+        }
+
+        private void UpdateNonRareRollStreak(BBadsShopState rolled)
+        {
+            if (rolled == null) return;
+            for (int i = 0; i < rolled.Offers.Count; i++)
+            {
+                if (BBadsCampaignRules.TryGetShopItem(rolled.Offers[i].ItemId, out BBadsShopItemDefinition def) && def.Rarity >= 2)
+                {
+                    nonRareShopRollStreak = 0;
+                    return;
+                }
+            }
+            nonRareShopRollStreak++;
         }
 
         public bool TryExpandBag(out string reason)

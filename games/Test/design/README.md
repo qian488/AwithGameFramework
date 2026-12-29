@@ -2,7 +2,7 @@
 
 按能力领域归类 `games/Test/design/` 下的规格与复跑文档（保持既有子目录路径稳定以兼容历史验证记录链接）。
 
-三条精品 Demo 的当前入口、公开调研及玩家验收路径见 [精品 Demo 试玩与验收](boutique-demo.md)，本轮打磨改造清单见 [精品 Demo 打磨计划](boutique-polish-plan.md)。
+三条精品 Demo 的当前入口、公开调研及玩家验收路径见 [精品 Demo 试玩与验收](boutique-demo.md)，本轮打磨改造清单见 [精品 Demo 打磨计划](boutique-polish-plan.md)，三类玩法业界迭代方法调研与第 10 轮落地见 [业界迭代调研与落地记录](industry-iteration-notes.md)。
 
 ## 通用框架探针与基础架构
 

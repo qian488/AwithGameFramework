@@ -5,6 +5,7 @@ using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.Core.Replay;
+using AwithGameFrame.Gameplay.Diagnostics;
 using AwithGameFrame.Gameplay.Input;
 using AwithGameFrame.Networking.Realtime;
 using Test.Application.Combat;
@@ -655,6 +656,14 @@ namespace Test.Client.Combat
                 {
                     GUILayout.Label(RoomId + "   /   " + (joined == null ? "Connecting…" :
                         !IsConnected ? ConnectionStatus : roomState == "WaitingForPlayers" ? $"Waiting for players ({Mathf.Max(1, occupancy)}/2)" : roomState));
+                    if (!IsTournament && IsConnected && roomState == "WaitingForPlayers")
+                    {
+                        GUILayout.BeginHorizontal();
+                        if (GUILayout.Button("Bot: Easy")) _ = AddServerBotAsync(PvpBotDifficulty.Easy);
+                        if (GUILayout.Button("Bot: Normal")) _ = AddServerBotAsync(PvpBotDifficulty.Normal);
+                        if (GUILayout.Button("Bot: Hard")) _ = AddServerBotAsync(PvpBotDifficulty.Hard);
+                        GUILayout.EndHorizontal();
+                    }
                     if (snapshot != null)
                     {
                         if (roomState == Running && !snapshot.PeerConnected) GUILayout.Label("Opponent reconnecting");
@@ -811,6 +820,22 @@ namespace Test.Client.Combat
             if (IsTournament) await DisconnectAsync();
             else await LeaveAsync();
             if (this != null && isActiveAndEnabled) await ConnectAsync();
+        }
+
+        internal async Task AddServerBotAsync(PvpBotDifficulty difficulty)
+        {
+            var active = connection;
+            if (active == null || !active.Session.IsConnected || IsTournament) return;
+            try
+            {
+                error = null;
+                await active.Session.AddBotAsync(difficulty, active.Token);
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception failure)
+            {
+                error = failure.Message;
+            }
         }
 
         internal Task LeaveAsync()

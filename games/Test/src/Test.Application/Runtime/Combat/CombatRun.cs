@@ -96,6 +96,9 @@ namespace Test.Application.Combat
         public const int BowInterruptBonusPosture = 18;
         public const int DeflectMomentumThreshold = 3;
         public const int PerfectDodgeCounterTicks = 120;
+        public const int GuardBufferTicks = 6;
+        public const int RecoveryGuardCancelTicks = 6;
+        private const int LateGuardWindowTicks = 6;
         private const int BufferTicks = 12;
         private const float FinishReach = 2.65f;
         private static readonly Strike[] PlayerMoves = { new Strike(11, 5, 18, 14, 15, 2.25f, 105) };
@@ -116,7 +119,10 @@ namespace Test.Application.Combat
         private readonly List<ArrowFlight> arrows = new List<ArrowFlight>(2);
         private RunStatus beforePause;
         private CombatButtons pending;
+        private int pendingTick;
         private int expires;
+        private int guardBufferUntil;
+        private int lastPlayerCleanHitTick = int.MinValue;
         private int nextAttack;
         private int eliteMove;
         private int nextEnemy = 1;
@@ -162,6 +168,14 @@ namespace Test.Application.Combat
         public bool HasPerfectDodgeCounter => perfectDodgeCounterUntil > Tick;
         public int PerfectDodgeCounterRemaining => Math.Max(0, perfectDodgeCounterUntil - Tick);
         public int RunDamageTaken { get; private set; }
+        public int RunEarlyGuardCount { get; private set; }
+        public int RunLateGuardHitCount { get; private set; }
+        public int RunBufferedActionCount { get; private set; }
+        public int RunRecoveryCancelGuardCount { get; private set; }
+        public int RunHitsTakenDuringRecovery { get; private set; }
+        public int RunHitsTakenNormal { get; private set; }
+        public int RunHitsTakenHeavy { get; private set; }
+        public int RunHitsTakenCombo { get; private set; }
         public bool LastContactWasBowInterrupt { get; private set; }
         public bool LastContactWasPerfectDodgeCounter { get; private set; }
         private int perfectDodgeCounterUntil;
@@ -426,7 +440,17 @@ namespace Test.Application.Combat
             RunBowInterruptCount = 0;
             RunPerfectDodgeCount = 0;
             RunDamageTaken = 0;
+            RunEarlyGuardCount = 0;
+            RunLateGuardHitCount = 0;
+            RunBufferedActionCount = 0;
+            RunRecoveryCancelGuardCount = 0;
+            RunHitsTakenDuringRecovery = 0;
+            RunHitsTakenNormal = 0;
+            RunHitsTakenHeavy = 0;
+            RunHitsTakenCombo = 0;
             perfectDodgeCounterUntil = 0;
+            guardBufferUntil = 0;
+            lastPlayerCleanHitTick = int.MinValue;
             LastContactWasBowInterrupt = false;
             LastContactWasPerfectDodgeCounter = false;
         }
@@ -457,15 +481,53 @@ namespace Test.Application.Combat
                     player.GuardPressed = int.MinValue;
                 }
             }
-            bool canGuard = Weapon == PlayerWeapon.Sword && player.Moves == null && !player.Life.Broken(Tick);
-            if (canGuard && (pressed & CombatButtons.Guard) != 0) player.GuardPressed = Tick;
-            player.Guarding = guard && canGuard;
+            bool guardPressed = (pressed & CombatButtons.Guard) != 0;
+            if (guardPressed && lastPlayerCleanHitTick != int.MinValue && Tick - lastPlayerCleanHitTick <= LateGuardWindowTicks)
+            {
+                RunLateGuardHitCount++;
+                lastPlayerCleanHitTick = int.MinValue;
+            }
+
+            // Sekiro-style late-recovery guard cancel: allow cancelling the final ticks of sword Recovery into Guard.
+            if (guardPressed && Weapon == PlayerWeapon.Sword && player.Moves != null && !player.Life.Broken(Tick) &&
+                Tick >= player.DodgeUntil && Phase(player) == AttackPhase.Recovery)
+            {
+                Strike currentStrike = player.Moves[player.Segment];
+                int recoveryLeft = currentStrike.Duration - (Tick - player.AttackStart);
+                if (recoveryLeft <= RecoveryGuardCancelTicks)
+                {
+                    Cancel(0);
+                    RunRecoveryCancelGuardCount++;
+                }
+            }
+
+            bool canGuard = Weapon == PlayerWeapon.Sword && player.Moves == null && !player.Life.Broken(Tick) && Tick >= player.DodgeUntil;
+            if (guardPressed)
+            {
+                if (canGuard)
+                {
+                    player.GuardPressed = Tick;
+                    guardBufferUntil = 0;
+                }
+                else if (Weapon == PlayerWeapon.Sword && !player.Life.Broken(Tick))
+                {
+                    guardBufferUntil = Tick + GuardBufferTicks;
+                }
+            }
+            else if (canGuard && guardBufferUntil >= Tick)
+            {
+                player.GuardPressed = Tick;
+                guardBufferUntil = 0;
+                RunBufferedActionCount++;
+            }
+            player.Guarding = (guard || player.GuardPressed == Tick) && canGuard;
             if (Tick >= expires) pending = CombatButtons.None;
             for (int actor = 0; actor < Count; actor++) Advance(actor);
             pressed = ResolveAttackGesture(pressed, player);
             if ((pressed & (CombatButtons.Attack | CombatButtons.Dodge | CombatButtons.Finish)) != 0)
             {
                 pending = pressed & (CombatButtons.Attack | CombatButtons.Dodge | CombatButtons.Finish);
+                pendingTick = Tick;
                 expires = Tick + BufferTicks;
             }
             UpdatePlayer(move, look, player);
@@ -508,7 +570,8 @@ namespace Test.Application.Combat
         {
             Encounter = encounter;
             Status = RunStatus.Fighting;
-            Tick = Locked = AttackOwner = expires = eliteMove = nextAttack = 0;
+            Tick = Locked = AttackOwner = expires = guardBufferUntil = pendingTick = eliteMove = nextAttack = 0;
+            lastPlayerCleanHitTick = int.MinValue;
             nextEnemy = 1;
             pending = requested = CombatButtons.None;
             finishHoldTarget = 0;
@@ -603,12 +666,17 @@ namespace Test.Application.Combat
                 if ((pending & CombatButtons.Finish) != 0)
                 {
                     int target = CanStartSwordAction(player) ? FindFinish() : 0;
-                    if (target != 0) Finish(player, target);
+                    if (target != 0)
+                    {
+                        if (pendingTick < Tick) RunBufferedActionCount++;
+                        Finish(player, target);
+                    }
                     pending &= ~CombatButtons.Finish;
                 }
                 if (Tick < player.ActionUntil) return;
                 if ((pending & CombatButtons.Dodge) != 0)
                 {
+                    if (pendingTick < Tick) RunBufferedActionCount++;
                     player.DodgeUntil = Tick + CombatRules.DodgeTicks;
                     player.DodgeDirection = Horizontal(move, -player.Facing);
                     player.GuardPressed = int.MinValue;
@@ -616,8 +684,16 @@ namespace Test.Application.Combat
                 }
                 else if ((pending & CombatButtons.Attack) != 0)
                 {
-                    if (Weapon == PlayerWeapon.Sword) Start(player, PlayerMoves);
-                    else if (ArrowsRemaining > 0) Start(player, BowMoves);
+                    if (Weapon == PlayerWeapon.Sword)
+                    {
+                        if (pendingTick < Tick) RunBufferedActionCount++;
+                        Start(player, PlayerMoves);
+                    }
+                    else if (ArrowsRemaining > 0)
+                    {
+                        if (pendingTick < Tick) RunBufferedActionCount++;
+                        Start(player, BowMoves);
+                    }
                     pending = CombatButtons.None;
                 }
             }
@@ -856,6 +932,10 @@ namespace Test.Application.Combat
                     RunDeflectStreak++;
                     if (RunDeflectStreak > RunBestDeflectStreak) RunBestDeflectStreak = RunDeflectStreak;
                 }
+                else if (outcome.Result == ContactResult.Guard)
+                {
+                    RunEarlyGuardCount++;
+                }
                 else if (outcome.Result == ContactResult.Dodge)
                 {
                     RunPerfectDodgeCount++;
@@ -864,6 +944,12 @@ namespace Test.Application.Combat
                 else if (outcome.Result == ContactResult.Hit || outcome.Result == ContactResult.Break || outcome.Result == ContactResult.Fall)
                 {
                     RunDeflectStreak = 0;
+                    lastPlayerCleanHitTick = Tick;
+                    if (Phase(defender) == AttackPhase.Recovery)
+                        RunHitsTakenDuringRecovery++;
+                    if (strike.Kind == StrikeKind.Heavy) RunHitsTakenHeavy++;
+                    else if (strike.Kind == StrikeKind.Combo) RunHitsTakenCombo++;
+                    else RunHitsTakenNormal++;
                 }
                 int damageTaken = Math.Max(0, defender.Life.Health - outcome.Defender.Health);
                 if (damageTaken > 0) RunDamageTaken += damageTaken;

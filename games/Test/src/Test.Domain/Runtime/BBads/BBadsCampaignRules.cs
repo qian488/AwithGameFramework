@@ -513,11 +513,45 @@ namespace Test.Domain.BBads
             int refreshCountThisIntermission = 0,
             IReadOnlyList<BBadsShopOffer> existingOffers = null)
         {
+            return RollShopInternal(seed, stageNumber, rollCounter, refreshCountThisIntermission, existingOffers,
+                preferredSynergies: null, nonRareStreak: 0, enableSmoothing: false);
+        }
+
+        /// <summary>
+        /// Industry-standard roguelike shop roll with within-shop anti-duplication, rare+ pity after dry streaks
+        /// (Slay the Spire style), and synergy offering smoothing on repeated refreshes (Backpack Battles style).
+        /// </summary>
+        public static BBadsShopState RollShopSmoothed(
+            uint seed,
+            int stageNumber,
+            int rollCounter,
+            int refreshCountThisIntermission,
+            IReadOnlyList<BBadsShopOffer> existingOffers,
+            IReadOnlyList<BBadsSynergyTag> preferredSynergies,
+            int nonRareStreak = 0)
+        {
+            return RollShopInternal(seed, stageNumber, rollCounter, refreshCountThisIntermission, existingOffers,
+                preferredSynergies, Math.Max(0, nonRareStreak), enableSmoothing: true);
+        }
+
+        private static BBadsShopState RollShopInternal(
+            uint seed,
+            int stageNumber,
+            int rollCounter,
+            int refreshCountThisIntermission,
+            IReadOnlyList<BBadsShopOffer> existingOffers,
+            IReadOnlyList<BBadsSynergyTag> preferredSynergies,
+            int nonRareStreak,
+            bool enableSmoothing)
+        {
             int clampedStage = Math.Max(1, stageNumber);
             int clampedRoll = Math.Max(0, rollCounter);
+            int clampedRefresh = Math.Max(0, refreshCountThisIntermission);
             int shopLevel = GetShopLevelForStage(clampedStage);
             BBadsRarityOdds odds = GetRarityOdds(shopLevel);
             var offers = new List<BBadsShopOffer>(ShopSlotCount);
+            var usedItemIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var unlockedSlots = new List<int>(ShopSlotCount);
 
             for (int slot = 0; slot < ShopSlotCount; slot++)
             {
@@ -527,17 +561,53 @@ namespace Test.Domain.BBads
                     if (current != null && current.IsLocked && !current.IsPurchased && TryGetShopItem(current.ItemId, out _))
                     {
                         offers.Add(new BBadsShopOffer(slot, current.ItemId, current.Cost, true, false));
+                        usedItemIds.Add(current.ItemId);
                         continue;
                     }
                 }
 
                 uint slotHash = MixHash(seed, (uint)clampedStage, (uint)clampedRoll, (uint)slot);
                 int rarity = PickRarity(slotHash, odds);
-                BBadsShopItemDefinition picked = PickItemForRarity(rarity, MixHash(slotHash, 0x9E3779B9u, (uint)slot, 1u));
+                BBadsShopItemDefinition picked = enableSmoothing
+                    ? PickItemForRarityAvoiding(rarity, MixHash(slotHash, 0x9E3779B9u, (uint)slot, 1u), usedItemIds)
+                    : PickItemForRarity(rarity, MixHash(slotHash, 0x9E3779B9u, (uint)slot, 1u));
                 offers.Add(new BBadsShopOffer(slot, picked.Id, picked.BaseCost, false, false));
+                usedItemIds.Add(picked.Id);
+                unlockedSlots.Add(slot);
             }
 
-            return new BBadsShopState(shopLevel, clampedRoll, Math.Max(0, refreshCountThisIntermission), offers);
+            if (enableSmoothing && unlockedSlots.Count > 0)
+            {
+                // 1. Rare+ pity (Slay the Spire style): after >= 4 consecutive dry rolls at shop level >= 2, guarantee a Rare+.
+                if (shopLevel >= 2 && nonRareStreak >= 4 && !HasRareOrHigher(offers))
+                {
+                    int pitySlot = unlockedSlots[unlockedSlots.Count - 1];
+                    uint pityHash = MixHash(seed, (uint)clampedStage, (uint)clampedRoll, 0x517CC1B7u);
+                    BBadsShopItemDefinition rarePick = PickItemForRarityAvoiding(2, pityHash, usedItemIds);
+                    offers[pitySlot] = new BBadsShopOffer(pitySlot, rarePick.Id, rarePick.BaseCost, false, false);
+                    usedItemIds.Add(rarePick.Id);
+                }
+
+                // 2. Synergy offering smoothing (Backpack Battles style): on 2nd+ refresh in an intermission,
+                // guarantee at least one slot supports the player's top active synergy if none rolled naturally.
+                if (clampedRefresh >= 2 && preferredSynergies != null && preferredSynergies.Count > 0)
+                {
+                    BBadsSynergyTag topSynergy = preferredSynergies[0];
+                    if (!HasSynergyOffer(offers, topSynergy))
+                    {
+                        int targetSlot = unlockedSlots[0];
+                        int maxRarity = Math.Min(4, shopLevel);
+                        uint synHash = MixHash(seed, (uint)clampedStage, (uint)clampedRoll, 0x27D4EB2Fu);
+                        BBadsShopItemDefinition synPick = PickItemForSynergy(topSynergy, maxRarity, synHash, usedItemIds);
+                        if (synPick != null)
+                        {
+                            offers[targetSlot] = new BBadsShopOffer(targetSlot, synPick.Id, synPick.BaseCost, false, false);
+                        }
+                    }
+                }
+            }
+
+            return new BBadsShopState(shopLevel, clampedRoll, clampedRefresh, offers);
         }
 
         public static BBadsShopState ToggleOfferLock(BBadsShopState shop, int slotIndex)
@@ -1091,6 +1161,66 @@ namespace Test.Domain.BBads
             }
 
             return candidates[(int)(hash % (uint)candidates.Count)];
+        }
+
+        private static BBadsShopItemDefinition PickItemForRarityAvoiding(int rarity, uint hash, HashSet<string> usedItemIds)
+        {
+            var fresh = new List<BBadsShopItemDefinition>();
+            var fallback = new List<BBadsShopItemDefinition>();
+            for (int i = 0; i < ItemCatalog.Count; i++)
+            {
+                BBadsShopItemDefinition item = ItemCatalog[i];
+                if (item.Rarity != rarity) continue;
+                fallback.Add(item);
+                if (!usedItemIds.Contains(item.Id))
+                    fresh.Add(item);
+            }
+
+            if (fresh.Count > 0)
+                return fresh[(int)(hash % (uint)fresh.Count)];
+            if (fallback.Count > 0)
+                return fallback[(int)(hash % (uint)fallback.Count)];
+            return ItemCatalog[(int)(hash % (uint)ItemCatalog.Count)];
+        }
+
+        private static BBadsShopItemDefinition PickItemForSynergy(BBadsSynergyTag tag, int maxRarity, uint hash, HashSet<string> usedItemIds)
+        {
+            var fresh = new List<BBadsShopItemDefinition>();
+            var fallback = new List<BBadsShopItemDefinition>();
+            for (int i = 0; i < ItemCatalog.Count; i++)
+            {
+                BBadsShopItemDefinition item = ItemCatalog[i];
+                if (item.Rarity > maxRarity) continue;
+                if (item.PrimarySynergy != tag && item.SecondarySynergy != tag) continue;
+                fallback.Add(item);
+                if (!usedItemIds.Contains(item.Id))
+                    fresh.Add(item);
+            }
+
+            if (fresh.Count > 0)
+                return fresh[(int)(hash % (uint)fresh.Count)];
+            return fallback.Count > 0 ? fallback[(int)(hash % (uint)fallback.Count)] : null;
+        }
+
+        private static bool HasRareOrHigher(IReadOnlyList<BBadsShopOffer> offers)
+        {
+            for (int i = 0; i < offers.Count; i++)
+            {
+                if (TryGetShopItem(offers[i].ItemId, out BBadsShopItemDefinition def) && def.Rarity >= 2)
+                    return true;
+            }
+            return false;
+        }
+
+        private static bool HasSynergyOffer(IReadOnlyList<BBadsShopOffer> offers, BBadsSynergyTag tag)
+        {
+            for (int i = 0; i < offers.Count; i++)
+            {
+                if (TryGetShopItem(offers[i].ItemId, out BBadsShopItemDefinition def) &&
+                    (def.PrimarySynergy == tag || def.SecondarySynergy == tag))
+                    return true;
+            }
+            return false;
         }
 
         private static uint MixHash(uint a, uint b, uint c, uint d)

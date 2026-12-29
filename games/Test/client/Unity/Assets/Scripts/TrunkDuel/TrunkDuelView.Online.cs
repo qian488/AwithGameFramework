@@ -4,6 +4,7 @@ using System.Globalization;
 using System.Net;
 using System.Threading;
 using System.Threading.Tasks;
+using AwithGameFrame.Gameplay.Diagnostics;
 using Test.Application.TrunkDuel;
 using Test.Client.Combat;
 using Test.Domain.TrunkDuel;
@@ -25,6 +26,7 @@ namespace Test.Client.TrunkDuel
         private float nextPoll;
         private InputField roomCode;
         private Button onlineToggle, createRoom, joinRoom;
+        private Button addEasyBot, addNormalBot, addHardBot;
         private string onlineMessage;
         private PendingCommand pending;
 
@@ -60,6 +62,9 @@ namespace Test.Client.TrunkDuel
             roomCode = board.AddRoomCode();
             createRoom = board.AddRoomButton("Create Room", 0, () => OpenRoom(join: false));
             joinRoom = board.AddRoomButton("Join Room", 1, () => OpenRoom(join: true));
+            addEasyBot = board.AddRoomButton("Bot: Easy", 0, () => AddOnlineBot(PvpBotDifficulty.Easy));
+            addNormalBot = board.AddRoomButton("Bot: Normal", 1, () => AddOnlineBot(PvpBotDifficulty.Normal));
+            addHardBot = board.AddRoomButton("Bot: Hard", 2, () => AddOnlineBot(PvpBotDifficulty.Hard));
             RenderOnlineControls();
         }
 
@@ -119,6 +124,19 @@ namespace Test.Client.TrunkDuel
                 OnlineRoomEnded = false;
                 OnlineSeatedProfileName = profile;
                 ApplyOnlineState(state);
+            });
+        }
+
+        internal void AddOnlineBot(PvpBotDifficulty difficulty)
+        {
+            if (!OnlineActive || onlineBusy || OnlineState == null ||
+                OnlineState.Match.Phase != DuelPhase.WaitingForOpponent || isQueuedRoom)
+                return;
+
+            RunOnline(async token =>
+            {
+                var state = OnlineState;
+                ApplyOnlineState(await OnlineClient.AddBotAsync(state.RoomCode, state.SeatToken, difficulty, token));
             });
         }
 
@@ -259,12 +277,20 @@ namespace Test.Client.TrunkDuel
             onlineToggle.interactable = !onlineBusy;
             onlineToggle.GetComponentInChildren<Text>().text = OnlineActive ? "Leave Multiplayer" : "Local Multiplayer";
             bool chooser = OnlineActive && OnlineState == null;
+            bool waitingForBot = OnlineActive && OnlineState != null &&
+                OnlineState.Match.Phase == DuelPhase.WaitingForOpponent && !isQueuedRoom;
             roomCode.gameObject.SetActive(chooser);
             roomCode.interactable = !onlineBusy;
             createRoom.gameObject.SetActive(chooser);
             createRoom.interactable = !onlineBusy;
             joinRoom.gameObject.SetActive(chooser);
             joinRoom.interactable = !onlineBusy;
+            addEasyBot.gameObject.SetActive(waitingForBot);
+            addEasyBot.interactable = !onlineBusy;
+            addNormalBot.gameObject.SetActive(waitingForBot);
+            addNormalBot.interactable = !onlineBusy;
+            addHardBot.gameObject.SetActive(waitingForBot);
+            addHardBot.interactable = !onlineBusy;
             RenderMatchmakingControls();
         }
 

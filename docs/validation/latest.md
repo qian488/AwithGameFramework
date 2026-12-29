@@ -2,6 +2,19 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 第 10 轮：三类玩法业界迭代方法调研与落地实测（2026-12-28）
+
+- **业界方法论调研与通用沉淀（[industry-iteration-notes.md](../../games/Test/design/industry-iteration-notes.md)）**：
+  - **Layer 1 通用平衡遥测分析器（`AwithGameFrame.Gameplay.Diagnostics`）**：新增零引擎依赖的 [BalanceTelemetryAnalyzer.cs](../../src/AwithGameFrame.Gameplay/Runtime/Diagnostics/BalanceTelemetryAnalyzer.cs)（配套 `.meta`、[PublicAPI.Unshipped.txt](../../src/AwithGameFrame.Gameplay/PublicApi~/PublicAPI.Unshipped.txt)、[BalanceTelemetryAnalyzerTests.cs](../../tests/AwithGameFrame.Gameplay.Tests/BalanceTelemetryAnalyzerTests.cs)），落地对标 Riot TFT Balance Framework 与 *Slay the Spire* / *Backpack Battles* 的流派胜率差（Spread）、胜场标准化香农多样性（Normalized Shannon Diversity）及单件道具/遗物 Win-Rate Delta 门禁，`AwithGameFrame.Gameplay.Tests` 全量 **149/149** 通过。
+- **三条玩法线落地**：
+  - **Rain Pass（动作弹反 · 对标 *Sekiro* / *Sifu*）**：[CombatRun.cs](../../games/Test/src/Test.Application/Runtime/Combat/CombatRun.cs) 新增 `GuardBufferTicks = 6` 防御输入缓冲、`RecoveryGuardCancelTicks = 6` 轻击末段收招防御取消，以及 `RunEarlyGuardCount` / `RunLateGuardHitCount` / `RunBufferedActionCount` / `RunRecoveryCancelGuardCount` / `RunHitsTakenDuringRecovery` / `RunHitsTakenNormal|Heavy|Combo` 诊断计数，[CombatRunIndustryFeelTests.cs](../../games/Test/tests/Test.Application.Tests/CombatRunIndustryFeelTests.cs) **3/3** 通过。
+  - **BBads（背包构筑 · 对标 *Backpack Battles* / *Slay the Spire*）**：[BBadsCampaignRules.cs](../../games/Test/src/Test.Domain/Runtime/BBads/BBadsCampaignRules.cs) 与 [BBadsCampaignSession.cs](../../games/Test/src/Test.Application/Runtime/BBads/BBadsCampaignSession.cs) 新增 `RollShopSmoothed`（同次刷新去重、2+ 级商店连续 4 次无 Rare+ 保底、2+ 次刷新主羁绊平滑补位，原 `RollShop` 保持 100% 确定性兼容）；[IndustryBalanceAuditTests.cs](../../games/Test/tests/Test.Application.Tests/IndustryBalanceAuditTests.cs) 40 局 5 羁绊流派审计通过（`Overall Win 92.5%`、`Diversity 0.99`、`Spread 37.5%`）。
+  - **M001 TrunkDuel（自走棋 · 对标 *TFT* / *Super Auto Pets*）**：[IndustryBalanceAuditTests.cs](../../games/Test/tests/Test.Application.Tests/IndustryBalanceAuditTests.cs) 在真实固定步 `DuelSession` 完成 4 阵营 × 遗物 64 局后期生态审计（`Overall Win 98.4%`、`Diversity 1.00`、`Spread 6.3%`）。
+  - **Unity PvP 等待房间零等待补位**：[PvpClientShowcase.cs](../../games/Test/client/Unity/Assets/Scripts/Combat/Pvp/PvpClientShowcase.cs)（Rain Pass / BBads）与 [TrunkDuelView.Online.cs](../../games/Test/client/Unity/Assets/Scripts/TrunkDuel/TrunkDuelView.Online.cs)（M001）均接入 `Bot: Easy / Normal / Hard` 一键服务端补位按钮。
+- **四柱一体自动化总报与真实 Unity 2022.3.16f1 实测**：
+  - [playtest.ps1](../../tools/playtest.ps1) 升级整合 L1 画像试玩（126 局）+ 业界流派/道具 Win-Rate Delta（104 局）+ PvP 三档天梯（780 局）+ Unity L2/L3 实机遥测；运行 `tools/playtest.ps1 -Name Test -WithUnity` 全绿（证据 `artifacts/PlaytestDigest/iteration-10/digest.md`）：BBads Frame P95 `0.31ms`、M001 Frame P95 `1.76ms`、Rain Pass Telegraph `383ms (N=3)` / 镜头遮挡 `0.0%` / 最大跳角 `1.3°`（14,521 帧） / Frame P95 `0.42ms`，退出码 `0`。
+  - 仓库全量门禁：`tools/verify.ps1 -CheckFormat`、`tools/verify-suites.ps1 -CheckFormat`、`Test.Domain.Tests` **96/96**、`Test.Application.Tests` **266/266** 全绿。
+
 ## PvP 三档机器人难度梯度体系与服务端补位实测（2026-12-28）
 
 - **Layer 1 通用 PvP 难度评估器（`AwithGameFrame.Gameplay.Diagnostics`）**：
