@@ -27,32 +27,25 @@
 
 ### 方式 A：在已有游戏仓库单独引入护栏与 AI Skills（推荐起步）
 
-1. 在 `*.Domain.csproj` / `*.Application.csproj` 添加编译期护栏：
-
-```xml
-<PackageReference Include="AwithGameFrame.Analyzers" Version="0.2.0" PrivateAssets="all" />
-```
-
-2. 安装跨平台 CLI、初始化低 Token Agent Skills 并运行检查：
+需要 .NET 9 SDK 与 .NET 8 Runtime。在游戏仓库根目录运行。已有相邻的框架源码目录时，可跳过 `git clone`。
 
 ```powershell
-dotnet tool install --global AwithGameFrame.Cli
-awith skills init --target all --root .
-awith check domain --path .
-awith check docs --root .
-awith check unity-meta --assets client/Unity/Assets
+git clone https://github.com/qian488/AwithGameFramework.git ../AwithGameFramework
+$gameRoot = (Get-Location).Path
+$cli = '../AwithGameFramework/tools/AwithCli/AwithGameFrame.Cli.csproj'
+dotnet run --project $cli -- skills init --target agents --skill awith-diagnose-repro --root $gameRoot
+dotnet run --project $cli -- check domain --path $gameRoot
 ```
 
-3. 在外部 Unity 工程中按需接入独立验证包或全部 UPM 包（开发期本地 `file:` 源码直连，发布期一键切 Git Tag）：
+空游戏会提示跳过 Domain 检查。游戏已有 Domain 项目时，CI 可加 `--require-projects`，使零匹配返回失败。
+
+已有 Unity 工程时，可以直接从本地源码接入独立验证包。
 
 ```powershell
-# 开发期：仅接入零运行时依赖的 Unity 自动验收包
-awith upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
-# 发布期：切换为不可变 Git Tag
-awith upm link --manifest client/Unity/Packages/manifest.json --mode git --ref v0.2.0 --packages core,data,gameplay,unity,unity-verification
+dotnet run --project $cli -- upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
 ```
 
-完整外部仓库接入、Unity 6 CLI/MCP 协同与 `AWITH_STRIP_VERIFICATION` 干净发行流程见 [外部接入与发行指南](docs/getting-started/external-adoption.md)。
+`0.2.0` 已验证从源码打包与本地安装。公开安装需要目标版本已推送至包源，Git UPM 引用需要远端已有对应标签。编译期分析器、仓库本地工具与固定版本流程见 [外部接入与发行指南](docs/getting-started/external-adoption.md)。
 
 ### 方式 B：无需安装引擎，直接运行 Headless 示例
 
@@ -71,6 +64,8 @@ powershell -File tools/game.ps1 new -Name MyGame -Engine unity   # 或 -Engine g
 ```
 
 详见 [游戏工作区入门](docs/getting-started/game-workspace.md)。共享双引擎示例位于 [Unity 示例](samples/Unity/README.md)（实测 Unity **2022.3.16f1**）与 [Godot 示例](samples/Godot/README.md)（实测 Godot **4.5.2 .NET**）。
+
+`dev` 分支的独立客户端包括 Unity 的 Rain Pass，以及 Godot .NET 的 BBads、TrunkDuel 和 Particle Lab。原 Test 作为混合玩法的回归对照保留。 [工程入口和启动命令](games/README.md)
 
 ## 按任务查找
 

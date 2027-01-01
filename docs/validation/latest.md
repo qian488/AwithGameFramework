@@ -2,6 +2,37 @@
 
 > 本页在 `main` 分支记录通用框架、引擎适配、开发工具与共享示例的实测证据；`games/Test` 试点工作区的完整玩法与专项验证记录保留在 `dev` 分支。
 
+## 独立工作区开发与玩法验收（2027-01-01）
+
+- `new -Engine godot -ClientOnly -CreateClient` 从空目录生成主场景与 C# 宿主。Windows Godot **4.5.2 .NET** 的 `dev` 完成程序集同步、导入、启动并打印 `AWITH_GODOT_STARTER_READY`，报告无服务端产物。Particle Lab 通过同一客户端构建入口运行 **4/4** 项公式测试和九个预设的原生冒烟。证据在 `artifacts/games/CodexGodotStarterProbe20270101/Debug/dev/20270101-040346-1ead349d` 及 `artifacts/games/ParticleLab/Playtest`。
+- `playtest.ps1` 使用游戏内的场景声明。在本机通过 BBads **4/4**、TrunkDuel **2/2**、Particle Lab **1/1**，覆盖战役、重开、离线对局、临时回环服务、机器人与合作。Godot 准备阶段完成导入后，客户端由隔离场景启动。BBads、TrunkDuel 的玩法探针断言音效已播放且宿主关闭后资源已释放，进程退出码为 0，日志无对象泄漏。Linux CI 接入了同一命令，远端运行待验证。 [自动化试玩](../guides/automated-playtesting.md)
+- Rain Pass 首次重跑复现环境烘焙克隆不可读天空纹理的错误。烘焙改为引用原导入纹理，动态生成纹理继续随烘焙保存。Unity **2022.3.16f1** EditMode **4/4**、PlayMode **26/26**，新建 Windows64 Player 后使用隔离的冒险、试炼和营地存档完成大厅往返。证据在 `artifacts/game-unity/RainPass/20270101-122335-f51ae913`。
+- `verify.ps1 -CheckFormat -CollectCoverage` 通过 **690/690** 项框架及工具测试、**15/15** 项模板测试、覆盖率和 Headless 示例。工具回归覆盖退出时对象泄漏、超时、非零退出与缺少成功标记。另用夹具验证 Player 断言仅接受 JSON 布尔值 `true`。历史 Test 的 L1 入口仍通过 **9/9**。证据在 `artifacts/framework-workflow-usability-verify.log`、`artifacts/PlaytestContract-e9f67751` 及 `artifacts/PlaytestDigest/20270101-121937-5eae78b5`。
+
+## Test 拆分与双引擎独立工作区验证（2026-12-31）
+
+- **Rain Pass · Unity 2022.3.16f1**。迁入的 3D 资产沿用 **133** 个 Unity GUID，.NET Domain、Application、Server 共 **149/149**。真实 Unity EditMode **4/4**、PlayMode **26/26**。独立构建五场景 Windows64 Player，进入并退出冒险、试炼和营地。客户端启动、场景切换、输入所有权交接和音频释放均跑过。证据位于 `artifacts/game-unity/RainPass/20270101-002324-bd4b1002`。
+- **BBads · Godot 4.5.2 .NET**。Domain 和 Application 通过 **96/96**。Godot 实测拖放鱼猫、三波打完、星级结算、重开第二关。另验证离线机器人的整局胜负、回环 HTTP 房间、Hard 机器人补位、双方召唤以及轮询时恢复原席位。便携用例覆盖所有战役关卡和无尽前几波。原生证据位于 `artifacts/games/BBads/migration-godot`，服务端探针位于 `artifacts/games/BBads/Online`。
+- **TrunkDuel · Godot 4.5.2 .NET**。独立 .NET Domain、Application、Server 共 **119/119**。Godot 原生验证召唤、拖放合成、固定步结算、存档重开、重试、在线机器人和三棋盘合作开战。证据位于 `artifacts/games/TrunkDuel/native`。
+- **Particle Lab · Godot 4.5.2 .NET**。原公式 **4/4**，Godot 冒烟访问九个预设，验证公式层、时间轴和 `GameHost` 三秒重播，再等待宿主关闭。证据位于 `artifacts/ParticleLabValidation`。
+- 新下载的 Windows Godot .NET 通过官方发布 SHA-512 校验。框架共享 `verify-godot.ps1` 通过原生生命周期、UI/场景、输入、音频、PCK 构建与安装。证据位于 `artifacts/GodotValidation/b32380fcaac44d418c5a7878e6aca0c2`。完整 `verify.ps1 -CheckFormat -CollectCoverage` 通过 **680/680**、模板 **14/14** 和覆盖率门槛。
+- 独立工程实测使用 Windows 本机引擎。Linux 的 CI 工作流已接入三个 Godot 项目的冒烟入口。历史 Test 保留跨玩法赛事及原 Unity 2D 专用美术工具。Godot 版的逐场景人工视觉对照、移动设备与独立导出待验收。 [工作区索引](../../games/README.md)
+
+## 开发入口易用性回归（2026-12-31）
+
+- CLI 回归 **16/16** 通过。拼错 UPM 选项或漏填 `--packages` 值均报错，原项目清单逐字保留。`check domain` 按文件生效的 `.editorconfig` 检查混合模块，`--require-projects` 在零匹配时返回失败。另用 `tools/verify-packages.ps1 -Configuration Release -IncludeGodot` 打包并验证全部 **7** 个 NuGet 包和独立消费者。
+- 隔离工作区实测 `game.ps1 dev` 在 `client-preflight` 报出缺少 `ProjectSettings/ProjectVersion.txt`，`build` 阶段未执行。`new-module` 生成模块的直接和嵌套 Domain 源文件均由 `AWITH001` 拦截文件 IO。空改动执行两次 `sync` 后，客户端包的 **158** 个文件内容和时间戳一致。修改模块规则后再次同步，目标 DLL 的哈希随之更新。
+- `InvokeTaskAsync` 和异步委托误用诊断在 Unity **2022.3.16f1** PlayMode、Windows64 Mono Player 和 Windows64 IL2CPP Player 均通过，日志包含 `UNITY_ASYNC_DISPATCH_PASSED`。证据分别位于 `artifacts/UnityValidation/f89bcbb44add4ef4b2d3261e1651570b` 和 `artifacts/UnityValidation/f612218087d7446a83c2343d8bd41751`。`InspectSlotsAsync` 回归验证空槽、损坏、有效主档、有效备份及旧档元信息，原文件字节保持一致。
+- 试玩脚本专项 **7/7**，覆盖零测试、缺报告、保留旧摘要及场景路径检查。真实 `playtest.ps1 -Name Test -WithUnity` 使用 `AWITH_UNITY_EDITOR` 通过 L1 **9/9**、Unity **2022.3.16f1** PlayMode **3/3**。证据位于 `artifacts/PlaytestDigest/20261231-150319-ca39aba6`。使用中文主场景 `Assets/Scenes/入口.unity` 和 ASCII 附加场景的 Windows64 Player 构建通过，证据位于 `artifacts/UnityUnicodeValidation/20261231-145749-d4e8ac95`。该次构建只验证导入和产出。
+- `tools/verify.ps1 -CheckFormat -CollectCoverage` 通过，五个框架与工具测试工程 **678/678**、功能模板 **14/14**，覆盖率门槛和 Headless 流程通过。本节 Unity 证据来自 `dev` 的 `09217d1` 未提交工作区，中文场景用独立副本验证。
+
+## 外部接入、工作区同步与 Unity 宿主关闭（2026-12-31）
+
+- 在 .NET SDK **9.0.318** 的临时外部游戏目录，按[外部接入指南](../getting-started/external-adoption.md)从相邻源码运行 CLI 并安装 Skills。隔离 NuGet 缓存后从本地源安装和还原 `awith 0.2.0`，五个本地 UPM 引用均解析到 `package.json`。公共远端缺少 `v0.2.0` 时，`--verify-tag` 返回失败且保留原 manifest。离线预览通过。
+- `WorkspaceSyncTests` 的 Unity、Godot .NET 和隔离客户端三项回归均通过。工程缺项在创建构建产物前报告。另用 `game.ps1 sync -Name Test -ClientGameRoot <FixtureRoot> -ClientDirectory Fixture` 完成有效 Unity 工程结构的隔离同步，核对 Application DLL、构建清单和所有权清单。证据位于 `artifacts/WorkspaceSyncValidation/17d4430bce3d467ebba6992e5161bd09`。
+- Unity **2022.3.16f1** 在 `dev` 的 `09217d1` 未提交工作区通过 `tools/verify-unity.ps1 -RunSmoke -BuildPlayer -RunPlayerSmoke`。PlayMode 和 Windows64 Mono Player 均输出 `UNITY_HOST_LIFECYCLE_PASSED` 及 `UNITY_SHARED_HOST_PASSED`，覆盖异步启动后主动关闭、并发外部关闭及外部关闭等待启动收尾。证据位于 `artifacts/UnityValidation/bbb6c74dd8bf4a1fbae08cd291448efa`。`tools/verify-unity-minimal.ps1` 的无插件导入与模块生命周期也通过，证据位于 `artifacts/UnityMinimalValidation/bcac9462bc4245b9a71f89e99c307267`。
+- `tools/verify.ps1 -CheckFormat -CollectCoverage` 通过，五个测试工程 **658/658**、功能模板 **14/14**，核心包覆盖率门槛和 Headless 流程通过。
+
 ## 第 10 轮：三类玩法业界迭代方法调研与落地实测（2026-12-28）
 
 - **业界方法论调研与通用沉淀（[industry-iteration-notes.md](../../games/Test/design/industry-iteration-notes.md)）**：

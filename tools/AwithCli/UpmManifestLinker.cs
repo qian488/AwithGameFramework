@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -91,7 +93,7 @@ namespace AwithGameFrame.Cli
                     throw new ArgumentException("--ref <gitTagOrCommit> is required when --mode is 'git'.");
             }
 
-            string effectiveRepo = string.IsNullOrWhiteSpace(repositoryUrl) ? DefaultRepositoryUrl : repositoryUrl.Trim();
+            string effectiveRepo = ResolveRepositoryUrl(repositoryUrl);
             string rawJson = File.ReadAllText(fullManifestPath);
             JsonNode rootNode = JsonNode.Parse(rawJson);
             if (!(rootNode is JsonObject rootObj))
@@ -125,7 +127,7 @@ namespace AwithGameFrame.Cli
                 }
                 else
                 {
-                    value = $"{effectiveRepo}?path={descriptor.RelativeRepoPath}#{gitRef.Trim()}";
+                    value = $"{effectiveRepo}?path=/{descriptor.RelativeRepoPath}#{gitRef.Trim()}";
                 }
 
                 dependencies[descriptor.PackageId] = value;
@@ -140,6 +142,57 @@ namespace AwithGameFrame.Cli
 
             return report;
         }
+
+        internal static void VerifyGitTag(string repositoryUrl, string gitRef)
+        {
+            if (string.IsNullOrWhiteSpace(gitRef))
+                throw new ArgumentException("--ref <tag> is required when using --verify-tag.");
+
+            string tag = gitRef.Trim();
+            string tagRef = "refs/tags/" + tag;
+            var start = new ProcessStartInfo("git")
+            {
+                UseShellExecute = false,
+                CreateNoWindow = true,
+                RedirectStandardOutput = true,
+                RedirectStandardError = true,
+                StandardOutputEncoding = Utf8NoBom
+            };
+            string[] arguments = { "ls-remote", "--exit-code", "--refs", "--tags", "--", ResolveRepositoryUrl(repositoryUrl), tagRef };
+            foreach (string argument in arguments)
+                start.ArgumentList.Add(argument);
+
+            start.Environment["GIT_TERMINAL_PROMPT"] = "0";
+            start.Environment["GCM_INTERACTIVE"] = "never";
+            using var process = new Process { StartInfo = start };
+            try
+            {
+                process.Start();
+            }
+            catch (Win32Exception ex)
+            {
+                throw new IOException("Git must be installed and available on PATH to use --verify-tag.", ex);
+            }
+
+            var references = process.StandardOutput.ReadToEndAsync();
+            process.BeginErrorReadLine();
+            if (!process.WaitForExit(15_000))
+            {
+                if (!process.HasExited) process.Kill(entireProcessTree: true);
+                throw new IOException("Git tag verification timed out. Check connectivity and repository access.");
+            }
+
+            if (process.ExitCode != 0 && process.ExitCode != 2)
+                throw new IOException($"Git could not query the repository (exit {process.ExitCode}). Check connectivity and repository access.");
+
+            string output = references.GetAwaiter().GetResult();
+            bool exactMatch = output.Split('\n').Any(line => line.TrimEnd('\r').EndsWith("\t" + tagRef, StringComparison.Ordinal));
+            if (!exactMatch)
+                throw new ArgumentException($"Git tag '{tag}' was not found in the selected repository. Use a published tag or link the local source with --framework.");
+        }
+
+        private static string ResolveRepositoryUrl(string repositoryUrl) =>
+            string.IsNullOrWhiteSpace(repositoryUrl) ? DefaultRepositoryUrl : repositoryUrl.Trim();
 
         private static List<UpmPackageDescriptor> ResolvePackages(IReadOnlyList<string> selectors)
         {

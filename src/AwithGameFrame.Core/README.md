@@ -47,7 +47,9 @@ await host.StopAsync();
 
 `Tick(double)` 输入未缩放秒数，拒绝负值、NaN 和 Infinity。Starting、Paused、Stopping 时仍处理调度队列，只有 Running 时推进游戏时钟并执行定时器和模块 Tick；模块收到缩放后的 delta。模块 Tick 异常在其他模块 Tick 完成后聚合返回。宿主与调度器绑定创建线程，Tick 必须在该线程调用；模块生命周期应从宿主线程发起，并由引擎同步上下文维持 await 后的线程。Headless 宿主应提供自己的同步上下文与帧循环；这里不会安装或修改全局同步上下文。
 
-`MainThreadDispatcher.InvokeAsync(Action, token)` 可从工作线程调用，返回的 Task 代表这项操作的完成、异常或取消。每帧最多处理指定数量的已排队项目，取消项目也占预算，回调中新排入的工作延后到下一次泵；单项异常不会阻断其余工作。队列默认容量为 4096，超出容量的请求返回失败 Task。调用方须观察这些 Task；在宿主线程同步等待排队工作会造成死锁。调度器不接收异步 void 回调，异步操作应在排队 Action 中启动并单独等待其 Task。
+`MainThreadDispatcher` 可从工作线程排队。同步回调用 `InvokeAsync(Action, token)`，异步回调用 `InvokeTaskAsync(Func<Task>, token)`，例如 `await host.Dispatcher.InvokeTaskAsync(() => OpenViewAsync(token), token)`。异步入口在宿主线程启动回调，返回的任务等待回调整体完成并传播错误或取消。排队期间令牌可跳过尚未开始的回调。开始后，由回调使用令牌合作取消，回调的异步续体遵循宿主同步上下文。`InvokeAsync` 会拒绝直接传入的 `async void` 回调。[分析器](../../tools/Analyzers/README.md)也会提示传错入口的异步 lambda。
+
+每帧最多启动指定数量的已排队项目，取消项目也占预算。回调中新排的工作延后到下一次泵。正在等待的异步操作不会阻挡队列中的其他项目。队列默认容量为 4096，超出容量的请求返回失败 Task。在宿主线程同步等待排队工作会造成死锁。
 
 `FlowMachine.SwitchAsync` 先退出当前流程，再进入新流程；新的切换请求取消尚未完成的旧请求，等待其部分进入状态清理后再开始。进入失败或取消都会调用新流程的 Exit，清理失败与原始异常一起报告；旧流程退出失败时不进入新流程。`StopAsync` 取消正在进入的流程并退出当前流程，停止后不能再次切换。流程必须观察进入 token，Exit 必须能够清理部分进入状态。`FlowModule` 将初始流程、Tick 与最终退出纳入宿主生命周期；单独创建的 FlowMachine 由调用方负责 Stop。流程回调不能重入自身切换/停止；可通过宿主调度器请求下一次切换。
 

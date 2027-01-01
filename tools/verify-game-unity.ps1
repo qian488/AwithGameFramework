@@ -78,9 +78,17 @@ if ($CleanRelease -and ($effectiveDefines -notcontains 'AWITH_STRIP_VERIFICATION
     $effectiveDefines += 'AWITH_STRIP_VERIFICATION'
 }
 $buildScenes = @($BuildScene) + $AdditionalBuildScenes
+$assetsPrefix = [IO.Path]::GetFullPath($assets).TrimEnd([char[]]@('/', '\')) + [IO.Path]::DirectorySeparatorChar
+$pathComparison = if ([IO.Path]::DirectorySeparatorChar -eq '\') { [StringComparison]::OrdinalIgnoreCase } else { [StringComparison]::Ordinal }
 foreach ($scene in $buildScenes) {
-    if ($scene -and ($scene -notmatch '^Assets/[A-Za-z0-9 /_.-]+\.unity$' -or $scene -match '(^|/)\.\.(/|$)' -or
-        -not (Test-Path -LiteralPath (Join-Path $project $scene) -PathType Leaf))) { throw "Expected a scene under Assets: $scene" }
+    if (!$scene) { continue }
+    if ($scene -notmatch '^Assets/.+\.unity$' -or $scene -match '[\\|:"<>?*\p{Cc}]|(^|/)\.{1,2}(/|$)|//') {
+        throw "Expected a scene under Assets: $scene"
+    }
+    $scenePath = [IO.Path]::GetFullPath((Join-Path $project $scene))
+    if (!$scenePath.StartsWith($assetsPrefix, $pathComparison) -or !(Test-Path -LiteralPath $scenePath -PathType Leaf)) {
+        throw "Expected a scene under Assets: $scene"
+    }
 }
 if ($WeChatSdkPath -and $PlayerTarget -ne 'WeChatMiniGame') { throw '-WeChatSdkPath applies to WeChatMiniGame.' }
 if ($PlayerTarget -eq 'WeChatMiniGame' -and !$BuildScene) { throw 'WeChatMiniGame requires -BuildScene.' }

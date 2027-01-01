@@ -306,7 +306,7 @@ namespace Sample.Domain
     $externalRepoDir = Join-Path $consumerDir 'ExternalGameRepo'
     $externalPackagesDir = Join-Path $externalRepoDir 'Packages'
     [IO.Directory]::CreateDirectory($externalPackagesDir) | Out-Null
-    & $awithBin skills init --target all --root $externalRepoDir
+    & $awithBin skills init --target all --all-skills --root $externalRepoDir
     if ($LASTEXITCODE -ne 0) { throw "awith skills init failed (exit $LASTEXITCODE)." }
     foreach ($expectedSkill in @(
         '.agents/skills/awith-architecture-guardrails/SKILL.md',

@@ -1,3 +1,13 @@
+AwithGameFrame.Extensions.GameSave.SaveSlotInfo
+AwithGameFrame.Extensions.GameSave.SaveSlotInfo.Metadata.get -> AwithGameFrame.Extensions.GameSave.SaveMetadata
+AwithGameFrame.Extensions.GameSave.SaveSlotInfo.SlotIndex.get -> int
+AwithGameFrame.Extensions.GameSave.SaveSlotInfo.Status.get -> AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.SaveSlotStatus.BackupValid = 2 -> AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.SaveSlotStatus.Corrupted = 3 -> AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.SaveSlotStatus.Empty = 0 -> AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.SaveSlotStatus.PrimaryValid = 1 -> AwithGameFrame.Extensions.GameSave.SaveSlotStatus
+AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.InspectSlotsAsync(System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<AwithGameFrame.Extensions.GameSave.SaveSlotInfo>>
 AwithGameFrame.Extensions.GameSave.VersionedSaveService<T>.TryReadMetadataAsync(int slotIndex, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<AwithGameFrame.Extensions.GameSave.SaveMetadata>
 AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay
 AwithGameFrame.Extensions.Presentation.ISceneTransitionOverlay.FadeInAsync(float durationSeconds, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task

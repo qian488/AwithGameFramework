@@ -263,6 +263,79 @@ namespace AwithGameFrame.Core.Tests
         }
 
         [Test]
+        public void DispatcherWaitsForAsyncWorkWhileOtherItemsRunAndPropagatesItsFailure()
+        {
+            using var dispatcher = new MainThreadDispatcher();
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var failure = new FormatException("async operation failed");
+            int startedOn = 0;
+            var dispatched = dispatcher.InvokeTaskAsync(async () =>
+            {
+                startedOn = Environment.CurrentManagedThreadId;
+                await release.Task.ConfigureAwait(false);
+                throw failure;
+            });
+            var next = dispatcher.InvokeAsync(() => { });
+
+            Assert.That(dispatcher.RunPending(2), Is.EqualTo(2));
+            Assert.That(startedOn, Is.EqualTo(Environment.CurrentManagedThreadId));
+            Assert.That(next.IsCompletedSuccessfully, Is.True);
+            Assert.That(dispatched.IsCompleted, Is.False);
+
+            release.SetResult(true);
+            Assert.That(Assert.ThrowsAsync<FormatException>(() => dispatched.WaitAsync(TimeSpan.FromSeconds(5))), Is.SameAs(failure));
+        }
+
+        [Test]
+        public void DispatcherSkipsCancelledAsyncWorkAndWaitsForStartedWorkToObserveCancellation()
+        {
+            using var dispatcher = new MainThreadDispatcher();
+            using var queuedCancellation = new CancellationTokenSource();
+            var skipped = dispatcher.InvokeTaskAsync(() =>
+            {
+                Assert.Fail("Cancelled queued operation ran.");
+                return Task.CompletedTask;
+            }, queuedCancellation.Token);
+            queuedCancellation.Cancel();
+
+            using var activeCancellation = new CancellationTokenSource();
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var active = dispatcher.InvokeTaskAsync(() =>
+            {
+                activeCancellation.Cancel();
+                return release.Task;
+            }, activeCancellation.Token);
+            Assert.That(dispatcher.RunPending(2), Is.EqualTo(2));
+
+            Assert.That(Assert.CatchAsync<OperationCanceledException>(() => skipped.WaitAsync(TimeSpan.FromSeconds(5))).CancellationToken,
+                Is.EqualTo(queuedCancellation.Token));
+            Assert.That(active.IsCompleted, Is.False);
+            release.SetCanceled(activeCancellation.Token);
+            Assert.That(Assert.CatchAsync<OperationCanceledException>(() => active.WaitAsync(TimeSpan.FromSeconds(5))).CancellationToken,
+                Is.EqualTo(activeCancellation.Token));
+        }
+
+        [Test]
+        public void DispatcherRejectsAsyncVoidDelegatesWithoutChangingSynchronousTaskAssignment()
+        {
+            using var dispatcher = new MainThreadDispatcher();
+            Assert.That(() => dispatcher.InvokeAsync(async () => await Task.Yield()),
+                Throws.ArgumentException.With.Message.Contains("InvokeTaskAsync"));
+            Action combined = async () => await Task.Yield();
+            combined += () => { };
+            Assert.Throws<ArgumentException>(() => dispatcher.InvokeAsync(combined));
+
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            Task operation = null;
+            var dispatched = dispatcher.InvokeAsync(() => operation = release.Task);
+            Assert.That(dispatcher.RunPending(2), Is.EqualTo(1));
+            Assert.That(dispatched.IsCompletedSuccessfully, Is.True);
+            Assert.That(operation, Is.SameAs(release.Task));
+            Assert.That(operation.IsCompleted, Is.False);
+            release.SetResult(true);
+        }
+
+        [Test]
         public void DispatcherDoesNotRunNewWorkAfterCallbackCancelsOldQueue()
         {
             using var dispatcher = new MainThreadDispatcher();

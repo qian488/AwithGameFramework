@@ -152,8 +152,7 @@ namespace AwithGameFrame.FeatureTemplate.Application
         public Task SubmitCommandAsync(FeatureCommand command, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            recorded.Add(command);
-            service.SetEnabled(command.SetEnabled);
+            service.SetEnabled(command.SetEnabled, () => recorded.Add(command));
             return Task.CompletedTask;
         }
 

@@ -7,6 +7,7 @@
   ],
   "entryPoints": [
     "src/AwithGameFrame.Core/Runtime/Hosting/GameHost.cs",
+    "src/AwithGameFrame.Core/Runtime/Hosting/MainThreadDispatcher.cs",
     "src/AwithGameFrame.Core/Runtime/Replay/DeterministicReplay.cs"
   ],
   "readme": "src/AwithGameFrame.Core/README.md",

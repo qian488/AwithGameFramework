@@ -14,15 +14,23 @@
 
 ## 独立安装
 
-在目标 Unity 工程的 `Packages/manifest.json` 中添加：
+在游戏仓库根目录运行。以下示例假设框架源码在相邻目录，Unity 工程已创建。
+
+```powershell
+dotnet run --project ../AwithGameFramework/tools/AwithCli/AwithGameFrame.Cli.csproj -- upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
+```
+
+有已发布的 Git 标签时，可在 Unity 的 `Packages/manifest.json` 中使用该标签。
 
 ```json
 {
   "dependencies": {
-    "com.awithgameframe.unity.verification": "https://github.com/qian488/AwithGameFramework.git?path=/adapters/unity-verification#v0.2.0"
+    "com.awithgameframe.unity.verification": "https://github.com/qian488/AwithGameFramework.git?path=/adapters/unity-verification#<已发布标签>"
   }
 }
 ```
+
+使用 CLI 检查远端标签的步骤见 [外部接入与发行指南](../../docs/getting-started/external-adoption.md#发布与-ci-期固定-git-tag)。
 
 ## 独立验证
 

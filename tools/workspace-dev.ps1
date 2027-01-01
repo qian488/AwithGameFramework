@@ -6,9 +6,9 @@ function Invoke-WorkspaceDev($game) {
     $reportPath = Join-Path $runRoot 'dev-report.json'
     $client = Join-Path $gameRoot $(if ($game.engine -eq 'unity') { 'client/Unity' } else { 'client/Godot' })
     $clientOutput = Join-Path $client $(if ($game.engine -eq 'unity') { 'Packages/com.awithgameframe.workspace' } else { 'Framework' })
-    $serverAssembly = Join-Path $runRoot "server/$Name.Server.dll"
+    $hasServer = [bool]$game.serverProject
     $phases = [ordered]@{}
-    foreach ($id in @('workspace-lock', 'config', 'protocol', 'build', 'sync', 'editor-diagnostics', 'tests', 'server-smoke', 'player-smoke')) {
+    foreach ($id in @('workspace-lock', 'client-preflight', 'config', 'protocol', 'build', 'sync', 'editor-diagnostics', 'tests', 'server-smoke', 'player-smoke')) {
         $phases[$id] = [ordered]@{ id = $id; status = 'not-run'; log = $null; commands = @(); reason = $null }
     }
     $report = [ordered]@{
@@ -59,6 +59,16 @@ function Invoke-WorkspaceDev($game) {
     try {
         $workspaceLock = Enter-WorkspaceBuildLock
         $phases['workspace-lock'].status = 'passed'
+        $clientScript = Join-Path $PSScriptRoot 'workspace-client.ps1'
+        $hasClient = Test-Path -LiteralPath $client
+        if ($hasClient) {
+            $phases['client-preflight'].commands = @(@{ executable = 'tools/workspace-client.ps1'; arguments = @(
+                '-RepositoryRoot', $repositoryRoot, '-GameRoot', $gameRoot, '-Configuration', $Configuration, '-Preflight') })
+            Invoke-DevPhase 'client-preflight' 'Follow the project or package diagnostic, then rerun dev.' {
+                & $clientScript -RepositoryRoot $repositoryRoot -GameRoot $gameRoot -Configuration $Configuration -Preflight
+            }
+        }
+        else { Skip-DevPhase 'client-preflight' 'No client project exists.' }
         [Environment]::SetEnvironmentVariable('AwithDevBuildRoot', (Join-Path $runRoot 'msbuild'), 'Process')
         try {
             $report.sourceCommit = Get-BuildIdentityGitValue $repositoryRoot @('rev-parse', 'HEAD')
@@ -86,29 +96,31 @@ function Invoke-WorkspaceDev($game) {
                     $report.changedPaths = @(& git -C $repositoryRoot -c core.quotePath=false status --porcelain)
                     $report.sourceDirty = if ($LASTEXITCODE -eq 0) { $report.changedPaths.Count -gt 0 } else { $null }
                 }
-                $report.sourceFingerprint = Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer
+                $report.sourceFingerprint = Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer:$hasServer
                 if ($game.engine -eq 'unity') { $report.engineVersion = Get-BuildIdentityUnityVersion $client }
                 Invoke-GameBuild $game $runRoot $phases['build']
-                if ((Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer) -ne $report.sourceFingerprint -or
+                if ((Get-BuildIdentityFingerprint $repositoryRoot $gameRoot -IncludeServer:$hasServer) -ne $report.sourceFingerprint -or
                     (Get-BuildIdentityGitValue $repositoryRoot @('rev-parse', 'HEAD')) -ne $report.sourceCommit) {
                     throw 'Build inputs changed during compilation. Run dev again.'
                 }
                 $report.buildManifest = Join-Path $runRoot 'portable/build.json'
-                $report.serverAssembly = $serverAssembly
-                $serverRoot = Split-Path -Parent $serverAssembly
-                $report.serverFiles = @(Get-ChildItem -LiteralPath $serverRoot -Recurse -File | Where-Object { $_.Extension -in @('.dll', '.pdb') } |
-                    Sort-Object FullName | ForEach-Object {
-                        @{ path = $_.FullName.Substring($serverRoot.Length + 1).Replace('\', '/')
-                           sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
-                    })
+                if ($hasServer) {
+                    $serverRoot = Join-Path $runRoot 'server'
+                    $report.serverAssembly = Join-Path $serverRoot "$Name.Server.dll"
+                    $report.serverFiles = @(Get-ChildItem -LiteralPath $serverRoot -Recurse -File | Where-Object { $_.Extension -in @('.dll', '.pdb') } |
+                        Sort-Object FullName | ForEach-Object {
+                            @{ path = $_.FullName.Substring($serverRoot.Length + 1).Replace('\', '/')
+                               sha256 = (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() }
+                        })
+                }
             }
 
-            if (Test-Path -LiteralPath $client -PathType Container) {
+            if ($hasClient) {
                 $syncArgs = @('-RepositoryRoot', $repositoryRoot, '-GameRoot', $gameRoot, '-Configuration', $Configuration, '-BuildRoot', $runRoot)
                 $phases['sync'].commands = @(@{ executable = 'tools/workspace-client.ps1'; arguments = $syncArgs })
                 Invoke-DevPhase 'sync' 'Inspect the sync log. Close any process holding the generated client files, then rerun dev.' {
                     try {
-                        & (Join-Path $PSScriptRoot 'workspace-client.ps1') -RepositoryRoot $repositoryRoot -GameRoot $gameRoot -Configuration $Configuration -BuildRoot $runRoot
+                        & $clientScript -RepositoryRoot $repositoryRoot -GameRoot $gameRoot -Configuration $Configuration -BuildRoot $runRoot
                         $manifest = Join-Path $runRoot 'client-sync.json'
                         Copy-Item -LiteralPath (Join-Path $clientOutput '.awith-workspace.json') -Destination $manifest
                         $report.syncManifest = $manifest
@@ -125,6 +137,7 @@ function Invoke-WorkspaceDev($game) {
                 else {
                     $editorArgs = @{ Name = $Name; Engine = $game.engine; ProjectPath = $client; OutputDirectory = $runRoot }
                     if ($EditorPath) { $editorArgs.EditorPath = $EditorPath }
+                    if ($SkipClientStartup) { $editorArgs.SkipClientStartup = $true }
                     $phases['editor-diagnostics'].commands = @(@{ executable = 'tools/workspace-dev-editor.ps1'; arguments = $editorArgs })
                     Invoke-DevPhase 'editor-diagnostics' 'Follow the editor report and compiler source location. Set the editor path to verify a closed project.' {
                         try { & (Join-Path $PSScriptRoot 'workspace-dev-editor.ps1') @editorArgs }
@@ -150,7 +163,9 @@ function Invoke-WorkspaceDev($game) {
 
         if ($SkipTests) { Skip-DevPhase 'tests' 'SkipTests was requested.' }
         else {
-            $testProjects = @(foreach ($area in @('tests', 'server')) {
+            $testAreas = @('tests')
+            if ($hasServer) { $testAreas += 'server' }
+            $testProjects = @(foreach ($area in $testAreas) {
                 $directory = Join-Path $gameRoot $area
                 if (Test-Path -LiteralPath $directory -PathType Container) {
                     Get-ChildItem -LiteralPath $directory -File -Filter '*.Tests.csproj' -Recurse |
@@ -178,8 +193,9 @@ function Invoke-WorkspaceDev($game) {
             }
         }
 
-        if ($RunServerSmoke) {
-            $serverArgs = @{ Name = $Name; ServerAssembly = $serverAssembly; OutputDirectory = $runRoot }
+        if (!$hasServer) { Skip-DevPhase 'server-smoke' 'This workspace has no server project.' }
+        elseif ($RunServerSmoke) {
+            $serverArgs = @{ Name = $Name; ServerAssembly = $report.serverAssembly; OutputDirectory = $runRoot }
             if ($ServerConfig) { $serverArgs.ServerConfig = [IO.Path]::GetFullPath($ServerConfig) }
             if ($RunForSeconds) { $serverArgs.RunForSeconds = $RunForSeconds }
             $phases['server-smoke'].commands = @(@{ executable = 'tools/workspace-dev-server.ps1'; arguments = $serverArgs })

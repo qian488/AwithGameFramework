@@ -6,9 +6,11 @@ function Get-BuildIdentityGitValue([string]$RepositoryRoot, [string[]]$Arguments
 
 function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot, [switch]$IncludeServer) {
     $files = New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
-    $extensions = @('.cs', '.csproj', '.props', '.targets', '.json', '.csv', '.xlsx', '.proto', '.yaml', '.binpb', '.lock', '.ps1')
+    $extensions = @('.cs', '.csproj', '.props', '.targets', '.json', '.csv', '.xlsx', '.proto', '.yaml', '.binpb', '.lock', '.ps1',
+        '.editorconfig', '.globalconfig')
     $roots = @(
         (Join-Path $RepositoryRoot 'src'),
+        (Join-Path $RepositoryRoot 'tools/Analyzers'),
         (Join-Path $RepositoryRoot 'tools/ConfigGen'),
         (Join-Path $GameRoot 'src'),
         (Join-Path $GameRoot 'configuration'),
@@ -26,8 +28,11 @@ function Get-BuildIdentityFiles([string]$RepositoryRoot, [string]$GameRoot, [swi
         }
     }
     foreach ($path in @(
+        (Join-Path $RepositoryRoot '.editorconfig'),
         (Join-Path $RepositoryRoot 'Directory.Build.props'),
         (Join-Path $RepositoryRoot 'Directory.Build.targets'),
+        (Join-Path $RepositoryRoot 'games/Directory.Build.props'),
+        (Join-Path $RepositoryRoot 'tools/Directory.Build.props'),
         (Join-Path $RepositoryRoot 'global.json'),
         (Join-Path $RepositoryRoot 'tools/game.ps1'),
         (Join-Path $RepositoryRoot 'tools/workspace-client.ps1'),

@@ -4,7 +4,8 @@ param(
     [Parameter(Mandatory = $true)][ValidateSet('unity', 'godot')][string]$Engine,
     [Parameter(Mandatory = $true)][string]$ProjectPath,
     [Parameter(Mandatory = $true)][string]$OutputDirectory,
-    [string]$EditorPath
+    [string]$EditorPath,
+    [switch]$SkipClientStartup
 )
 
 $ErrorActionPreference = 'Stop'
@@ -170,7 +171,7 @@ function Invoke-WorkspaceGodot {
     if ($build.timedOut -or $build.exitCode -ne 0) { throw "Godot C# build failed. See $($build.logPath) and $($build.errorLogPath)" }
 
     if (!$EditorPath) {
-        $report.native = [ordered]@{ status = 'skipped'; reason = 'Set -EditorPath or AWITH_GODOT_EDITOR to check startup.' }
+        $report.native = [ordered]@{ status = 'skipped'; reason = 'Set -EditorPath or AWITH_GODOT_EDITOR to verify with the native editor.' }
         $report.status = 'passed'
         return
     }
@@ -184,19 +185,28 @@ function Invoke-WorkspaceGodot {
     if ($import.timedOut -or $import.exitCode -ne 0 -or (Select-String -LiteralPath @($import.logPath, $import.errorLogPath) -Pattern $errors -Quiet)) {
         throw "Godot import failed. See $($import.logPath) and $($import.errorLogPath)"
     }
-    $startup = Run-WorkspaceProcess $EditorPath @('--headless', '--path', $projectArgument, '--quit-after', '90') 'godot-startup' 30
-    $report.native.startup = $startup
-    if ($startup.timedOut -or $startup.exitCode -ne 0 -or (Select-String -LiteralPath @($startup.logPath, $startup.errorLogPath) -Pattern $errors -Quiet)) {
-        throw "Godot startup failed. See $($startup.logPath) and $($startup.errorLogPath)"
+    $versionLog = $import.logPath
+    $nativeStatus = 'imported'
+    if ($SkipClientStartup) {
+        $report.native.startup = [ordered]@{ status = 'skipped'; reason = 'SkipClientStartup was requested.' }
+    } else {
+        $startup = Run-WorkspaceProcess $EditorPath @('--headless', '--path', $projectArgument, '--quit-after', '90') 'godot-startup' 30
+        $report.native.startup = $startup
+        if ($startup.timedOut -or $startup.exitCode -ne 0 -or (Select-String -LiteralPath @($startup.logPath, $startup.errorLogPath) -Pattern $errors -Quiet)) {
+            throw "Godot startup failed. See $($startup.logPath) and $($startup.errorLogPath)"
+        }
+        $versionLog = $startup.logPath
+        $nativeStatus = 'passed'
     }
-    $versionLine = Select-String -LiteralPath $startup.logPath -Pattern '^Godot Engine v([^\s]+)' | Select-Object -First 1
-    if (!$versionLine) { throw "Godot runtime version was not observed. See $($startup.logPath)" }
+    $versionLine = Select-String -LiteralPath $versionLog -Pattern '^Godot Engine v([^\s]+)' | Select-Object -First 1
+    if (!$versionLine) { throw "Godot runtime version was not observed. See $versionLog" }
     $report.version = $versionLine.Matches[0].Groups[1].Value
-    $report.native.status = 'passed'
+    $report.native.status = $nativeStatus
     $report.status = 'passed'
 }
 
 try {
+    if ($SkipClientStartup -and $Engine -ne 'godot') { throw '-SkipClientStartup applies to Godot editor diagnostics.' }
     if (!(Test-Path -LiteralPath $projectFullPath -PathType Container)) { throw "Project directory missing: $projectFullPath" }
     Assert-UnityVerificationChild $projectFullPath ([IO.Path]::GetDirectoryName($projectFullPath))
     if (!$EditorPath) { $EditorPath = if ($Engine -eq 'unity') { $env:AWITH_UNITY_EDITOR } else { $env:AWITH_GODOT_EDITOR } }

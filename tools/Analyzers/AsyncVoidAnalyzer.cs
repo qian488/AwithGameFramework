@@ -4,6 +4,7 @@ using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
 using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Operations;
 
 namespace AwithGameFrame.Analyzers
 {
@@ -21,6 +22,7 @@ namespace AwithGameFrame.Analyzers
 
             context.RegisterSyntaxNodeAction(AnalyzeMethod, SyntaxKind.MethodDeclaration);
             context.RegisterSyntaxNodeAction(AnalyzeLocalFunction, SyntaxKind.LocalFunctionStatement);
+            context.RegisterOperationAction(AnalyzeDispatcherCallback, OperationKind.AnonymousFunction);
         }
 
         private static void AnalyzeMethod(SyntaxNodeAnalysisContext context)
@@ -54,6 +56,25 @@ namespace AwithGameFrame.Analyzers
                 if (token.IsKind(SyntaxKind.AsyncKeyword)) return true;
             }
             return false;
+        }
+
+        private static void AnalyzeDispatcherCallback(OperationAnalysisContext context)
+        {
+            var callback = (IAnonymousFunctionOperation)context.Operation;
+            if (!callback.Symbol.IsAsync || !callback.Symbol.ReturnsVoid) return;
+
+            var parent = callback.Parent;
+            while (parent is IDelegateCreationOperation or IConversionOperation or IParenthesizedOperation)
+                parent = parent.Parent;
+            if (parent is not IArgumentOperation { Parent: IInvocationOperation call } ||
+                call.TargetMethod.Name != "InvokeAsync" ||
+                call.TargetMethod.ContainingType.ToDisplayString() != "AwithGameFrame.Core.Hosting.MainThreadDispatcher") return;
+
+            var function = (AnonymousFunctionExpressionSyntax)callback.Syntax;
+            context.ReportDiagnostic(Diagnostic.Create(
+                DiagnosticDescriptors.AvoidAsyncVoid,
+                function.AsyncKeyword.GetLocation(),
+                "The dispatcher callback"));
         }
 
         private static bool IsVoidReturn(TypeSyntax returnType)

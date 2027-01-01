@@ -11,7 +11,7 @@
 | 组合页面流程与返回历史 | `NavigationStack` | 下文导航 |
 | 读取输入、维护动作和上下文 | `InputService` / `InputModule` | [输入](Runtime/Input/README.md) |
 | 管理播放、音量、并发和资源 | `AudioService` / `AudioModule` | [音频](Runtime/Audio/README.md) |
-| 原子保存进度、恢复备份和逐版迁移 | `VersionedSaveService<T>` | 下文版本化存档 |
+| 查看存档槽、原子保存进度、恢复备份和逐版迁移 | `VersionedSaveService<T>` | 下文版本化存档 |
 | 评估 PvP 机器人难度梯度与席位公平性 | `PvpLadderEvaluator` | 固定种子循环赛、先手互换、Elo 评级与门禁报告 |
 | 分析流派胜率平衡、多样性与道具胜率增量 | `BalanceTelemetryAnalyzer` | 构筑/阵营胜率差、香农多样性指数与道具/遗物 Win-Rate Delta |
 
@@ -79,6 +79,8 @@ await navigation.StopAsync();
 
 ## 版本化存档
 
+读档菜单使用 `await saves.InspectSlotsAsync(cancellationToken)`。它按槽位顺序返回 `Empty`、`PrimaryValid`、`BackupValid` 或 `Corrupted`，以及可读取的原始元信息。有坏档时仍会检查其余槽位。检查只验证封装并读取元信息，保留文件和结构版本，也不会运行迁移或反序列化游戏数据。`PrimaryValid` 和 `BackupValid` 表示封装通过校验，应用可以用 `Metadata.SchemaVersion` 展示存档版本。玩家选择打开存档时调用 `LoadAsync()`，此时才检查兼容性和读取数据。只查某个槽位的元信息可用 `TryReadMetadataAsync()`，空槽和损坏槽均返回 `null`。
+
 ```csharp
 using AwithGameFrame.Extensions.GameSave;
 using AwithGameFrame.Foundation.DataPersistence;
@@ -91,7 +93,7 @@ if (loaded.Status == SaveLoadStatus.NotFound) { /* 明确创建新游戏 */ }
 else { player.Level = loaded.Data.Level; }
 ```
 
-宿主提供 `saveDirectory`，可以为每个玩家或测试创建独立实例。槽位从 0 开始，默认上限 20；`ListSlotsAsync` 验证、恢复和迁移所有占用槽位，再返回元信息；`DeleteAsync` 删除主档和备份。列表不是多槽事务快照。数据 DTO 只使用普通 C# 字段/属性；序列化器由调用方显式选择，重新打开时使用相同编码，服务不会推断或切换编码。
+宿主提供 `saveDirectory`，可以为每个玩家或测试创建独立实例。槽位从 0 开始，默认上限 20。需要主动验证、恢复和迁移所有占用槽位时使用 `ListSlotsAsync()`，遇到不可恢复的槽位会抛出异常，此前成功处理的槽位已经提交。`DeleteAsync()` 删除主档和备份。两种列表入口都逐槽读取。数据 DTO 只使用普通 C# 字段或属性，重新打开时使用相同的序列化器编码。
 
 每槽是一个 `slot-N.save`：`AWGS` 签名、封装版本、结构版本、槽号、UTC 保存 ticks、描述、数据长度与序列化字节，最后附上整个前文的 SHA-256。数据和元信息一起写入同目录临时文件，刷新后以 `File.Replace` 提交；第一次保存使用移动。覆盖提交保留 `.save.bak` 上一版，替换失败不先删除主档。不支持原子替换的文件系统会抛出 IO 异常，不降级成删除后重写。
 

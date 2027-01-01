@@ -8,7 +8,7 @@
 | --- | --- | --- | --- |
 | `AWITH001` | Error | `*.Domain` 程序集或 `.editorconfig` 配置 `awith_architecture_layer = domain` | 禁止 Domain 引用 Unity/Godot/UniTask、`System.IO`、`System.Net`、`System.Diagnostics.Process`、`System.Environment` 与 `Microsoft.AspNetCore` |
 | `AWITH002` | Error | `*.Application` 程序集或 `.editorconfig` 配置 `awith_architecture_layer = application` / `portable` | 禁止 Application/通用层引用 Unity/Godot/UniTask 与 `Microsoft.AspNetCore` |
-| `AWITH003` | Warning | 全部项目 | 禁止 `async void` 方法与局部函数，避免宿主生命周期与异常处理逃逸 |
+| `AWITH003` | Warning | 全部项目 | 提示 `async void` 方法、局部函数及传给 `MainThreadDispatcher.InvokeAsync` 的异步回调。调度异步任务时使用 `InvokeTaskAsync`，以等待完成和观察异常 |
 | `AWITH004` | Warning | Domain 层 | 提示避免 `DateTime.Now`/`UtcNow`、`DateTimeOffset.Now`/`UtcNow`、无参 `new Random()`/`Random.Shared` 与 `Guid.NewGuid()`，保持确定性回放与可单测性 |
 
 ## 安装与配置

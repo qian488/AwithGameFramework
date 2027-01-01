@@ -6,6 +6,7 @@
     "src/AwithGameFrame.Gameplay/Runtime"
   ],
   "entryPoints": [
+    "src/AwithGameFrame.Gameplay/Runtime/GameSave/VersionedSaveService.cs",
     "src/AwithGameFrame.Gameplay/Runtime/Settings/UserSettingsRules.cs",
     "src/AwithGameFrame.Gameplay/Runtime/Settings/UserSettingsService.cs",
     "src/AwithGameFrame.Gameplay/Runtime/Presentation/ViewService.cs"

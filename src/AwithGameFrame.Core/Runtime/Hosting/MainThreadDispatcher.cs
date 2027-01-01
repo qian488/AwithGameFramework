@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -14,6 +15,7 @@ namespace AwithGameFrame.Core.Hosting
             public CancellationToken Token;
             public CancellationTokenRegistration Registration;
             public bool Cleanup;
+            public bool CancelBeforeStartOnly;
             public long Sequence;
             public readonly TaskCompletionSource<bool> Completion = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
         }
@@ -37,18 +39,44 @@ namespace AwithGameFrame.Core.Hosting
         /// <summary>Number of queued work items currently awaiting execution.</summary>
         public int PendingCount { get { lock (_sync) return _queue.Count; } }
 
-        /// <summary>Queues an action to execute on the owner thread when pumped.</summary>
+        /// <summary>Queues a synchronous action to execute on the owner thread when pumped. Use <see cref="InvokeTaskAsync"/> for asynchronous operations.</summary>
         public Task InvokeAsync(Action action, CancellationToken cancellationToken = default)
-            => Enqueue(action, false, cancellationToken);
+        {
+            if (action == null) throw new ArgumentNullException(nameof(action));
+            foreach (Delegate callback in action.GetInvocationList())
+            {
+                if (callback.Method.IsDefined(typeof(AsyncStateMachineAttribute), inherit: false))
+                    throw new ArgumentException("InvokeAsync requires a synchronous action. Use InvokeTaskAsync for an async callback.", nameof(action));
+            }
+            return Enqueue(action, false, cancellationToken);
+        }
+
+        /// <summary>
+        /// Queues the start of an asynchronous operation on the owner thread and returns a task for its completion.
+        /// The token cancels work before it starts. After it starts, cancellation is cooperative inside the operation.
+        /// </summary>
+        public Task InvokeTaskAsync(Func<Task> operation, CancellationToken cancellationToken = default)
+        {
+            if (operation == null) throw new ArgumentNullException(nameof(operation));
+            return DispatchOperationAsync().Unwrap();
+
+            async Task<Task> DispatchOperationAsync()
+            {
+                Task task = null;
+                await Enqueue(() => task = operation() ?? throw new InvalidOperationException("The dispatched operation returned a null Task."),
+                    false, cancellationToken, cancelBeforeStartOnly: true).ConfigureAwait(false);
+                return task;
+            }
+        }
 
         // Cleanup must survive session cancellation and a full application queue, or native resources can leak.
         internal Task InvokeCleanupAsync(Action action) => Enqueue(action, true, CancellationToken.None);
 
-        private Task Enqueue(Action action, bool cleanup, CancellationToken cancellationToken)
+        private Task Enqueue(Action action, bool cleanup, CancellationToken cancellationToken, bool cancelBeforeStartOnly = false)
         {
             if (action == null) throw new ArgumentNullException(nameof(action));
             if (cancellationToken.IsCancellationRequested) return Task.FromCanceled(cancellationToken);
-            var work = new Work { Action = action, Token = cancellationToken, Cleanup = cleanup };
+            var work = new Work { Action = action, Token = cancellationToken, Cleanup = cleanup, CancelBeforeStartOnly = cancelBeforeStartOnly };
             lock (_sync)
             {
                 if (_closed) return Task.FromException(new ObjectDisposedException(nameof(MainThreadDispatcher)));
@@ -80,6 +108,7 @@ namespace AwithGameFrame.Core.Hosting
                 }
                 try
                 {
+                    if (work.CancelBeforeStartOnly) work.Registration.Dispose();
                     if (!work.Completion.Task.IsCompleted)
                     {
                         work.Token.ThrowIfCancellationRequested();
@@ -89,7 +118,7 @@ namespace AwithGameFrame.Core.Hosting
                 }
                 catch (OperationCanceledException ex) { work.Completion.TrySetCanceled(ex.CancellationToken); }
                 catch (Exception ex) { work.Completion.TrySetException(ex); }
-                finally { work.Registration.Dispose(); }
+                finally { if (!work.CancelBeforeStartOnly) work.Registration.Dispose(); }
                 processed++;
             }
             return processed;

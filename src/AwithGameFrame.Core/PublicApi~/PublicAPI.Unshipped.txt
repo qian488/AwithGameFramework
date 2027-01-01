@@ -1,3 +1,4 @@
+AwithGameFrame.Core.Hosting.MainThreadDispatcher.InvokeTaskAsync(System.Func<System.Threading.Tasks.Task> operation, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task
 AwithGameFrame.Core.Replay.DeterministicTickVerifier.FirstDivergence.get -> AwithGameFrame.Core.Replay.ReplayDivergence
 AwithGameFrame.Core.Replay.ReplayLog<TFrame>.DroppedCount.get -> int
 AwithGameFrame.Core.Replay.ReplayLog<TFrame>.IsTruncated.get -> bool

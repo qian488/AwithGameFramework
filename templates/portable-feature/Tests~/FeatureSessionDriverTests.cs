@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using System.Threading.Tasks;
 using AwithGameFrame.FeatureTemplate.Application;
 using AwithGameFrame.FeatureTemplate.Domain;
@@ -10,6 +11,34 @@ namespace AwithGameFrame.FeatureTemplate.Tests
     [TestFixture]
     public sealed class FeatureSessionDriverTests
     {
+        [Test]
+        public async Task LocalRecordingKeepsAcceptedCommandsWhenNotificationRejectsReentryAndThrows()
+        {
+            var initial = new FeatureState { IsEnabled = false };
+            var local = new LocalSimulationFeatureSessionDriver(initial);
+            var enable = new FeatureCommand(1, true);
+            var disable = new FeatureCommand(2, false);
+            var repeatedEnable = new FeatureCommand(3, true);
+            var failure = new InvalidOperationException("Listener failed.");
+            local.StatePublished += _ =>
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(() => local.SubmitCommandAsync(disable));
+                throw failure;
+            };
+
+            Assert.That(Assert.ThrowsAsync<InvalidOperationException>(() => local.SubmitCommandAsync(enable)), Is.SameAs(failure));
+            Assert.ThrowsAsync<OperationCanceledException>(() =>
+                local.SubmitCommandAsync(disable, new CancellationToken(canceled: true)));
+            await local.SubmitCommandAsync(repeatedEnable);
+
+            Assert.That(local.RecordedCommands, Is.EqualTo(new[] { enable, repeatedEnable }));
+            var replay = new ReplayFeatureSessionDriver(initial, local.RecordedCommands);
+            Assert.That(replay.StepNext(), Is.True);
+            Assert.That(replay.StepNext(), Is.True);
+            Assert.That(replay.StepNext(), Is.False);
+            Assert.That(replay.CurrentState.IsEnabled, Is.EqualTo(local.CurrentState.IsEnabled).And.True);
+        }
+
         [Test]
         public async Task OnlineLocalAndReplayDriversProduceIdenticalDeterministicStates()
         {

@@ -22,7 +22,9 @@ Unity 需要的代码集中在本包，通用能力来自 src 下的 Core、Data
 
 新应用继承 `AwithGameFrame.Unity.Hosting.GameHostBehaviour`，覆写 `ConfigureHost(GameHost)` 注册模块，在 `OnStartedAsync()` 启动应用操作。每个组件拥有独立 `GameHost`，使用秒数驱动 Tick。启动、暂停和停止时持续处理主线程调度。停止一个会话后创建新的宿主。
 
-切走宿主所属场景或销毁组件前先 `await ShutdownAsync()`。正常应用退出会等待清理；`OnDestroy` 只能尽力清理，不能替代显式等待。
+从外部切走宿主所属场景或销毁组件前，先 `await ShutdownAsync()`。关闭先取消 Unity 适配层的 `ShutdownToken`，等 `OnStartedAsync()` 收尾后再停止宿主模块。`OnStartedAsync()` 中需要在关闭请求后退出的等待应使用 `ShutdownToken`。`Host.Context.LifetimeToken` 在宿主模块开始停止时才会取消。正常应用退出会等待清理，`OnDestroy` 只提供尽力清理。
+
+`OnStartedAsync()` 内主动停止宿主时，使用 `await ShutdownFromStartupAsync()`。在调用前收尾需要宿主服务或原生资源的操作。这个入口会停止宿主模块，调用返回后启动回调可做独立的收尾，然后结束。外部调用的 `ShutdownAsync()` 仍会等启动回调结束。
 
 `UnityResourceLoader` 可接到通用 `ResourceStore`，使用宿主 Dispatcher 执行原生加载与释放。请求按 key/type 合并，作用域归还全部租约后释放；Unity 的原生 Resources 请求不能取消。非 Prefab 资产释放调用 `UnloadAsset`，Prefab 由宿主选择 `UnloadUnusedAssets` 时回收。直接 `Resources.Load` 的外部引用不在所有权记录中，应统一加载入口。
 

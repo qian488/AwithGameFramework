@@ -29,12 +29,12 @@ namespace AwithGameFrame.Analyzers
 
         public static readonly DiagnosticDescriptor AvoidAsyncVoid = new DiagnosticDescriptor(
             id: AvoidAsyncVoidId,
-            title: "Avoid async void methods in game runtime and application code",
-            messageFormat: "Method '{0}' uses 'async void'; return Task or route through a host dispatcher to avoid unobserved exceptions",
+            title: "Avoid async void in game runtime and application code",
+            messageFormat: "{0} uses 'async void', so return Task or use InvokeTaskAsync on MainThreadDispatcher to observe completion",
             category: "AwithReliability",
             defaultSeverity: DiagnosticSeverity.Warning,
             isEnabledByDefault: true,
-            description: "Async void methods bypass caller exception handling and lifecycle cancellation, causing silent failures or process crashes in Unity, Godot, and headless hosts.");
+            description: "Async void methods and callbacks bypass caller exception handling and lifecycle cancellation, causing silent failures or process crashes in Unity, Godot, and headless hosts.");
 
         public static readonly DiagnosticDescriptor DomainNonDeterministicApi = new DiagnosticDescriptor(
             id: DomainNonDeterministicApiId,

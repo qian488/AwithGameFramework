@@ -5,6 +5,8 @@ param(
     [string]$Command,
     [Parameter(Mandatory = $true)][string]$Name,
     [ValidateSet('unity', 'godot')][string]$Engine,
+    [switch]$ClientOnly,
+    [switch]$CreateClient,
     [string]$Module,
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [ValidateRange(0, 86400)][double]$RunForSeconds = 0,
@@ -16,6 +18,7 @@ param(
     [string]$PlayerPath,
     [switch]$GenerateConfiguration,
     [switch]$SkipEditor,
+    [switch]$SkipClientStartup,
     [switch]$SkipTests,
     [switch]$RunServerSmoke,
     [switch]$Check,
@@ -91,10 +94,14 @@ function Invoke-DotNet([string[]]$Arguments) {
 
 function Show-Paths($Game) {
     $engineDirectory = if ($Game.engine -eq 'unity') { 'Unity' } else { 'Godot' }
+    $clientPath = Join-Path $gameRoot "client/$engineDirectory"
     Write-Host "Game source: $gameRoot/src"
-    Write-Host "Server:      $gameRoot/server"
-    Write-Host "Create your $engineDirectory project at: $gameRoot/client/$engineDirectory"
-    Write-Host 'The tool does not create an engine project. Install Spine/TMP and other engine packages there yourself.'
+    if ($Game.serverProject) { Write-Host "Server:      $gameRoot/server" }
+    if (Test-Path -LiteralPath $clientPath -PathType Container) {
+        Write-Host "Client:      $clientPath"
+    } else {
+        Write-Host "Create your $engineDirectory project at: $clientPath"
+    }
     Write-Host "Build output: $repositoryRoot/artifacts/games/$Name/$Configuration"
 }
 
@@ -102,12 +109,18 @@ function Read-Game {
     $path = Join-Path $gameRoot 'game.json'
     if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { throw "Game not found: $path. Use game.ps1 new first." }
     $game = [IO.File]::ReadAllText($path) | ConvertFrom-Json
+    $server = $game.PSObject.Properties['serverProject']
     if ($game.schemaVersion -ne 1 -or $game.name -cne $Name -or $game.engine -cnotin @('unity','godot') -or
         $game.applicationProject -cne "src/$Name.Application/$Name.Application.csproj" -or
-        $game.serverProject -cne "server/$Name.Server/$Name.Server.csproj") {
+        ($server -and ($server.Value -isnot [string] -or $server.Value -cne "server/$Name.Server/$Name.Server.csproj"))) {
         throw "Invalid game.json; workspace name, engine or project paths do not match the supported layout: $path"
     }
+    if (!$server) { $game | Add-Member -NotePropertyName serverProject -NotePropertyValue $null }
     return $game
+}
+
+function Assert-GameServer($Game, [string]$Operation) {
+    if (!$Game.serverProject) { throw "Cannot $Operation for '$Name'. This workspace has no serverProject in game.json." }
 }
 
 function Get-ConfigurationCopyPath([string]$Relative, [string]$Prefix) {
@@ -398,7 +411,12 @@ function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
     Assert-PortableProjects $applicationPath
     $outputRoot = Join-Path $repositoryRoot "artifacts/games/$Name/$Configuration"
     if ($DevRoot) { $outputRoot = $DevRoot }
-    $serverProject = Join-Path $gameRoot $game.serverProject
+    $serverArguments = @()
+    if ($game.serverProject) {
+        $serverProject = Join-Path $gameRoot $game.serverProject
+        Assert-NoReparsePoint $serverProject
+        $serverArguments = @('build', $serverProject, '--configuration', $Configuration, '--nologo')
+    }
     $stage = Join-Path $outputRoot ('portable-stage-' + [Guid]::NewGuid().ToString('N'))
     $portable = Join-Path $outputRoot 'portable'
     Assert-NoReparsePoint $outputRoot
@@ -415,13 +433,14 @@ function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
         }
         $appArguments = @('build', $applicationPath, '--configuration', $Configuration,
             '--nologo', '-p:CopyLocalLockFileAssemblies=true')
-        $serverArguments = @('build', $serverProject, '--configuration', $Configuration, '--nologo')
         if ($DevRoot) {
             $isolatedBuild = "-p:AwithDevBuildRoot=$DevRoot/msbuild"
             $appArguments += @($isolatedBuild, '-p:UseSharedCompilation=false')
-            $serverArguments += @($isolatedBuild, '-p:UseSharedCompilation=false', '--output', (Join-Path $DevRoot 'server'))
-            $BuildPhase.commands = @(@{ executable = 'dotnet'; arguments = $appArguments }, @{ executable = 'dotnet'; arguments = $serverArguments })
-            Assert-NoReparsePoint $serverProject
+            $BuildPhase.commands = @(@{ executable = 'dotnet'; arguments = $appArguments })
+            if ($serverArguments.Count) {
+                $serverArguments += @($isolatedBuild, '-p:UseSharedCompilation=false', '--output', (Join-Path $DevRoot 'server'))
+                $BuildPhase.commands += @{ executable = 'dotnet'; arguments = $serverArguments }
+            }
         }
         Invoke-DotNet $appArguments
         if (-not (Test-Path -LiteralPath $appBinRoot -PathType Container)) {
@@ -430,7 +449,7 @@ function Invoke-GameBuild($game, [string]$DevRoot, $BuildPhase) {
         Get-ChildItem -LiteralPath $appBinRoot -Force | ForEach-Object {
             Copy-Item -LiteralPath $_.FullName -Destination $stage -Recurse -Force
         }
-        Invoke-DotNet $serverArguments
+        if ($serverArguments.Count) { Invoke-DotNet $serverArguments }
         if (@(Get-ChildItem -LiteralPath $stage -Directory -Force).Count -gt 0) {
             throw 'Client distribution currently supports flat managed DLL/PDB dependencies. Native runtimes and satellite/resource directories need explicit engine integration.'
         }
@@ -523,6 +542,8 @@ function Publish-GameServer($game) {
 }
 
 Assert-Identifier $Name
+if ($ClientOnly -and $Command -ne 'new') { throw '-ClientOnly applies to new.' }
+if ($CreateClient -and ($Command -ne 'new' -or $Engine -ne 'godot')) { throw '-CreateClient requires new with -Engine godot.' }
 if ($Check -and $Command -notin @('config', 'protocol')) { throw '-Check applies to the config or protocol command.' }
 if (($ClientGameRoot -or $ClientDirectory) -and ($Command -ne 'sync' -or !$ClientGameRoot -or !$ClientDirectory)) {
     throw 'Use -ClientGameRoot and -ClientDirectory together with sync for an isolated client.'
@@ -538,6 +559,9 @@ if ($Command -eq 'publish-content') {
 } elseif ($ContentSourceDirectory -or $SigningKeyPath) { throw '-ContentSourceDirectory and -SigningKeyPath apply to publish-content.' }
 if ($Command -ne 'dev' -and ($SkipEditor -or $SkipTests -or $RunServerSmoke -or $EditorPath -or $PlayerPath -or $GenerateConfiguration)) {
     throw '-SkipEditor, -SkipTests, -RunServerSmoke, -EditorPath, -PlayerPath and -GenerateConfiguration apply to dev.'
+}
+if ($SkipClientStartup -and ($Command -ne 'dev' -or $SkipEditor)) {
+    throw '-SkipClientStartup applies to Godot dev with editor diagnostics enabled.'
 }
 if ($PlayerPath -and $Name -cne 'Test') {
     throw '-PlayerPath currently runs the Test Rain Pass Player smoke.'
@@ -555,34 +579,44 @@ switch ($Command) {
     'new' {
         if (-not $Engine) { throw 'new requires -Engine unity or godot.' }
         if (Test-Path -LiteralPath $gameRoot) { throw "Refusing to overwrite an existing game: $gameRoot" }
-        $templateRoot = Join-Path $repositoryRoot 'templates/game-workspace'
+        $templateRoots = @((Join-Path $repositoryRoot 'templates/game-workspace'))
+        if ($CreateClient) { $templateRoots += (Join-Path $repositoryRoot 'templates/game-workspace-godot') }
         $stage = Join-Path $repositoryRoot ('artifacts/workspace-new-' + [Guid]::NewGuid().ToString('N'))
         Assert-NoReparsePoint $stage
         [IO.Directory]::CreateDirectory($stage) | Out-Null
         try {
-            foreach ($source in @(Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Force)) {
-                $relative = $source.FullName.Substring($templateRoot.Length + 1).Replace('__GAME__', $Name)
-                $destination = Join-Path $stage $relative
-                $text = [IO.File]::ReadAllText($source.FullName).Replace('__GAME__', $Name)
-                Write-Utf8 $destination $text
+            foreach ($templateRoot in $templateRoots) {
+                foreach ($source in @(Get-ChildItem -LiteralPath $templateRoot -Recurse -File -Force)) {
+                    $relative = $source.FullName.Substring($templateRoot.Length + 1).Replace('\', '/').Replace('__GAME__', $Name)
+                    if ($ClientOnly -and $relative.StartsWith('server/', [StringComparison]::Ordinal)) { continue }
+                    $destination = Join-Path $stage $relative
+                    $text = [IO.File]::ReadAllText($source.FullName).Replace('__GAME__', $Name)
+                    Write-Utf8 $destination $text
+                }
             }
             $game = [ordered]@{ schemaVersion = 1; name = $Name; engine = $Engine
-                applicationProject = "src/$Name.Application/$Name.Application.csproj"
-                serverProject = "server/$Name.Server/$Name.Server.csproj" }
+                applicationProject = "src/$Name.Application/$Name.Application.csproj" }
+            if (!$ClientOnly) { $game.serverProject = "server/$Name.Server/$Name.Server.csproj" }
             Write-Utf8 (Join-Path $stage 'game.json') (($game | ConvertTo-Json) + "`n")
             $moduleDescriptor = [ordered]@{ schemaVersion = 1; id = 'game-' + $Name.ToLowerInvariant().Replace('_', '-')
-                purpose = "Engine-independent game code and server composition for $Name."
-                sourcePaths = @("games/$Name/src", "games/$Name/server", "games/$Name/configuration", "games/$Name/protocol")
+                purpose = "Game workspace for $Name."
+                sourcePaths = @("games/$Name/src", "games/$Name/configuration", "games/$Name/protocol")
                 entryPoints = @("games/$Name/game.json", "games/$Name/src/$Name.Application/$Name.Application.csproj", "games/$Name/configuration/README.md", "games/$Name/protocol/README.md")
                 readme = "games/$Name/README.md"; dependencies = @('core','data','gameplay','networking')
                 verificationTools = @('game-build') }
+            if (!$ClientOnly) { $moduleDescriptor.sourcePaths += "games/$Name/server" }
+            if ($CreateClient) {
+                $moduleDescriptor.sourcePaths += "games/$Name/client/Godot"
+                $moduleDescriptor.entryPoints += "games/$Name/client/Godot/project.godot"
+                $moduleDescriptor.dependencies += 'godot'
+            }
             Write-Utf8 (Join-Path $stage 'module.json') (($moduleDescriptor | ConvertTo-Json -Depth 6) + "`n")
             Write-Utf8 (Join-Path $stage 'configuration/README.md') "# $Name configuration`n`nAdd schema.json and a flat Data directory here. Run game.ps1 config -Name $Name to generate and -Check to verify the outputs.`n"
             Write-Utf8 (Join-Path $stage 'protocol/README.md') "# $Name protocol`n`nKeep editable protocol sources and the compatibility baseline here, outside the engine project. Add schema.json and baseline.json, then run:`n`npowershell -File tools/game.ps1 protocol -Name $Name`npowershell -File tools/game.ps1 protocol -Name $Name -Check`n`nThe generated GameProtocol.cs is written to the Application Runtime/Generated/Protocol directory. Do not edit generated output.`n"
             [IO.Directory]::CreateDirectory((Join-Path $repositoryRoot 'games')) | Out-Null
             [IO.Directory]::Move($stage, $gameRoot)
             Write-Host "Created external C# workspace: $gameRoot"
-            Show-Paths $game
+            Show-Paths (Read-Game)
         } finally {
             if (Test-Path -LiteralPath $stage) { Remove-Item -LiteralPath $stage -Recurse -Force }
         }
@@ -613,8 +647,16 @@ switch ($Command) {
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="Runtime/**/*.cs" />
+    <ProjectReference Include="../../../../tools/Analyzers/AwithGameFrame.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
   </ItemGroup>
 </Project>
+'@
+        $layerConfig = @'
+[*.cs]
+awith_architecture_layer = portable
+
+[Runtime/Domain/**.cs]
+awith_architecture_layer = domain
 '@
         # Validate the application edit before creating the new module.
         $group = $applicationXml.CreateElement('ItemGroup')
@@ -623,6 +665,7 @@ switch ($Command) {
         $group.AppendChild($reference) | Out-Null
         $applicationXml.DocumentElement.AppendChild($group) | Out-Null
         Write-Utf8 (Join-Path $moduleRoot "$moduleName.csproj") ($projectText + "`n")
+        Write-Utf8 (Join-Path $moduleRoot '.editorconfig') ($layerConfig + "`n")
         Write-Utf8 (Join-Path $moduleRoot 'README.md') "# $moduleName`n`nGame-specific portable feature. Domain contains pure rules; Application owns state and effects. Add only explicit dependencies. This empty module is referenced by $Name.Application.`n"
         Write-Utf8 (Join-Path $moduleRoot 'Runtime/Domain/README.md') "# Domain`n`nPure C# rules with explicit inputs and outputs; no engine, IO, clock or global service access.`n"
         Write-Utf8 (Join-Path $moduleRoot 'Runtime/Application/README.md') "# Application`n`nCompose rules, commit state and perform explicit effects. Keep engine implementation in the client.`n"
@@ -638,23 +681,28 @@ switch ($Command) {
     'protocol' { Invoke-GameProtocol (Read-Game) ([bool]$Check) }
     { $_ -in @('build', 'sync') } {
         $game = Read-Game
+        if ($Command -eq 'sync') {
+            $sync = @{ RepositoryRoot = $repositoryRoot; GameRoot = $gameRoot; Configuration = $Configuration }
+            if ($ClientGameRoot) {
+                $sync.GameRoot = $ClientGameRoot
+                $sync.ClientDirectory = $ClientDirectory
+                $sync.SourceGameRoot = $gameRoot
+            }
+            $clientScript = Join-Path $PSScriptRoot 'workspace-client.ps1'
+            & $clientScript @sync -Preflight
+        }
         $buildLock = Enter-WorkspaceBuildLock
         try {
             Invoke-GameBuild $game
             if ($Command -eq 'sync') {
-                $sync = @{ RepositoryRoot = $repositoryRoot; GameRoot = $gameRoot; Configuration = $Configuration }
-                if ($ClientGameRoot) {
-                    $sync.GameRoot = $ClientGameRoot
-                    $sync.ClientDirectory = $ClientDirectory
-                    $sync.SourceGameRoot = $gameRoot
-                }
-                & (Join-Path $PSScriptRoot 'workspace-client.ps1') @sync
+                & $clientScript @sync
             }
         }
         finally { $buildLock.Dispose() }
     }
     'run-server' {
         $game = Read-Game
+        Assert-GameServer $game 'run a server'
         if (Test-GameConfiguration) {
             Invoke-GameConfiguration $game $true
         }
@@ -666,11 +714,17 @@ switch ($Command) {
         Invoke-DotNet $arguments
     }
     'dev' {
+        $game = Read-Game
+        if ($SkipClientStartup -and $game.engine -ne 'godot') {
+            throw '-SkipClientStartup applies to Godot dev with editor diagnostics enabled.'
+        }
+        if ($ServerConfig -or $PSBoundParameters.ContainsKey('RunForSeconds')) { Assert-GameServer $game 'configure a server smoke check' }
         . (Join-Path $PSScriptRoot 'workspace-dev.ps1')
-        Invoke-WorkspaceDev (Read-Game)
+        Invoke-WorkspaceDev $game
     }
     'publish-server' {
         $game = Read-Game
+        Assert-GameServer $game 'publish a server'
         $buildLock = Enter-WorkspaceBuildLock
         try { Publish-GameServer $game }
         finally { $buildLock.Dispose() }

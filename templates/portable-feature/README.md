@@ -31,7 +31,7 @@ feature.SetEnabled(preview.IsEnabled); // 提交，然后通知显式 sink
 `Runtime/Application/FeatureSessionDrivers.cs` 演示了表现层通过统一的 `IFeatureSessionDriver` 消费三种执行后端而不分支耦合传输细节：
 
 - `OnlineFeatureSessionDriver`：发送 `FeatureCommand` 到远端传输，并通过 `ApplyAuthoritativeSnapshot` 接收服务端权威状态。
-- `LocalSimulationFeatureSessionDriver`：在单进程内直接运行 `FeatureRules` 并录制命令供离线开发与测试；受 `#if !AWITH_STRIP_VERIFICATION` 保护，在干净发行构建中自动剥离。
+- `LocalSimulationFeatureSessionDriver`：在单进程内运行 `FeatureRules`，按提交顺序记录已接受的命令，包括重复输入。取消或被拒绝的重入不会写入录制。监听器在状态提交后抛错时，原命令仍可用于回放。干净发行构建通过 `AWITH_STRIP_VERIFICATION` 剥离此后端。
 - `ReplayFeatureSessionDriver`：基于录制命令确定性回放状态，拒绝实盘写入以保证回放一致性。
 - `FeatureDriverFactory.Create(...)` 统一按 `FeatureDriverMode` 创建对应驱动。
 

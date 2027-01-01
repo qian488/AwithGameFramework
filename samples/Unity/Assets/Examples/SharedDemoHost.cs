@@ -103,7 +103,8 @@ namespace AwithGameFrame.Samples
                 await AssetBundleSmoke.RunAsync(Host);
                 await DemoExperienceScenario.RunAsync(experience, message => Debug.Log(message));
                 await DemoScenario.RunAsync(directory, configuration, message => Debug.Log(message));
-                await ShutdownAsync();
+                await HostLifecycleSmoke.RunAsync();
+                await ShutdownFromStartupAsync();
                 Debug.Log("UNITY_SHARED_HOST_PASSED");
             }
             catch (Exception exception) { Debug.LogException(exception); exitCode = 1; }
@@ -111,12 +112,19 @@ namespace AwithGameFrame.Samples
             {
                 if (Directory.Exists(directory)) Directory.Delete(directory, true);
                 if (smokeDirectory != null && Directory.Exists(smokeDirectory)) Directory.Delete(smokeDirectory, true);
-#if UNITY_EDITOR
-                UnityEditor.EditorApplication.Exit(exitCode);
-#else
-                Application.Quit(exitCode);
-#endif
+                _ = ExitAfterStartupAsync(exitCode);
             }
+        }
+
+        private async Task ExitAfterStartupAsync(int exitCode)
+        {
+            try { await ShutdownAsync(); }
+            catch (Exception exception) { Debug.LogException(exception); exitCode = 1; }
+#if UNITY_EDITOR
+            UnityEditor.EditorApplication.Exit(exitCode);
+#else
+            Application.Quit(exitCode);
+#endif
         }
 
     }

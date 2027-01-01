@@ -286,6 +286,51 @@ namespace AwithGameFrame.Tests.Unit
             Assert.That(await v2.TryReadMetadataAsync(2), Is.Null);
         }
 
+        [Test]
+        public async Task InspectSlotsAsync_ReadsEverySlotWithoutMigratingOrRepairingAnyFile()
+        {
+            var old = new VersionedSaveService<Progress>(directory, serializer, 1);
+            await old.SaveAsync(0, new Progress { Level = 1 }, "old primary");
+            File.WriteAllText(old.GetFilePath(1), "bad primary");
+            File.WriteAllText(old.GetFilePath(1) + ".bak", "bad backup");
+            await old.SaveAsync(2, new Progress { Level = 2 }, "healthy backup");
+            await old.SaveAsync(2, new Progress { Level = 3 });
+            File.WriteAllText(old.GetFilePath(2), "bad primary");
+            await old.SaveAsync(3, new Progress { Level = 4 }, "backup only");
+            await old.SaveAsync(3, new Progress { Level = 5 });
+            File.Delete(old.GetFilePath(3));
+            var future = new VersionedSaveService<Progress>(directory, serializer, 3);
+            await future.SaveAsync(4, new Progress { Level = 6 }, "newer schema");
+            var before = Directory.GetFiles(directory).ToDictionary(path => path, File.ReadAllBytes);
+
+            int migrations = 0;
+            var reader = new VersionedSaveService<Progress>(directory, serializer, 2, new[]
+            {
+                new SaveMigration(1, 2, (payload, _) => { migrations++; return Task.FromResult(payload); })
+            }, maxSlots: 6);
+            var slots = await reader.InspectSlotsAsync();
+
+            Assert.Multiple(() =>
+            {
+                Assert.That(slots.Select(slot => slot.SlotIndex), Is.EqualTo(new[] { 0, 1, 2, 3, 4, 5 }));
+                Assert.That(slots.Select(slot => slot.Status), Is.EqualTo(new[]
+                {
+                    SaveSlotStatus.PrimaryValid, SaveSlotStatus.Corrupted, SaveSlotStatus.BackupValid,
+                    SaveSlotStatus.BackupValid, SaveSlotStatus.PrimaryValid, SaveSlotStatus.Empty
+                }));
+                Assert.That(slots.Select(slot => slot.Metadata?.Description), Is.EqualTo(new[]
+                {
+                    "old primary", null, "healthy backup", "backup only", "newer schema", null
+                }));
+                Assert.That(slots[0].Metadata.SchemaVersion, Is.EqualTo(1));
+                Assert.That(slots[4].Metadata.SchemaVersion, Is.EqualTo(3));
+                Assert.That(migrations, Is.Zero);
+                Assert.That(Directory.GetFiles(directory), Is.EquivalentTo(before.Keys));
+                foreach (var file in before)
+                    Assert.That(File.ReadAllBytes(file.Key), Is.EqualTo(file.Value), file.Key);
+            });
+        }
+
         private VersionedSaveService<Progress> NewService() => new VersionedSaveService<Progress>(directory, serializer, 1);
 
         public sealed class Progress { public int Level; }

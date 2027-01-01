@@ -5,12 +5,12 @@
 | 要做的事 | 入口 | 说明 |
 | --- | --- | --- |
 | 在浏览器运行编译、生成和测试 | [开发控制台](DevPanel/README.md) | 选择框架仓库或游戏工作区，查看命令输出、退出码和日志路径 |
-| 创建游戏代码骨架、模块、外部构建、客户端接入和服务端启动 | [game.ps1](game.ps1) | 不创建引擎工程；目录与步骤见[游戏工作区](../docs/getting-started/game-workspace.md) |
+| 创建游戏工作区、模块、外部构建和客户端接入 | [game.ps1](game.ps1) | `new -Engine godot -CreateClient` 生成 Godot 主场景，`-ClientOnly` 省略服务端。 [游戏工作区](../docs/getting-started/game-workspace.md) |
 | 执行本地开发检查 | [game.ps1](game.ps1) `dev` | 隔离构建、同步、编辑器诊断、游戏测试和可选冒烟。 [开发报告与复跑](../docs/getting-started/game-workspace.md#日常开发检查) |
 | 生成版本化服务端包与签名内容目录 | [game.ps1](game.ps1) `publish-server` / `publish-content` | 主机运行入口和各文件 SHA-256 随服务端包输出。 [发布步骤](../docs/getting-started/game-workspace.md#发布服务端和内容) |
 | 查询和编辑 Unity 场景 | [unity-editor.ps1](unity-editor.ps1) | 用真实编辑器检查层级、放置 Prefab 和修改对象。见[操作说明](../docs/reference/unity-editor-automation.md) |
 | 验证 Unity 编辑器自动化 | [verify-unity-editor-automation.ps1](verify-unity-editor-automation.ps1) | 默认批处理。实时编辑器检查使用 `-RunLiveEditor` |
-| 运行 L1 画像机器人平衡压测、L2/L3 手感遥测并生成 L4 一分钟摘要 | [playtest.ps1](playtest.ps1) | 零人工试玩推进数值平衡、镜头/音频手感断言与摘要归档。 [自动化试玩指南](../docs/guides/automated-playtesting.md) |
+| 运行游戏原生玩法验收与历史 Test 自动试玩 | [playtest.ps1](playtest.ps1) | 独立游戏通过 `playtest.json` 声明流程，本地与 CI 共用命令和报告。 [自动化试玩指南](../docs/guides/automated-playtesting.md) |
 | 检查依赖、`*.Domain` 纯净性、元数据、生成结果，构建、测试并运行 Headless | [verify.ps1](verify.ps1) | 标准交付检查；支持 `-StaticOnly` 与 `-CheckFormat -CollectCoverage` |
 | 打包并验证 NuGet 分发产物与仓库外独立消费者 | [pack-packages.ps1](pack-packages.ps1)、[verify-packages.ps1](verify-packages.ps1) | 生成核心包、`AwithGameFrame.Analyzers`、`AwithGameFrame.Cli`（及可选 Godot 包）产物与清单，并在仓库外验证编译、分析器拦截与 CLI 运行 |
 | 外部独立游戏仓库全闭环狗食验证 | [verify-external-dogfood.ps1](verify-external-dogfood.ps1) | 在仓库外新建独立游戏工程，实测 NuGet、`AwithGameFrame.Analyzers`、`awith skills/upm/check` 与可选真实 Unity `AWITH_STRIP_VERIFICATION` 干净发行构建 |

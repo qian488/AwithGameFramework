@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Threading.Tasks;
 using AwithGameFrame.Analyzers;
+using AwithGameFrame.Core.Hosting;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -90,7 +92,7 @@ namespace CustomRules
         }
 
         [Test]
-        public async Task AsyncVoidAnalyzerFlagsMethodsAndLocalFunctionsOnly()
+        public async Task AsyncVoidAnalyzerFlagsMethodsAndLocalFunctions()
         {
             const string source = @"
 using System.Threading.Tasks;
@@ -111,6 +113,35 @@ namespace MyGame.Application
 ";
             var diagnostics = await RunAsync("MyGame.Application", source, new AsyncVoidAnalyzer());
             Assert.That(diagnostics.Count(d => d.Id == "AWITH003"), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task AsyncVoidAnalyzerFlagsAnonymousDispatcherActionsButAllowsTaskCallbacksAndOtherDelegates()
+        {
+            const string source = @"
+using System;
+using System.Threading.Tasks;
+using AwithGameFrame.Core.Hosting;
+
+public static class Callers
+{
+    public static async Task Run(MainThreadDispatcher dispatcher)
+    {
+        await dispatcher.InvokeAsync(async () => await Task.Yield());
+        await dispatcher.InvokeAsync(async delegate { await Task.Yield(); });
+        await dispatcher.InvokeAsync((Action)(async () => await Task.Yield()));
+        await dispatcher.InvokeTaskAsync(async () => await Task.Yield());
+        Action eventHandler = async () => await Task.Yield();
+        Task operation = Task.CompletedTask;
+        await dispatcher.InvokeAsync(() => operation = Task.Delay(1));
+        await operation;
+        eventHandler();
+    }
+}
+";
+            var diagnostics = await RunAsync("MyGame.Application", source, new AsyncVoidAnalyzer(), requireSuccessfulCompilation: true);
+            Assert.That(diagnostics.Count(d => d.Id == "AWITH003" && d.GetMessage(CultureInfo.InvariantCulture).Contains("InvokeTaskAsync")),
+                Is.EqualTo(3), string.Join(Environment.NewLine, diagnostics));
         }
 
         [Test]
@@ -138,7 +169,8 @@ namespace MyGame.Domain
             string assemblyName,
             string source,
             DiagnosticAnalyzer analyzer,
-            IReadOnlyDictionary<string, string> treeOptions = null)
+            IReadOnlyDictionary<string, string> treeOptions = null,
+            bool requireSuccessfulCompilation = false)
         {
             SyntaxTree tree = CSharpSyntaxTree.ParseText(source);
             var references = new List<MetadataReference>
@@ -146,6 +178,8 @@ namespace MyGame.Domain
                 MetadataReference.CreateFromFile(typeof(object).Assembly.Location),
                 MetadataReference.CreateFromFile(typeof(System.IO.File).Assembly.Location),
                 MetadataReference.CreateFromFile(typeof(Task).Assembly.Location),
+                MetadataReference.CreateFromFile(typeof(MainThreadDispatcher).Assembly.Location),
+                MetadataReference.CreateFromFile(System.Reflection.Assembly.Load("netstandard").Location),
                 MetadataReference.CreateFromFile(System.Reflection.Assembly.Load("System.Runtime").Location)
             };
 
@@ -154,6 +188,12 @@ namespace MyGame.Domain
                 new[] { tree },
                 references,
                 new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+            if (requireSuccessfulCompilation)
+            {
+                var errors = compilation.GetDiagnostics().Where(diagnostic => diagnostic.Severity == DiagnosticSeverity.Error);
+                Assert.That(errors, Is.Empty);
+            }
 
             AnalyzerOptions analyzerOptions = treeOptions == null
                 ? new AnalyzerOptions(ImmutableArray<AdditionalText>.Empty)

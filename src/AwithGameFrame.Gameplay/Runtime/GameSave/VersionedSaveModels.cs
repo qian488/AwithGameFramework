@@ -16,6 +16,37 @@ namespace AwithGameFrame.Extensions.GameSave
         RecoveredFromBackup
     }
 
+    /// <summary>Describes the save envelopes found while inspecting a slot without loading it.</summary>
+    public enum SaveSlotStatus
+    {
+        /// <summary>No primary or backup save file exists.</summary>
+        Empty,
+        /// <summary>The primary save envelope passed validation.</summary>
+        PrimaryValid,
+        /// <summary>The primary is missing or invalid and the backup envelope passed validation.</summary>
+        BackupValid,
+        /// <summary>A save file exists, but neither envelope passed validation.</summary>
+        Corrupted
+    }
+
+    /// <summary>Read-only status and stored metadata for a save slot.</summary>
+    public sealed class SaveSlotInfo
+    {
+        /// <summary>Gets the zero-based slot index, including for empty or corrupted slots.</summary>
+        public int SlotIndex { get; }
+        /// <summary>Gets the result of verifying the available save envelopes.</summary>
+        public SaveSlotStatus Status { get; }
+        /// <summary>Gets metadata from the valid primary or backup envelope, or null if neither is valid.</summary>
+        public SaveMetadata Metadata { get; }
+
+        internal SaveSlotInfo(int slotIndex, SaveSlotStatus status, SaveMetadata metadata = null)
+        {
+            SlotIndex = slotIndex;
+            Status = status;
+            Metadata = metadata;
+        }
+    }
+
     /// <summary>Metadata committed in the same file as the game data.</summary>
     public sealed class SaveMetadata
     {

@@ -28,6 +28,8 @@ AwithGameFrame 采用 MIT 协议开源，定位为**“纯 C# 跨引擎运行时
 5. 跨引擎设计用于降低将来迁移的成本，通用业务与引擎实现之间保持清楚边界。近期交付围绕单个游戏实际选择的引擎展开。
 6. 工程外的游戏代码与服务端均使用 C#／.NET；引擎适配遵循相应引擎的版本和运行环境要求。
 
+原 Test 验证场的可玩内容以独立工作区维护。Rain Pass 的三维场景使用 Unity，BBads、TrunkDuel 与 Particle Lab 的二维工程使用 Godot .NET。原混合 Test 继续提供历史对照和跨玩法联赛验收。 [独立工作区](../games/README.md)
+
 ## 代码与工程的职责
 
 下表定义职责。已落地的游戏目录与构建接入方式见[工作区入门](getting-started/game-workspace.md)，后续能力仍按路线图逐项实现和验证。

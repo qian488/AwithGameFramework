@@ -1,0 +1,15 @@
+config_version=5
+
+[application]
+
+config/name="__GAME__"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.5", "C#", "GL Compatibility")
+
+[dotnet]
+
+project/assembly_name="__GAME__.Client"
+
+[rendering]
+
+renderer/rendering_method="gl_compatibility"

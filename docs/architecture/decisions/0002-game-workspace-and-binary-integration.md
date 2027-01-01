@@ -8,11 +8,11 @@
 
 ## 决定
 
-游戏位于 `games/<Name>`，入口清单为 `game.json`。`src/<Name>.Domain` 存放纯规则和普通数据；`src/<Name>.Application` 存放命令式编排与共享模块入口。`server/<Name>.Server` 负责 .NET 进程启动、配置与宿主基础设施；`client/Unity` 或 `client/Godot` 由开发者创建真实工程。游戏配置与协议源分别位于 `configuration`、`protocol`，生成工具按本游戏输入显式接入。
+游戏位于 `games/<Name>`，入口清单为 `game.json`。`src/<Name>.Domain` 存放纯规则和普通数据，`src/<Name>.Application` 存放命令式编排与共享模块入口。需要独立 .NET 进程的游戏在 `server/<Name>.Server` 维护进程启动、配置与基础设施。客户端位于 `client/Unity` 或 `client/Godot`，其中 Godot 可由脚手架创建起始工程。配置与协议源分别位于 `configuration`、`protocol`，生成工具按本游戏输入显式接入。
 
 公共 `src` 包不引用具体游戏。Application 可以组合领域与公共运行时；客户端与服务端引用 Application。服务端专用基础设施和引擎类型不进入共享领域项目。外部项目使用游戏名前缀，避免多个游戏在统一构建目录中产生同名输出。
 
-便携代码独立编译为 DLL 与 PDB，构建产物位于 `artifacts/games/<Name>/<Configuration>`。同步命令只更新已创建客户端内由工具拥有的目录，并维护文件清单；引擎工程本身不由脚手架代建。
+便携代码独立编译为 DLL 与 PDB，构建产物位于 `artifacts/games/<Name>/<Configuration>`。首次创建后，开发者维护客户端的场景、资产和接线。同步命令更新客户端内由工具拥有的产物目录，并维护文件清单。
 
 Unity 使用嵌入式 UPM 分发目录：便携 DLL 加现代 Unity 适配源码。生成副本的 asmdef 将便携程序集改为预编译引用，适配之间和原生 UI 的引用保持原有边界。Newtonsoft.Json 使用 Unity 官方包，避免同时导入 NuGet DLL。Godot 使用 DLL 与生成的 MSBuild `.props`，客户端显式导入；适配由真实 Godot .NET SDK 编译。
 

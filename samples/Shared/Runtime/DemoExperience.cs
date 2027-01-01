@@ -193,9 +193,7 @@ namespace AwithGameFrame.Samples.Shared
         {
             try
             {
-                Task operation = Task.CompletedTask;
-                await context.Dispatcher.InvokeAsync(() => operation = command(), context.LifetimeToken);
-                await operation;
+                await context.Dispatcher.InvokeTaskAsync(command, context.LifetimeToken);
             }
             catch (OperationCanceledException) when (context.LifetimeToken.IsCancellationRequested) { }
             catch (Exception error) { Error.Value = error.Message; }

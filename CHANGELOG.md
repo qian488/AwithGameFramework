@@ -5,6 +5,9 @@ Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Sem
 
 ## [Unreleased]
 
+### Changed
+- `awith skills init` requires explicit selection. Repeat `--skill <name>` or add `--all-skills` to scripts that previously installed the full bundle.
+
 ## [0.2.0] - 2026-12-17
 
 ### Added

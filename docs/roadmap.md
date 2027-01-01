@@ -40,13 +40,14 @@ Unity 编辑器自动化还提供持久化操作审计和 `performance.inspect` 
 
 ## 当前优先：技术基座与游戏工作区
 
-游戏工作区的首批实现见[入门步骤](getting-started/game-workspace.md)与[架构决定](architecture/decisions/0002-game-workspace-and-binary-integration.md)。本批提供代码骨架和命令；真实客户端由开发者创建后，继续确认导入、调试和目标平台发布，不能以工具实现替代原生验收。
+游戏工作区提供外部代码骨架、Godot 起始工程和按需服务端。各游戏在目标引擎中验证导入、调试和发布流程。 [入门步骤](getting-started/game-workspace.md) · [架构决定](architecture/decisions/0002-game-workspace-and-binary-integration.md)
 
 - [x] 定义 `games/<Name>` 的领域/应用、客户端、服务端、配置/协议源职责；公共框架保持独立，默认一游戏一仓库，保留多个游戏的组织能力。
-- [x] 提供工程外 C# 构建及 Unity/Godot DLL/PDB 接入与更新命令，明确生成目录归属；开发者自行创建客户端并安装 Spine/TMP 等组件。
+- [x] 提供工程外 C# 构建及 Unity/Godot DLL/PDB 接入与更新命令。开发者在客户端工程内维护 Spine/TMP 等组件。
 - [x] 提供 .NET 服务端模板，包含配置、日志、宿主驱动和正常退出；共享契约/规则与宿主基础设施分别维护。
-- [x] 提供 `new`、`paths`、`new-module`、`build`、`sync`、`run-server` 命令，脚手架不创建实际引擎工程。
+- [x] 提供 `new`、`paths`、`new-module`、`build`、`sync`、`run-server` 命令。`new` 可创建带主场景的 Godot 项目，单机项目可省略服务端。
 - [x] 开发检查统一编排生成校验、隔离构建、客户端同步、编辑器诊断及游戏测试，保留可交接的报告。 [开发检查](getting-started/game-workspace.md#日常开发检查)
+- [x] 独立游戏通过 `playtest.json` 登记原生玩法验收。开发机和 CI 用同一入口检查实际流程、引擎日志和退出状态。 [自动化试玩](guides/automated-playtesting.md)
 - [x] 通过 `game.ps1 config` 接入游戏级配置生成和产物检查，Test 使用 JSON 与 CSV 验证招式引用和 Unity 接入。
 - [x] 为游戏工作区提供协议源、兼容性基线和 `game.ps1 protocol` 生成/检查入口；共享协议示例继续保留独立入口。
 - [x] 在开发者创建的 Test Unity 客户端验证工作区导入、脚本编译及已记录的构建目标。 [验证记录](validation/latest.md)

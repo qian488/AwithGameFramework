@@ -5,7 +5,8 @@ param(
     [ValidateSet('Debug', 'Release')][string]$Configuration = 'Debug',
     [string]$ClientDirectory,
     [string]$SourceGameRoot,
-    [string]$BuildRoot
+    [string]$BuildRoot,
+    [switch]$Preflight
 )
 
 $ErrorActionPreference = 'Stop'
@@ -93,6 +94,11 @@ function Complete-OwnedOutput([string]$Stage, [string]$Destination, [string]$Nam
     Write-Utf8 (Join-Path $Stage $ownershipFile) (([ordered]@{ schemaVersion = 1; game = $Name; engine = $Engine; files = @($entries) } | ConvertTo-Json -Depth 8) + "`n")
     # Recheck immediately before replacing output; only the manifest-owned directory can be removed.
     Assert-OwnedOutput $Destination $Name $Engine
+    $existingMarker = Join-Path $Destination $ownershipFile
+    if ((Test-Path -LiteralPath $existingMarker -PathType Leaf) -and
+        (Get-FileHash -LiteralPath $existingMarker).Hash -ceq (Get-FileHash -LiteralPath (Join-Path $Stage $ownershipFile)).Hash) {
+        return $false
+    }
     $destinationParent = Split-Path -Parent $Destination
     Assert-NoLinks $destinationParent
     [System.IO.Directory]::CreateDirectory($destinationParent) | Out-Null
@@ -115,6 +121,7 @@ function Complete-OwnedOutput([string]$Stage, [string]$Destination, [string]$Nam
         Assert-OwnedOutput $backup $Name $Engine
         Remove-Item -LiteralPath $backup -Recurse -Force
     }
+    return $true
 }
 
 function New-UnityMeta([string]$Directory, [string]$RelativePath, [bool]$Folder) {
@@ -173,6 +180,59 @@ $game = Get-Content -LiteralPath (Join-Path $GameRoot 'game.json') -Raw -Encodin
 if ($game.schemaVersion -ne 1 -or $game.name -cnotmatch '^[A-Za-z][A-Za-z0-9_]*$' -or $game.engine -cnotin @('unity', 'godot')) {
     throw 'Invalid game.json: expected schemaVersion 1, a C# identifier name and unity/godot engine.'
 }
+$clientDirectoryName = if ($ClientDirectory) { $ClientDirectory } elseif ($game.engine -eq 'unity') { 'Unity' } else { 'Godot' }
+if ($clientDirectoryName -notmatch '^[A-Za-z][A-Za-z0-9_-]*$') { throw "Invalid client directory name: $clientDirectoryName" }
+$client = Get-FullChildPath $GameRoot ('client/' + $clientDirectoryName)
+Assert-NoLinks $client
+
+if ($game.engine -eq 'unity') {
+    if (-not (Test-Path -LiteralPath (Join-Path $client 'Assets') -PathType Container)) {
+        throw "Unity project is missing Assets. Create or open the project at $client before syncing."
+    }
+    foreach ($entry in @('ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json')) {
+        if (-not (Test-Path -LiteralPath (Join-Path $client $entry) -PathType Leaf)) {
+            throw "Unity project is missing $entry. Create or open the project at $client before syncing."
+        }
+    }
+    $clientUnityVersion = Get-BuildIdentityUnityVersion $client
+    $manifest = Get-Content -LiteralPath (Join-Path $client 'Packages/manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
+    $addressables = $manifest.dependencies.PSObject.Properties['com.unity.addressables']
+    $hybridClr = $null -ne $manifest.dependencies.PSObject.Properties['com.code-philosophy.hybridclr']
+    foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
+        if ($dependency.Name -like 'com.awithgameframe.*' -and $dependency.Name -ne 'com.awithgameframe.workspace') {
+            throw "Source packages and workspace DLLs cannot be mixed. Remove $($dependency.Name) from the Unity project before syncing. Optional legacy/plugin packages require a separate integration."
+        }
+    }
+    foreach ($directory in @(Get-ChildItem -LiteralPath (Join-Path $client 'Packages') -Directory -Force)) {
+        $packagePath = Join-Path $directory.FullName 'package.json'
+        if ($directory.Name -eq 'com.awithgameframe.workspace' -or -not (Test-Path -LiteralPath $packagePath)) { continue }
+        $packageName = (Get-Content -LiteralPath $packagePath -Raw -Encoding UTF8 | ConvertFrom-Json).name
+        if ($packageName -like 'com.awithgameframe.*') { throw "Remove the duplicate embedded framework package before syncing: $($directory.FullName)" }
+        if ($packageName -eq 'com.code-philosophy.hybridclr') { $hybridClr = $true }
+    }
+    $destination = Get-FullChildPath $client 'Packages/com.awithgameframe.workspace'
+}
+else {
+    if (-not (Test-Path -LiteralPath (Join-Path $client 'project.godot') -PathType Leaf) -or @(Get-ChildItem -LiteralPath $client -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -ne 1) {
+        throw "Godot .NET requires project.godot and one root .csproj. Create the project at $client before syncing."
+    }
+    $destination = Get-FullChildPath $client 'Framework'
+}
+if ($SourceGameRoot) {
+    $SourceGameRoot = [IO.Path]::GetFullPath($SourceGameRoot).TrimEnd([char[]]@('\', '/'))
+    if (-not $SourceGameRoot.StartsWith($RepositoryRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
+        throw 'SourceGameRoot must be inside RepositoryRoot.'
+    }
+    Assert-NoLinks $SourceGameRoot
+    $sourceGameFile = Join-Path $SourceGameRoot 'game.json'
+    Assert-NoLinks $sourceGameFile
+    if ((Get-FileHash -LiteralPath $sourceGameFile).Hash -ne (Get-FileHash -LiteralPath (Join-Path $GameRoot 'game.json')).Hash) {
+        throw 'The verification client must use the source game manifest.'
+    }
+}
+else { $SourceGameRoot = $GameRoot }
+if ($Preflight) { return }
+
 $gameArtifacts = Get-FullChildPath $RepositoryRoot ('artifacts/games/' + $game.name + '/' + $Configuration)
 if ($PSBoundParameters.ContainsKey('BuildRoot')) {
     $buildRoot = [IO.Path]::GetFullPath($PSBoundParameters['BuildRoot'])
@@ -192,31 +252,13 @@ $build = Get-Content -LiteralPath $buildManifest -Raw -Encoding UTF8 | ConvertFr
 if ($build.schemaVersion -ne 1 -or $build.name -cne $game.name -or $build.configuration -cne $Configuration -or $build.applicationProject -cne $game.applicationProject) {
     throw 'Portable build manifest does not match the selected game/configuration. Rebuild before syncing.'
 }
-$clientDirectoryName = if ($ClientDirectory) { $ClientDirectory } elseif ($game.engine -eq 'unity') { 'Unity' } else { 'Godot' }
-if ($clientDirectoryName -notmatch '^[A-Za-z][A-Za-z0-9_-]*$') { throw "Invalid client directory name: $clientDirectoryName" }
-$client = Get-FullChildPath $GameRoot ('client/' + $clientDirectoryName)
-Assert-NoLinks $client
-
-if ($SourceGameRoot) {
-    $SourceGameRoot = [IO.Path]::GetFullPath($SourceGameRoot).TrimEnd([char[]]@('\', '/'))
-    if (-not $SourceGameRoot.StartsWith($RepositoryRoot + [IO.Path]::DirectorySeparatorChar, [StringComparison]::OrdinalIgnoreCase)) {
-        throw 'SourceGameRoot must be inside RepositoryRoot.'
-    }
-    Assert-NoLinks $SourceGameRoot
-    $sourceGameFile = Join-Path $SourceGameRoot 'game.json'
-    Assert-NoLinks $sourceGameFile
-    if ((Get-FileHash -LiteralPath $sourceGameFile).Hash -ne (Get-FileHash -LiteralPath (Join-Path $GameRoot 'game.json')).Hash) {
-        throw 'The verification client must use the source game manifest.'
-    }
-}
-else { $SourceGameRoot = $GameRoot }
 $identity = Get-BuildIdentity $RepositoryRoot $SourceGameRoot $game
 foreach ($field in @('sourceCommit', 'sourceFingerprint', 'targetFramework')) {
     if ([string]$build.$field -cne [string]$identity.$field) {
         throw "Portable build identity mismatch for $field. Rebuild before syncing."
     }
 }
-if ($game.engine -eq 'unity' -and [string]$build.engineVersion -cne [string](Get-BuildIdentityUnityVersion $client)) {
+if ($game.engine -eq 'unity' -and [string]$build.engineVersion -cne [string]$clientUnityVersion) {
     throw 'Portable build identity does not match the current engine project version. Rebuild before syncing.'
 }
 $builtFiles = @{}
@@ -237,34 +279,6 @@ foreach ($assembly in @(($game.name + '.Application'), ($game.name + '.Domain'),
     if (-not (Test-Path -LiteralPath (Join-Path $portable ($assembly + '.dll')) -PathType Leaf)) {
         throw "Missing portable assembly $assembly. Build the game before syncing."
     }
-}
-
-if ($game.engine -eq 'unity') {
-    foreach ($entry in @('Assets', 'ProjectSettings/ProjectVersion.txt', 'Packages/manifest.json')) {
-        if (-not (Test-Path -LiteralPath (Join-Path $client $entry))) { throw "Create your Unity project at $client before syncing (missing $entry)." }
-    }
-    $manifest = Get-Content -LiteralPath (Join-Path $client 'Packages/manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
-    $addressables = $manifest.dependencies.PSObject.Properties['com.unity.addressables']
-    $hybridClr = $null -ne $manifest.dependencies.PSObject.Properties['com.code-philosophy.hybridclr']
-    foreach ($dependency in $manifest.dependencies.PSObject.Properties) {
-        if ($dependency.Name -like 'com.awithgameframe.*' -and $dependency.Name -ne 'com.awithgameframe.workspace') {
-            throw "Source packages and workspace DLLs cannot be mixed. Remove $($dependency.Name) from the Unity project before syncing. Optional legacy/plugin packages require a separate integration."
-        }
-    }
-    foreach ($directory in @(Get-ChildItem -LiteralPath (Join-Path $client 'Packages') -Directory -Force)) {
-        $packagePath = Join-Path $directory.FullName 'package.json'
-        if ($directory.Name -eq 'com.awithgameframe.workspace' -or -not (Test-Path -LiteralPath $packagePath)) { continue }
-        $packageName = (Get-Content -LiteralPath $packagePath -Raw -Encoding UTF8 | ConvertFrom-Json).name
-        if ($packageName -like 'com.awithgameframe.*') { throw "Remove the duplicate embedded framework package before syncing: $($directory.FullName)" }
-        if ($packageName -eq 'com.code-philosophy.hybridclr') { $hybridClr = $true }
-    }
-    $destination = Get-FullChildPath $client 'Packages/com.awithgameframe.workspace'
-}
-else {
-    if (-not (Test-Path -LiteralPath (Join-Path $client 'project.godot') -PathType Leaf) -or @(Get-ChildItem -LiteralPath $client -Filter '*.csproj' -File -ErrorAction SilentlyContinue).Count -ne 1) {
-        throw "Create your Godot .NET project at $client before syncing (requires project.godot and one root .csproj)."
-    }
-    $destination = Get-FullChildPath $client 'Framework'
 }
 Assert-OwnedOutput $destination $game.name $game.engine
 $stage = Get-FullChildPath $buildRoot ('client-stage-' + [Guid]::NewGuid().ToString('N'))
@@ -384,10 +398,13 @@ try {
         $writer = [System.Xml.XmlWriter]::Create((Join-Path $stage 'AwithGameFrame.Workspace.props'), $settings)
         try { $project.Save($writer) } finally { $writer.Dispose() }
     }
-    Complete-OwnedOutput $stage $destination $game.name $game.engine
+    if (-not (Complete-OwnedOutput $stage $destination $game.name $game.engine)) {
+        Write-Host "Client output is current: $destination"
+        return
+    }
     Write-Host "Synced $($game.name) $Configuration to $destination"
     if ($game.engine -eq 'godot') {
-        Write-Host 'Add this once inside your Godot project .csproj: <Import Project="Framework/AwithGameFrame.Workspace.props" />'
+        Write-Host 'Godot workspace references: <Import Project="Framework/AwithGameFrame.Workspace.props" />'
     }
     else {
         Write-Host 'Use an application asmdef referencing AwithGameFrame.Unity and AwithGameFrame.Extensions for engine glue. The generated package owns its DLLs and adapter copies.'

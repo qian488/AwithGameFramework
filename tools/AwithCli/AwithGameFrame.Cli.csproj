@@ -15,6 +15,7 @@
     <IncludeSymbols>false</IncludeSymbols>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.8.0" />
     <EmbeddedResource Include="Skills/awith-architecture-guardrails/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-architecture-guardrails.SKILL.md" />
     <EmbeddedResource Include="Skills/awith-unity-verification/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-unity-verification.SKILL.md" />
     <EmbeddedResource Include="Skills/awith-safe-delivery/SKILL.md" LogicalName="AwithGameFrame.Cli.Skills.awith-safe-delivery.SKILL.md" />

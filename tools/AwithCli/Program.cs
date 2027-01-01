@@ -82,7 +82,7 @@ namespace AwithGameFrame.Cli
                         return 2;
                 }
             }
-            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException)
+            catch (Exception ex) when (ex is ArgumentException || ex is IOException || ex is UnauthorizedAccessException || ex is System.Xml.XmlException)
             {
                 stderr.WriteLine("Error: " + ex.Message);
                 return 1;
@@ -170,8 +170,33 @@ namespace AwithGameFrame.Cli
 
         private static int RunDomain(string[] args, TextWriter stdout, TextWriter stderr)
         {
-            string root = ReadOption(args, "--path") ?? ReadPositional(args) ?? Directory.GetCurrentDirectory();
-            DomainPurityReport report = DomainPurityChecker.Check(root);
+            if (args.Length > 0 && IsHelp(args[0]))
+            {
+                stdout.WriteLine("Usage: awith check domain [--path <dir>] [--require-projects]");
+                return 0;
+            }
+
+            string root = null;
+            bool requireProjects = false;
+            for (int i = 0; i < args.Length; i++)
+            {
+                string argument = args[i];
+                if (string.Equals(argument, "--require-projects", StringComparison.OrdinalIgnoreCase))
+                {
+                    requireProjects = true;
+                    continue;
+                }
+
+                if (string.Equals(argument, "--path", StringComparison.OrdinalIgnoreCase))
+                    argument = ReadRequiredOptionValue(args, ref i);
+                else if (argument.StartsWith('-'))
+                    throw new ArgumentException($"Unknown check domain option '{argument}'.");
+
+                if (root != null) throw new ArgumentException("Specify only one path for check domain.");
+                root = argument;
+            }
+
+            DomainPurityReport report = DomainPurityChecker.Check(root ?? Directory.GetCurrentDirectory());
             if (report.Failures.Count > 0)
             {
                 stderr.WriteLine("Domain purity check failed:");
@@ -179,7 +204,20 @@ namespace AwithGameFrame.Cli
                 return 1;
             }
 
-            stdout.WriteLine($"Domain purity passed: {report.ProjectCount} *.Domain projects, {report.SourceFileCount} source files.");
+            if (report.ProjectCount == 0)
+            {
+                const string noMatches = "No Domain projects matched. Use a .Domain project or mark source files with awith_architecture_layer = domain in .editorconfig.";
+                if (requireProjects)
+                {
+                    stderr.WriteLine(noMatches);
+                    return 1;
+                }
+
+                stdout.WriteLine("Domain purity check skipped. " + noMatches);
+                return 0;
+            }
+
+            stdout.WriteLine($"Domain purity passed: {report.ProjectCount} Domain project(s), {report.SourceFileCount} source files.");
             return 0;
         }
 
@@ -230,6 +268,12 @@ namespace AwithGameFrame.Cli
             string root = ReadOption(args, "--root") ?? Directory.GetCurrentDirectory();
             List<string> targets = ReadMultiOption(args, "--target");
             List<string> skillFilter = ReadMultiOption(args, "--skill");
+            bool allSkills = HasFlag(args, "--all-skills");
+            if (allSkills == (skillFilter.Count > 0))
+            {
+                stderr.WriteLine("Choose --skill <name> (repeatable) or --all-skills. Run 'awith skills list' for names.");
+                return 2;
+            }
             bool force = HasFlag(args, "--force");
             bool withNotes = HasFlag(args, "--with-notes");
 
@@ -284,6 +328,7 @@ namespace AwithGameFrame.Cli
                 return 0;
             }
 
+            ValidateUpmLinkOptions(args);
             string manifestPath = ReadOption(args, "--manifest");
             if (string.IsNullOrWhiteSpace(manifestPath))
             {
@@ -298,6 +343,10 @@ namespace AwithGameFrame.Cli
             string gitRef = ReadOption(args, "--ref");
             bool verificationOnly = HasFlag(args, "--verification-only");
             bool dryRun = HasFlag(args, "--dry-run");
+            bool verifyTag = HasFlag(args, "--verify-tag");
+            bool gitMode = string.Equals(mode.Trim(), "git", StringComparison.OrdinalIgnoreCase);
+            if (verifyTag && !gitMode)
+                throw new ArgumentException("--verify-tag requires --mode git.");
 
             List<string> packages = ReadMultiOption(args, "--packages");
             if (verificationOnly)
@@ -305,6 +354,9 @@ namespace AwithGameFrame.Cli
                 packages.Clear();
                 packages.Add("unity-verification");
             }
+
+            if (verifyTag)
+                UpmManifestLinker.VerifyGitTag(repoUrl, gitRef);
 
             UpmLinkReport report = UpmManifestLinker.Link(
                 manifestPath,
@@ -319,16 +371,63 @@ namespace AwithGameFrame.Cli
             stdout.WriteLine($"{verb} {report.AppliedDependencies.Count} UPM package(s) in {report.ManifestPath}:");
             foreach (KeyValuePair<string, string> kv in report.AppliedDependencies)
                 stdout.WriteLine($"  {kv.Key}: {kv.Value}");
+            if (gitMode)
+            {
+                stdout.WriteLine(verifyTag
+                    ? $"Verified Git tag '{gitRef.Trim()}'."
+                    : "To check that a tag exists in the selected repository, use --verify-tag.");
+            }
             return 0;
+        }
+
+        private static void ValidateUpmLinkOptions(string[] args)
+        {
+            for (int i = 0; i < args.Length; i++)
+            {
+                string option = args[i];
+                switch (option.ToLowerInvariant())
+                {
+                    case "--manifest":
+                    case "--mode":
+                    case "--framework":
+                    case "--repo":
+                    case "--ref":
+                        ReadRequiredOptionValue(args, ref i);
+                        break;
+                    case "--packages":
+                        string value = ReadRequiredOptionValue(args, ref i);
+                        if (Array.TrueForAll(value.Split(','), string.IsNullOrWhiteSpace))
+                            throw new ArgumentException("Specify at least one package for --packages.");
+                        break;
+                    case "--verification-only":
+                    case "--dry-run":
+                    case "--verify-tag":
+                        break;
+                    default:
+                        throw new ArgumentException($"Unknown upm link option '{option}'.");
+                }
+            }
+        }
+
+        private static string ReadRequiredOptionValue(string[] args, ref int index)
+        {
+            if (index + 1 >= args.Length || string.IsNullOrWhiteSpace(args[index + 1]) ||
+                args[index + 1].StartsWith("--", StringComparison.Ordinal) ||
+                string.Equals(args[index + 1], "-h", StringComparison.OrdinalIgnoreCase))
+            {
+                throw new ArgumentException($"Missing value for {args[index]}.");
+            }
+
+            return args[++index];
         }
 
         private static List<string> ReadMultiOption(string[] args, string optionName)
         {
             var values = new List<string>();
-            for (int i = 0; i < args.Length - 1; i++)
+            for (int i = 0; i < args.Length; i++)
             {
                 if (!string.Equals(args[i], optionName, StringComparison.OrdinalIgnoreCase)) continue;
-                string raw = args[++i];
+                string raw = ReadRequiredOptionValue(args, ref i);
                 foreach (string part in raw.Split(',', StringSplitOptions.RemoveEmptyEntries))
                 {
                     string trimmed = part.Trim();
@@ -384,13 +483,13 @@ namespace AwithGameFrame.Cli
             writer.WriteLine("Commands:");
             writer.WriteLine("  awith check unity-meta --assets <dir>             Verify Unity .meta files and GUID uniqueness");
             writer.WriteLine("  awith check docs [--root <dir>]                   Verify local Markdown/MDC links stay valid inside root");
-            writer.WriteLine("  awith check domain [--path <dir>]                 Audit *.Domain.csproj and sources for engine/IO leaks");
+            writer.WriteLine("  awith check domain [--path <dir>] [--require-projects]  Audit project references and Domain source files");
             writer.WriteLine("  awith check coverage --results <dir> --threshold <Pkg>=<0.80>");
             writer.WriteLine("  awith skills list                                 List bundled low-token AI agent skills");
-            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--with-notes] [--force]");
+            writer.WriteLine("  awith skills init (--skill <name> | --all-skills) [--target agents|claude|cursor|codex|all] [--root <dir>] [--with-notes] [--force]");
             writer.WriteLine("  awith upm list                                    List available AwithGameFrame UPM packages");
             writer.WriteLine("  awith upm link --manifest <manifest.json> --framework <dir> [--verification-only] [--dry-run]");
-            writer.WriteLine("  awith upm link --manifest <manifest.json> --mode git --ref <tag> [--packages <a,b>]");
+            writer.WriteLine("  awith upm link --manifest <manifest.json> --mode git --ref <tag> [--verify-tag] [--packages <a,b>]");
             writer.WriteLine("  awith version                                     Print CLI version");
         }
 
@@ -403,7 +502,7 @@ namespace AwithGameFrame.Cli
         {
             writer.WriteLine("Usage:");
             writer.WriteLine("  awith skills list");
-            writer.WriteLine("  awith skills init [--target agents|claude|cursor|codex|all] [--root <dir>] [--skill <name>] [--with-notes] [--force]");
+            writer.WriteLine("  awith skills init (--skill <name> | --all-skills) [--target agents|claude|cursor|codex|all] [--root <dir>] [--with-notes] [--force]");
         }
 
         private static void PrintUpmHelp(TextWriter writer)
@@ -411,7 +510,7 @@ namespace AwithGameFrame.Cli
             writer.WriteLine("Usage:");
             writer.WriteLine("  awith upm list");
             writer.WriteLine("  awith upm link --manifest <Packages/manifest.json> --framework <FrameworkRoot> [--packages <core,unity,...>] [--verification-only] [--dry-run]");
-            writer.WriteLine("  awith upm link --manifest <Packages/manifest.json> --mode git --ref <v0.2.0> [--repo <gitUrl>] [--packages <core,unity,...>] [--dry-run]");
+            writer.WriteLine("  awith upm link --manifest <Packages/manifest.json> --mode git --ref <tag-or-commit> [--repo <gitUrl>] [--packages <core,unity,...>] [--verify-tag] [--dry-run]");
         }
     }
 }

@@ -32,8 +32,8 @@ dotnet test tests/AwithGameFrame.Tools.Tests/AwithGameFrame.Tools.Tests.csproj
 
 1. **`quality-gate`（Ubuntu，前置必跑）**：执行 `./tools/verify.ps1 -StaticOnly`、`dotnet format --verify-no-changes --severity warn`、配置/协议 `-Check` 与 `AgentKit contracts`。
 2. **`framework-core`（Ubuntu + Windows 矩阵）**：构建 `AwithGameFrame.sln`（含 `PublicApiAnalyzers`），运行 5 个拆分测试工程并采集/校验 Cobertura 覆盖率，运行功能模板与 `Headless`，并执行 `tools/verify-packages.ps1 -IncludeGodot` 验证全部 NuGet 打包产物（核心运行时、`AwithGameFrame.Analyzers` 编译拦截、`AwithGameFrame.Cli` 工具安装执行与 `AwithGameFrame.Godot`）在仓库外的独立使用。
-3. **`workspace-template-probe`（Windows）**：从 `templates/game-workspace` 独立创建并构建 Unity/Godot 骨架工程及服务端发布包，不依赖 `games/Test`。
-4. **`godot-runtime`（Ubuntu）**：下载固定校验的 Godot 4.5.2 .NET 运行真实宿主验证。
+3. **`workspace-template-probe`（Windows）** 检查 Unity 骨架与服务端发布包、Godot 纯客户端起步工程和程序集同步。存在 Rain Pass 时执行工作区的构建、同步和 .NET 测试。
+4. **`godot-runtime`（Ubuntu）** 下载并校验 Godot 4.5.2 .NET，验证共享宿主，并通过 `playtest.ps1` 执行已登记的 Godot 游戏玩法验收。报告包含原生断言、退出码和日志。 [自动化试玩指南](../guides/automated-playtesting.md)
 5. **`test-integration`（Windows，条件触发）**：仅当当前分支包含 `games/Test/game.json`（如 `dev` 分支）且改动涉及框架/工作区/Test 或直接推送时触发，运行 `games/Test` 的 Domain/Application/Server 测试与 `verify-online.mjs`；不含 `games/Test` 的精简 `main` 分支自动跳过。
 
 建议在 GitHub Branch Protection 中将 **`quality-gate`**、**`framework-core (ubuntu-latest)`**、**`framework-core (windows-latest)`**、**`workspace-template-probe`** 与 **`godot-runtime`** 设为 Required Checks。
@@ -49,6 +49,8 @@ powershell -File tools/verify-docs.ps1
 游戏配置和协议通过 `game.ps1 config` 与 `game.ps1 protocol` 生成并随游戏构建检查。共享示例使用 `generate-config.ps1` 和 `generate-protocol.ps1`。标准验证检查共享示例的配置和协议，以及已配置 schema 的游戏配置。 [游戏工作区构建](../getting-started/game-workspace.md#构建外部代码) · [ConfigGen](../../tools/ConfigGen/README.md)
 
 ## Unity
+
+`-BuildScene` 和 `-AdditionalBuildScenes` 接受项目 `Assets/` 下的现有场景路径，支持中文文件名和空格。路径含空格时，在 PowerShell 中用引号传入整条路径。
 
 ```powershell
 powershell -File tools/verify-unity.ps1 -EditorPath '<Unity.exe>' -RunSmoke -BuildPlayer
@@ -102,6 +104,8 @@ powershell -File tools/verify-godot.ps1 -EditorPath '<Godot .NET console executa
 ```
 
 基线为 **Godot 4.5.2 .NET / .NET 8**。默认编译真实 Godot SDK、导入资源、构建独立 PCK、发布并通过 HTTP 安装，再运行资源、Control/场景、逻辑输入、音频、时钟与共享应用断言。`-Export` 使用 Windows Desktop 预设发布并运行独立 exe；模板须与编辑器匹配，可省略参数使用已安装模板。脚本只在导出期间设置自定义模板，结束后恢复预设；自动生成的本地 `.sln` 忽略提交。
+
+使用 `tools/game.ps1 dev -Name <工作区> -EditorPath <Godot>` 可验证独立客户端、DLL 分发和测试。各游戏 README 列出用于验证真实玩家流程的 Godot 用户参数和成功标记。 [独立工作区](../../games/README.md#从-test-拆出的项目)
 
 要求共享基础标记以及 `GODOT_PRESENTATION_SCENES_PASSED`、`GODOT_INPUT_AUDIO_PASSED`、`GODOT_RESOURCE_PACK_PASSED`、`GODOT_HOST_PASSED`、`GODOT_UNSCALED_CLOCK_PASSED`、`GODOT_HOST_LIFECYCLE_PASSED`。普通与导出运行均检查退出码及 ERROR、无效 UID、`ObjectDB instances leaked at exit`，不能仅凭行为标记判定通过。
 

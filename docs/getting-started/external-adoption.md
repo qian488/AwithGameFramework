@@ -1,6 +1,6 @@
 # 外部独立仓库接入与发行指南
 
-本指南面向**独立游戏仓库**（不克隆整套框架源码树），说明如何按需接入 `AwithGameFrame` 的三层标准包、AI 工程护栏与干净发行流程。架构依据见 [ADR 0004](../architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)。
+本指南面向独立游戏仓库，提供源码接入、本地包和公开发行后的固定版本接入。源码可以放在游戏仓库旁边。 [ADR 0004](../architecture/decisions/0004-layered-packaging-and-ai-guardrails.md)
 
 ## 1. 按需选择接入层级
 
@@ -14,9 +14,38 @@
 
 ## 2. 安装护栏与低 Token Agent Skills
 
+### 直接运行源码
+
+需要 .NET 9 SDK 与 .NET 8 Runtime。以下命令在游戏仓库根目录运行，并假设框架源码位于相邻目录。
+
+```powershell
+# 已有相邻源码目录时跳过克隆
+git clone https://github.com/qian488/AwithGameFramework.git ../AwithGameFramework
+$gameRoot = (Get-Location).Path
+$framework = (Resolve-Path ../AwithGameFramework).Path
+$cli = Join-Path $framework 'tools/AwithCli/AwithGameFrame.Cli.csproj'
+dotnet run --project $cli -- skills init --target agents --skill awith-diagnose-repro --root $gameRoot
+dotnet run --project $cli -- check domain --path $gameRoot
+```
+
+游戏尚未建立 Domain 时，检查会显示跳过。已有 Domain 的项目在 CI 中使用下面的严格模式。
+
+### 安装仓库本地 `awith` 工具
+
+`0.2.0` 已验证本地打包与仓库外安装。从源码打包后，在游戏根目录安装到 `.config/dotnet-tools.json`。
+
+```powershell
+& "$framework/tools/pack-packages.ps1" -Configuration Release
+$feed = Join-Path $framework 'artifacts/packages/nuget'
+dotnet tool install --local AwithGameFrame.Cli --version 0.2.0 --add-source $feed --create-manifest-if-needed
+dotnet tool run awith -- version
+```
+
+当目标版本已发布到所配置的 NuGet 源时，可以省略打包步骤和 `--add-source`。项目成员拿到工具清单后，用 `dotnet tool restore` 恢复已记录的版本。本地包需要项目成员配置可访问该版本的源，或执行 `dotnet tool restore --add-source $feed`。
+
 ### 编译期 Roslyn 分析器
 
-在 `*.Domain.csproj` 与 `*.Application.csproj` 中引用分析器（仅开发期生效，不带入运行时产物）：
+在 `*.Domain.csproj` 与 `*.Application.csproj` 中引用分析器。使用本地包时，把 `$feed` 对应目录加入游戏的 `NuGet.Config`，保留项目已有的包源。例如，已有该配置文件时可运行 `dotnet nuget add source $feed --name AwithGameFrameLocal --configfile ./NuGet.Config`。
 
 ```xml
 <ItemGroup>
@@ -27,32 +56,20 @@
 分析器默认按项目名识别层级（`*.Domain` 启用 `AWITH001` 引擎/IO/网络禁令与 `AWITH004` 非确定性警告；`*.Application` 启用 `AWITH002` 引擎禁令；全项目启用 `AWITH003` `async void` 警告）。若项目命名不同，可在 `.editorconfig` 中显式指定：
 
 ```ini
-[src/MyBattleRules/**/*.cs]
+[src/MyBattleRules/**.cs]
 awith_architecture_layer = domain
 ```
 
-### 跨平台 `awith` CLI 与 Agent Skills
+`awith check domain` 会检查 `*.Domain.csproj`、`Domain.csproj`，以及包含标记为 Domain 的源文件的项目。它按源文件应用 `.editorconfig` 的节匹配和覆盖。混合项目中只检查归为 Domain 的源文件，全 Domain 项目还会检查项目引用。编译期分析器仍随项目构建运行。
+
+### 日常检查
 
 ```powershell
-dotnet tool install --global AwithGameFrame.Cli
-# 或作为仓库本地工具固定版本
-dotnet tool install --local AwithGameFrame.Cli
-
-# 安装低 Token 通用技能包到当前外部仓库
-awith skills list
-awith skills init --target agents   # .agents/skills/*/SKILL.md (Antigravity / 通用)
-awith skills init --target claude   # .claude/skills/*/SKILL.md (Claude Code)
-awith skills init --target cursor   # .cursor/rules/*.mdc (Cursor)
-awith skills init --target all      # 同时写入 agents / claude / cursor
-```
-
-日常 CI / 提交前检查：
-
-```powershell
-awith check domain --path .
-awith check docs --root .
-awith check unity-meta --assets client/Unity/Assets
-awith check coverage --results artifacts/TestResults --threshold MyGame.Domain=0.85
+dotnet tool run awith -- skills list
+dotnet tool run awith -- check domain --path . --require-projects
+dotnet tool run awith -- check docs --root .
+dotnet tool run awith -- check unity-meta --assets client/Unity/Assets
+dotnet tool run awith -- check coverage --results artifacts/TestResults --threshold MyGame.Domain=0.85
 ```
 
 ## 3. Unity 开发期本地 `file:` 源码直连与发布期固定版本
@@ -65,21 +82,23 @@ awith check coverage --results artifacts/TestResults --threshold MyGame.Domain=0
 
 ```powershell
 # 完整接入（core, data, gameplay, unity, unity-verification）
-awith upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework
+dotnet tool run awith -- upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework
 
 # 仅接入零运行时依赖的独立验证与自动化包
-awith upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
+dotnet tool run awith -- upm link --manifest client/Unity/Packages/manifest.json --framework ../AwithGameFramework --verification-only
 ```
 
-命令会计算从 `Packages/` 到框架各子目录的正斜线相对路径（例如 `"file:../../../AwithGameFramework/adapters/unity-verification"`），并保留 `manifest.json` 内原有的 Unity 包。追加 `--dry-run` 可先预览不落盘。
+也可用 `dotnet run --project $cli --` 运行这些命令。同一磁盘上的源码生成相对于 `Packages/` 的 `file:` 路径，跨盘时生成绝对路径。命令保留 `manifest.json` 内原有的 Unity 包，追加 `--dry-run` 可先预览。未知选项或缺少选项值会报错并保留原文件。
 
 ### 发布与 CI 期（固定 Git Tag）
 
-在提测、打发行包或配置远端 CI 前，一键切换为不可变 Git Tag 引用：
+框架仓库推送标签后，用 Git 检查标签是否存在，再写入 UPM 引用。将示例中的 `<已发布标签>` 替换为该版本的标签。
 
 ```powershell
-awith upm link --manifest client/Unity/Packages/manifest.json --mode git --ref v0.2.0 --packages core,data,gameplay,unity,unity-verification
+dotnet tool run awith -- upm link --manifest client/Unity/Packages/manifest.json --mode git --ref '<已发布标签>' --verify-tag
 ```
+
+追加 `--dry-run` 可检查远端标签并预览引用。只用 `--dry-run` 会离线生成引用预览。标签验证确认引用存在，Unity Package Manager 负责实际下载与解析。
 
 ## 4. Unity 2022.3 与 Unity 6 CLI / MCP 协同边界
 

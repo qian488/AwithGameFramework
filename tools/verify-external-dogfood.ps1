@@ -79,7 +79,7 @@ try {
     $isWin = [System.Runtime.InteropServices.RuntimeInformation]::IsOSPlatform([System.Runtime.InteropServices.OSPlatform]::Windows)
     $awithBin = Join-Path $toolDir ($(if ($isWin) { 'awith.exe' } else { 'awith' }))
 
-    & $awithBin skills init --target all --root $dogfoodRoot
+    & $awithBin skills init --target all --all-skills --root $dogfoodRoot
     if ($LASTEXITCODE -ne 0) { throw "awith skills init failed (exit $LASTEXITCODE)." }
     $installedSkills = @(
         Get-ChildItem -LiteralPath (Join-Path $dogfoodRoot '.agents/skills') -Recurse -File

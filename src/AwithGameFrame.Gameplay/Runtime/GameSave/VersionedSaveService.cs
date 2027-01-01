@@ -157,10 +157,25 @@ namespace AwithGameFrame.Extensions.GameSave
         }
 
         /// <summary>
+        /// Inspects every slot in index order without deserializing payloads, running migrations or writing files.
+        /// A valid envelope does not guarantee the payload can be loaded by the current version.
+        /// </summary>
+        public async Task<IReadOnlyList<SaveSlotInfo>> InspectSlotsAsync(CancellationToken cancellationToken = default)
+        {
+            var slots = new List<SaveSlotInfo>();
+            for (int slotIndex = 0; slotIndex < MaxSlots; slotIndex++)
+                slots.Add(await InspectSlotAsync(slotIndex, cancellationToken).ConfigureAwait(false));
+            return slots.AsReadOnly();
+        }
+
+        /// <summary>
         /// Verifies the checksummed save envelope and returns stored metadata without running migrations or modifying disk.
         /// Falls back to reading the backup envelope when the primary file is missing or corrupted; returns null if neither is valid.
         /// </summary>
         public async Task<SaveMetadata> TryReadMetadataAsync(int slotIndex, CancellationToken cancellationToken = default)
+            => (await InspectSlotAsync(slotIndex, cancellationToken).ConfigureAwait(false)).Metadata;
+
+        private async Task<SaveSlotInfo> InspectSlotAsync(int slotIndex, CancellationToken cancellationToken)
         {
             var path = GetFilePath(slotIndex);
             var gate = SaveFileGates.ForPath(path);
@@ -168,20 +183,41 @@ namespace AwithGameFrame.Extensions.GameSave
             try
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                if (File.Exists(path))
+                bool primaryExists = File.Exists(path);
+                if (primaryExists)
                 {
-                    try { return Decode(ReadBytes(path), slotIndex).Metadata; }
+                    try
+                    {
+                        var metadata = await ReadStoredMetadataAsync(path, slotIndex, cancellationToken).ConfigureAwait(false);
+                        return new SaveSlotInfo(slotIndex, SaveSlotStatus.PrimaryValid, metadata);
+                    }
                     catch (InvalidDataException) { }
                 }
                 var backupPath = path + ".bak";
-                if (File.Exists(backupPath))
+                bool backupExists = File.Exists(backupPath);
+                if (backupExists)
                 {
-                    try { return Decode(ReadBytes(backupPath), slotIndex).Metadata; }
+                    try
+                    {
+                        var metadata = await ReadStoredMetadataAsync(backupPath, slotIndex, cancellationToken).ConfigureAwait(false);
+                        return new SaveSlotInfo(slotIndex, SaveSlotStatus.BackupValid, metadata);
+                    }
                     catch (InvalidDataException) { }
                 }
-                return null;
+                cancellationToken.ThrowIfCancellationRequested();
+                return new SaveSlotInfo(slotIndex, primaryExists || backupExists ? SaveSlotStatus.Corrupted : SaveSlotStatus.Empty);
             }
             finally { gate.Release(); }
+        }
+
+        private static async Task<SaveMetadata> ReadStoredMetadataAsync(string path, int slotIndex, CancellationToken cancellationToken)
+        {
+            using var input = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete, 4096, FileOptions.Asynchronous);
+            using var output = new MemoryStream();
+            await input.CopyToAsync(output, cancellationToken).ConfigureAwait(false);
+            var metadata = Decode(output.ToArray(), slotIndex, includePayload: false).Metadata;
+            cancellationToken.ThrowIfCancellationRequested();
+            return metadata;
         }
 
         private async Task<Snapshot> ReadSnapshotAsync(string path, int slotIndex, CancellationToken cancellationToken)
@@ -267,7 +303,7 @@ namespace AwithGameFrame.Extensions.GameSave
             }
         }
 
-        private static Envelope Decode(byte[] bytes, int expectedSlot)
+        private static Envelope Decode(byte[] bytes, int expectedSlot, bool includePayload = true)
         {
             if (bytes.Length < Magic.Length + 4 * sizeof(int) + sizeof(long) + 1 + HashSize)
                 throw new InvalidDataException("The save envelope is truncated.");
@@ -293,7 +329,11 @@ namespace AwithGameFrame.Extensions.GameSave
                     var description = reader.ReadString();
                     int payloadLength = reader.ReadInt32();
                     if (payloadLength < 0 || payloadLength != input.Length - input.Position) throw new InvalidDataException("The save payload length is invalid.");
-                    return new Envelope { Metadata = new SaveMetadata(slotIndex, schemaVersion, savedAtUtc, description), Payload = reader.ReadBytes(payloadLength) };
+                    return new Envelope
+                    {
+                        Metadata = new SaveMetadata(slotIndex, schemaVersion, savedAtUtc, description),
+                        Payload = includePayload ? reader.ReadBytes(payloadLength) : null
+                    };
                 }
             }
             catch (EndOfStreamException error) { throw new InvalidDataException("The save envelope is truncated.", error); }

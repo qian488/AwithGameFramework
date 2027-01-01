@@ -25,11 +25,15 @@ namespace AwithGameFrame.FeatureTemplate.Application
         /// Returns false without notification when unchanged. A sink failure does not roll back state
         /// or retry the effect; the caller observes the exception and decides how to recover.
         /// </summary>
-        public bool SetEnabled(bool isEnabled)
+        public bool SetEnabled(bool isEnabled) => SetEnabled(isEnabled, null);
+
+        internal bool SetEnabled(bool isEnabled, Action onAccepted)
         {
             if (notifying) throw new InvalidOperationException("A state sink cannot reenter feature modification.");
 
             var candidate = FeatureRules.SetEnabled(state, isEnabled);
+            // Accepted inputs include no-ops. Record them before invoking observers.
+            onAccepted?.Invoke();
             if (candidate.IsEnabled == state.IsEnabled) return false;
 
             var previous = state;

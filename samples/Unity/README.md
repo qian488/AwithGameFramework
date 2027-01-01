@@ -1,4 +1,4 @@
-﻿# Unity 示例
+# Unity 示例
 
 在 Unity Hub 打开此目录，运行共享应用示例。
 
@@ -31,4 +31,4 @@ powershell -File tools/verify-unity.ps1 -EditorPath '<Unity.exe>' -RunSmoke -Bui
 powershell -File tools/verify-unity-minimal.ps1 -EditorPath '<Unity.exe>'
 ```
 
-第一条验证完整示例、原生资源和独立 Player；第二条创建不复制 Plugins 的现代包工程，检查导入和模块生命周期。其他后端、构建目标、成功标记与运行限制见 [验证参考](../../docs/reference/verification.md)。资源构建、HTTP 安装与加载步骤见 [内容流水线](../../docs/guides/content-pipeline.md)。
+第一条验证完整示例、原生资源和独立 Player。PlayMode 检查异步调度的等待与错误入口提示，以及宿主的主动关闭和外部关闭。成功时输出 `UNITY_ASYNC_DISPATCH_PASSED` 与 `UNITY_HOST_LIFECYCLE_PASSED`。第二条创建不复制 Plugins 的现代包工程，检查导入和模块生命周期。其他后端、构建目标、成功标记与运行限制见 [验证参考](../../docs/reference/verification.md)。资源构建、HTTP 安装与加载步骤见 [内容流水线](../../docs/guides/content-pipeline.md)。
