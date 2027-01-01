@@ -1,7 +1,7 @@
 {
     "schemaVersion":  1,
     "id":  "game-test",
-    "purpose":  "Engine-independent game code and server composition for Test.",
+    "purpose":  "Legacy integration fixture for the original mixed Unity hub, dual-mode tournament and migration comparisons.",
     "sourcePaths":  [
                         "games/Test/src",
         "games/Test/server",

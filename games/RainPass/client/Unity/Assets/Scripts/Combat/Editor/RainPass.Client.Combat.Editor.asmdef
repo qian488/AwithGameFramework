@@ -1,0 +1,12 @@
+{
+  "name": "RainPass.Client.Combat.Editor",
+  "references": [
+    "RainPass.Client",
+    "AwithGameFrame.Unity",
+    "AwithGameFrame.Extensions",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ]
+}

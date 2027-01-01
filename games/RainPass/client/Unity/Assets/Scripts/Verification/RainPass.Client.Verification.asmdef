@@ -1,0 +1,22 @@
+{
+  "name": "RainPass.Client.Verification",
+  "references": [
+    "RainPass.Client",
+    "AwithGameFrame.Unity",
+    "AwithGameFrame.Extensions",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "AwithGameFrame.Core.dll",
+    "AwithGameFrame.Data.dll",
+    "AwithGameFrame.Gameplay.dll",
+    "AwithGameFrame.Networking.dll",
+    "RainPass.Application.dll",
+    "RainPass.Domain.dll"
+  ],
+  "defineConstraints": [
+    "!AWITH_STRIP_VERIFICATION"
+  ]
+}

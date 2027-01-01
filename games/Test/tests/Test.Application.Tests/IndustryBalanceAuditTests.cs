@@ -226,34 +226,12 @@ namespace Test.Application.Tests
 
                 Assert.That(session.BeginStageCombat(), Is.True);
                 BBadsStageDefinition def = session.CurrentStage;
-                BBadsCombatStatsSnapshot stats = session.GetEffectiveCombatSnapshot();
-                BBadsUnitCombatModifiers mods = session.GetPlayerUnitCombatModifiers();
+                BBadsRealLaneSim.StageSimResult sim = BBadsRealLaneSim.SimulateStage(session, def, rng);
+                totalSeconds += sim.SimulatedSeconds;
 
-                double stageDuration = def.WaveCount * 16.0;
-                double playerPower =
-                    (stats.AttackPower * mods.AttackMultiplier * stats.ChargeRate * (1.0 + stats.ActiveSynergyCount * 0.14)) +
-                    (stats.Armor * 4.5) +
-                    (stats.BaseHullMax * 0.35);
-
-                double hazardPenalty = def.Hazard switch
+                if (sim.Victory)
                 {
-                    BBadsHazardKind.FrostMist => 1.06,
-                    BBadsHazardKind.IronFortification => 1.08,
-                    BBadsHazardKind.FrenzySwarm => 1.10,
-                    BBadsHazardKind.VenomSpore => 1.07,
-                    BBadsHazardKind.ThunderStorm => 0.96,
-                    _ => 1.0
-                };
-                double requiredPower = (52.0 + (def.EnemyWaveBudget * 0.85)) * hazardPenalty * (def.IsBossStage ? 1.10 : 1.0);
-                double effectivePower = playerPower * (0.94 + (rng.NextDouble() * 0.12));
-
-                session.Tick(stageDuration);
-                totalSeconds += stageDuration;
-
-                if (effectivePower >= requiredPower)
-                {
-                    float remainingHull = (float)Math.Clamp(0.45 + ((effectivePower - requiredPower) / Math.Max(1.0, requiredPower)) * 0.85, 0.25, 1.0);
-                    session.CompleteStageVictory(remainingHull);
+                    session.CompleteStageVictory(sim.RemainingHullFraction);
                     stagesCleared++;
                 }
                 else

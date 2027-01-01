@@ -1,0 +1,41 @@
+[gd_resource type="Resource" script_class="EffectPreset" load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://EffectPreset.cs" id="1_preset"]
+[ext_resource type="Script" path="res://EffectLayer.cs" id="2_layer"]
+
+[sub_resource type="Resource" id="Resource_layer1"]
+script = ExtResource("2_layer")
+Shape = 4
+Offset = Vector2(-1.25, 0)
+Rotation = 0
+Radius = 1.25
+Delay = 0
+Count = 120
+Lifetime = 1.8
+Speed = 0.35
+Diameter = 0.21
+Gravity = 0
+Color = Color(0.22, 0.88, 1, 1)
+FadeColor = Color(0.2, 0.2, 1, 0)
+
+[sub_resource type="Resource" id="Resource_layer2"]
+script = ExtResource("2_layer")
+Shape = 5
+Offset = Vector2(0.25, -1.1)
+Rotation = 0
+Radius = 0.15
+Delay = 0.22
+Count = 54
+Lifetime = 1.75
+Speed = 3.3
+Diameter = 0.2
+Gravity = 0.48
+Color = Color(1, 0.73, 0.3, 1)
+FadeColor = Color(1, 0.18, 0.05, 0)
+
+[resource]
+script = ExtResource("1_preset")
+Title = "Formula Burst"
+Kind = 0
+Duration = 3.0
+Layers = Array[ExtResource("2_layer")]([SubResource("Resource_layer1"), SubResource("Resource_layer2")])

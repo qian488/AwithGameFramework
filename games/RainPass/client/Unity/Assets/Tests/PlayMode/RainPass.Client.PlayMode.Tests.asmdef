@@ -1,0 +1,24 @@
+{
+  "name": "RainPass.Client.PlayMode.Tests",
+  "references": [
+    "RainPass.Client",
+    "RainPass.Client.Verification",
+    "AwithGameFrame.Unity",
+    "AwithGameFrame.Extensions",
+    "UnityEngine.UI",
+    "Unity.InputSystem"
+  ],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Newtonsoft.Json.dll",
+    "AwithGameFrame.Core.dll",
+    "AwithGameFrame.Gameplay.dll",
+    "AwithGameFrame.Networking.dll",
+    "RainPass.Application.dll",
+    "RainPass.Domain.dll"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

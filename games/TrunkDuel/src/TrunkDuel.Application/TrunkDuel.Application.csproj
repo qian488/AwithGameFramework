@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>9.0</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="Runtime/**/*.cs" />
+    <EmbeddedResource Include="../../configuration/coop-guard.json" LogicalName="TrunkDuel.CoopGuard.json" />
+    <EmbeddedResource Include="../../configuration/hero-collection.json" LogicalName="TrunkDuel.HeroCollection.json" />
+    <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuel.json" LogicalName="TrunkDuel.TrunkDuel.Rules.json" />
+    <EmbeddedResource Include="Runtime/Generated/Configuration/TrunkDuelTrial.json" LogicalName="TrunkDuel.TrunkDuel.Trials.json" />
+    <EmbeddedResource Include="Runtime/Generated/Activities/DuelActivity.json" LogicalName="TrunkDuel.TrunkDuel.Activities.json" />
+    <EmbeddedResource Include="Runtime/Generated/Realm/RealmChapter.json" LogicalName="TrunkDuel.TrunkDuel.Realm.json" />
+    <EmbeddedResource Include="Runtime/Generated/Journey/JourneyChapter.json" LogicalName="TrunkDuel.TrunkDuel.Journey.json" />
+    <ProjectReference Include="../TrunkDuel.Domain/TrunkDuel.Domain.csproj" />
+    <ProjectReference Include="../../../../src/AwithGameFrame.Core/AwithGameFrame.Core.csproj" />
+    <ProjectReference Include="../../../../src/AwithGameFrame.Data/AwithGameFrame.Data.csproj" />
+    <ProjectReference Include="../../../../src/AwithGameFrame.Gameplay/AwithGameFrame.Gameplay.csproj" />
+    <ProjectReference Include="../../../../src/AwithGameFrame.Networking/AwithGameFrame.Networking.csproj" />
+    <ProjectReference Include="../../../../tools/Analyzers/AwithGameFrame.Analyzers.csproj" OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+  </ItemGroup>
+</Project>

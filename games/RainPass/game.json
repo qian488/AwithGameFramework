@@ -1,0 +1,13 @@
+{
+  "schemaVersion": 1,
+  "name": "RainPass",
+  "engine": "unity",
+  "applicationProject": "src/RainPass.Application/RainPass.Application.csproj",
+  "serverProject": "server/RainPass.Server/RainPass.Server.csproj",
+  "unityConfiguration": {
+    "Opponents": "configuration/rain-pass-opponents.json",
+    "BossStrike": "src/RainPass.Application/Runtime/Generated/Configuration/BossStrike.json",
+    "BossChallenge": "src/RainPass.Application/Runtime/Generated/Configuration/BossChallenge.json",
+    "Expedition": "configuration/expedition.json"
+  }
+}

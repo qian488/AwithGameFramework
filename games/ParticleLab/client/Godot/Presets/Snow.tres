@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="EffectPreset" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://EffectPreset.cs" id="1_preset"]
+
+[resource]
+script = ExtResource("1_preset")
+Title = "Snow"
+Kind = 2
+Duration = 6.0

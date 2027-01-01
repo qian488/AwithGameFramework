@@ -1,0 +1,28 @@
+[
+  {
+    "Id": 1,
+    "Name": "Lantern Gate",
+    "ThemeKey": "TrunkDuel/TrialThemes/LanternGate",
+    "RequiredTrialId": 0,
+    "ThreeStarRound": 2,
+    "TwoStarRound": 3,
+    "OneStarRound": 4,
+    "OpponentLife": 2,
+    "Seed": 4101,
+    "EnemySlots": [0, 4],
+    "EnemyHeroes": [1, 2]
+  },
+  {
+    "Id": 2,
+    "Name": "Ember Rampart",
+    "ThemeKey": "TrunkDuel/TrialThemes/EmberRampart",
+    "RequiredTrialId": 1,
+    "ThreeStarRound": 3,
+    "TwoStarRound": 4,
+    "OneStarRound": 5,
+    "OpponentLife": 3,
+    "Seed": 4129,
+    "EnemySlots": [1, 4, 9, 10],
+    "EnemyHeroes": [1, 3, 2, 3]
+  }
+]

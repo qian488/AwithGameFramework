@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "unityScenes": [
+    "Assets/Scenes/ShowcaseHub.unity",
+    "Assets/Scenes/CombatShowcase.unity",
+    "Assets/Scenes/RainPassCamp.unity",
+    "Assets/Scenes/RainPassRaid.unity",
+    "Assets/Scenes/RainPassCoopExpedition.unity"
+  ],
+  "scenarios": [
+    {
+      "id": "hub",
+      "kind": "unity-player",
+      "arguments": [
+        "-showcase-smoke", "{result}",
+        "-adventure-data", "{output}/adventure",
+        "-contract-data", "{output}/contracts",
+        "-trial-data", "{output}/trials"
+      ]
+    }
+  ]
+}

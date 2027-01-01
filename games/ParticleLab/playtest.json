@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {
+      "id": "presets",
+      "kind": "godot",
+      "arguments": ["--particle-smoke"],
+      "successMarkers": ["PARTICLE_LAB_PASSED"]
+    }
+  ]
+}

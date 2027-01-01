@@ -1,5 +1,7 @@
 # Test 游戏工作区
 
+> **迁移对照。** 日常开发和试玩从独立工作区进入。3D 使用 [Rain Pass · Unity](../RainPass/README.md)，二维玩法与特效分别使用 [BBads](../BBads/README.md)、[TrunkDuel](../TrunkDuel/README.md) 和 [Particle Lab](../ParticleLab/README.md) 的 Godot .NET 工程。此处保留拆分前的混合大厅、跨玩法 Tournament、原始资产和旧验收入口。
+
 > [!IMPORTANT]
 > **精品 Demo 切片与框架反哺定位**：`games/Test` 承担框架技术基座验证场与**AI 时代个人“精品 Demo”标杆切片**的双重职责（见 [产品方向](../../docs/product-direction.md)）。
 > - 聚焦将选定主切片（当前优先 `Rain Pass`）打磨到结构可长期维护、体验完整可试玩的精品水准，借真实产品体验验证转场、UI 主题、3D/淡变音频、战斗反馈与干净构建发布等纯技术链路；不堆砌与技术验证无关的商业化/运营系统。

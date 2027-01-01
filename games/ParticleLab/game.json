@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "name": "ParticleLab",
+  "engine": "godot",
+  "applicationProject": "src/ParticleLab.Application/ParticleLab.Application.csproj"
+}

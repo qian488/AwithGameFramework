@@ -1,0 +1,35 @@
+{
+    "schemaVersion":  1,
+    "id":  "game-bbads",
+    "purpose":  "BBads backpack tower defense, campaign and single-mode duels on Godot .NET.",
+    "sourcePaths":  [
+                        "games/BBads/src",
+                        "games/BBads/server",
+                        "games/BBads/client/Godot",
+                        "games/BBads/tests",
+                        "games/BBads/scripts/verify",
+                        "games/BBads/configuration",
+                        "games/BBads/protocol"
+                    ],
+    "entryPoints":  [
+                        "games/BBads/game.json",
+                        "games/BBads/playtest.json",
+                        "games/BBads/client/Godot/project.godot",
+                        "games/BBads/scripts/verify/verify-online.ps1",
+                        "games/BBads/src/BBads.Application/BBads.Application.csproj",
+                        "games/BBads/configuration/README.md",
+                        "games/BBads/protocol/README.md"
+                    ],
+    "readme":  "games/BBads/README.md",
+    "dependencies":  [
+                         "core",
+                         "data",
+                         "gameplay",
+                         "networking",
+                         "godot"
+                     ],
+    "verificationTools":  [
+                              "game-build",
+                              "game-dev"
+                          ]
+}

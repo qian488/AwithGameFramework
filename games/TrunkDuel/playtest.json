@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {
+      "id": "campaign",
+      "kind": "godot",
+      "arguments": ["--smoke", "--save-directory", "{output}/profiles"],
+      "successMarkers": ["TRUNKDUEL_GODOT_PASSED", "audio=played-and-drained"]
+    },
+    {
+      "id": "online-client",
+      "kind": "godot",
+      "arguments": ["--smoke", "--online-smoke", "--port", "{port}", "--save-directory", "{output}/profiles"],
+      "successMarkers": ["TRUNKDUEL_GODOT_PASSED", "audio=played-and-drained online-bot co-op"],
+      "server": {
+        "portSetting": "DuelPort",
+        "readyPath": "/trunk-duel/status",
+        "settings": {
+          "DuelProfileDirectory": "{output}/server-profiles"
+        }
+      }
+    }
+  ]
+}

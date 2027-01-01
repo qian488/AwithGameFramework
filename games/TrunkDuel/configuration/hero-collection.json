@@ -1,0 +1,5 @@
+[
+  { "Id": 4, "Name": "Bastion", "Health": 64, "Damage": 5, "Range": 1, "SkillBonus": 5, "TrialId": 1 },
+  { "Id": 5, "Name": "Pike", "Health": 42, "Damage": 7, "Range": 2, "SkillBonus": 6, "CoopClear": true },
+  { "Id": 6, "Name": "Bolt", "Health": 28, "Damage": 7, "Range": 3, "SkillBonus": 8, "ShardCost": 2 }
+]

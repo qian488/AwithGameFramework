@@ -1,0 +1,14 @@
+{
+  "name": "RainPass.Client.EditMode.Tests",
+  "references": [
+    "RainPass.Client",
+    "RainPass.Client.Combat.Editor",
+    "AwithGameFrame.Unity"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "optionalUnityReferences": [
+    "TestAssemblies"
+  ]
+}

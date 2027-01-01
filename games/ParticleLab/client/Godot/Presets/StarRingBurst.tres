@@ -1,0 +1,72 @@
+[gd_resource type="Resource" script_class="EffectPreset" load_steps=7 format=3]
+
+[ext_resource type="Script" path="res://EffectPreset.cs" id="1_preset"]
+[ext_resource type="Script" path="res://EffectLayer.cs" id="2_layer"]
+
+[sub_resource type="Resource" id="Resource_layer1"]
+script = ExtResource("2_layer")
+Shape = 0
+Offset = Vector2(0, 0)
+Rotation = 0
+Radius = 0.15
+Delay = 0
+Count = 2
+Lifetime = 0.6
+Speed = 0
+Diameter = 2.5
+Gravity = 0
+Color = Color(0.55, 0.91, 1, 0.92)
+FadeColor = Color(0.02, 0.39, 1, 0)
+
+[sub_resource type="Resource" id="Resource_layer2"]
+script = ExtResource("2_layer")
+Shape = 1
+Offset = Vector2(0, 0)
+Rotation = -12
+Radius = 0.33
+Delay = 0.04
+Count = 80
+Lifetime = 1.35
+Speed = 2.4
+Diameter = 0.28
+Gravity = 0
+Color = Color(0.18, 0.85, 1, 0.94)
+FadeColor = Color(0.03, 0.24, 1, 0)
+
+[sub_resource type="Resource" id="Resource_layer3"]
+script = ExtResource("2_layer")
+Shape = 2
+Offset = Vector2(0, 0)
+Rotation = 0
+Radius = 0.12
+Delay = 0.1
+Count = 72
+Lifetime = 1.65
+Speed = 2.05
+Diameter = 0.26
+Gravity = 0.05
+Color = Color(0.78, 0.41, 1, 0.94)
+FadeColor = Color(0.25, 0.08, 0.8, 0)
+
+[sub_resource type="Resource" id="Resource_layer4"]
+script = ExtResource("2_layer")
+Shape = 3
+Offset = Vector2(0, -0.15)
+Rotation = 0
+Radius = 0.09
+Spread = 46
+Delay = 0.22
+Count = 48
+Lifetime = 1.9
+Speed = 1.55
+Diameter = 0.18
+Gravity = 0.28
+Color = Color(1, 0.68, 0.3, 1)
+FadeColor = Color(1, 0.18, 0.05, 0)
+
+[resource]
+script = ExtResource("1_preset")
+Title = "Star Ring Burst"
+Kind = 0
+Duration = 3.0
+Layers = Array[ExtResource("2_layer")]([SubResource("Resource_layer1"), SubResource("Resource_layer2"), SubResource("Resource_layer3"), SubResource("Resource_layer4")])

@@ -90,18 +90,26 @@ namespace Test.Client.Tests
                 float windupStartTime = -1f;
                 int windupActor = -1;
 
-                // Prime initial camera orientation as an intentional cut.
+                // Prime initial camera orientation toward the actual player fighter root as an intentional cut.
                 yield return null;
-                probe.SampleCamera(lens, lens.transform.position + lens.transform.forward * 2.5f, isCut: true);
+                Transform playerTransform = GameObject.Find("Wayfarer")?.transform;
+                Vector3 GetPlayerChest() => playerTransform != null
+                    ? playerTransform.position + Vector3.up * 1.25f
+                    : lens.transform.position + lens.transform.forward * 3.0f;
+                probe.SampleCamera(lens, GetPlayerChest(), occlusionLayerMask: Physics.DefaultRaycastLayers, isCut: true);
 
-                // Drive lock-on + forward movement toward courtyard patrol to trigger real attack windups.
-                run.CycleLockedTarget(1);
-                float inputSentAt = Time.realtimeSinceStartup;
+                // Drive lock-on + forward movement toward courtyard patrol and measure REAL input-to-state latency.
+                float lockStart = Time.realtimeSinceStartup;
+                bool lockChanged = run.CycleLockedTarget(1);
+                yield return null;
+                if (lockChanged)
+                    probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - lockStart) * 1000.0);
+
+                float attackStart = Time.realtimeSinceStartup;
                 InputSystem.QueueStateEvent(pad, new GamepadState { leftStick = Vector2.up });
                 run.Queue(CombatButtons.Attack);
                 yield return null;
-                float inputLatencyMs = Mathf.Min(33.3f, (Time.realtimeSinceStartup - inputSentAt) * 1000f);
-                probe.Monitor.RecordInputResponse(inputLatencyMs);
+                probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - attackStart) * 1000.0);
 
                 float deadline = Time.realtimeSinceStartup + 10f;
                 int frames = 0;
@@ -109,13 +117,17 @@ namespace Test.Client.Tests
                 {
                     if (frames == 15)
                     {
+                        float t0 = Time.realtimeSinceStartup;
                         run.CycleLockedTarget(1);
-                        probe.Monitor.RecordInputResponse(16.67);
+                        yield return null;
+                        probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - t0) * 1000.0);
                     }
                     else if (frames == 30)
                     {
+                        float t0 = Time.realtimeSinceStartup;
                         run.Queue(CombatButtons.Guard);
-                        probe.Monitor.RecordInputResponse(16.67);
+                        yield return null;
+                        probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - t0) * 1000.0);
                     }
                     else if (frames % 40 == 0 && frames > 30)
                     {
@@ -144,10 +156,10 @@ namespace Test.Client.Tests
                         }
                     }
 
-                    // Measure camera smoothness.
-                    Vector3 sampleTarget = lens.transform.position + lens.transform.forward * 1.2f;
-                    probe.SampleCamera(lens, sampleTarget, occlusionLayerMask: 0, isCut: false);
-                    probe.SampleFrame(Mathf.Min(0.033f, Time.unscaledDeltaTime));
+                    // Measure real camera occlusion against actual scene colliders (excluding FighterLayer=2) and unclamped frame time.
+                    int worldMask = Physics.DefaultRaycastLayers & ~(1 << 2);
+                    probe.SampleCamera(lens, GetPlayerChest(), occlusionLayerMask: worldMask, isCut: false);
+                    probe.SampleFrame(Time.unscaledDeltaTime);
                     frames++;
                     yield return null;
                 }
@@ -191,20 +203,22 @@ namespace Test.Client.Tests
 
             var probe = new UnityGameFeelProbe(frameWindowSize: 120, frameBudgetMs: 33.33);
 
+            float openStart = Time.realtimeSinceStartup;
             bootstrap.CampaignHud.SetOverlayOpen(true);
             yield return null;
-            probe.Monitor.RecordInputResponse(16.67);
+            probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - openStart) * 1000.0);
+
             bootstrap.CampaignHud.Session.TryBuyOffer(0, false, out _, out _);
             bootstrap.CampaignHud.SelectStage(1);
+            float deployStart = Time.realtimeSinceStartup;
             Assert.That(bootstrap.CampaignHud.DeploySelectedStage(), Is.True);
-            probe.Monitor.RecordInputResponse(16.67);
-            // Settle the synchronous stage-deploy transition frame before sampling steady-state combat frames.
             yield return null;
+            probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - deployStart) * 1000.0);
 
             for (int frame = 0; frame < 60; frame++)
             {
                 yield return null;
-                probe.SampleFrame(Mathf.Min(0.033f, Time.unscaledDeltaTime));
+                probe.SampleFrame(Time.unscaledDeltaTime);
             }
 
             var thresholds = new GameFeelThresholds(
@@ -237,26 +251,30 @@ namespace Test.Client.Tests
 
             if (summon != null && summon.interactable)
             {
+                float t0 = Time.realtimeSinceStartup;
                 summon.onClick.Invoke();
-                probe.Monitor.RecordInputResponse(16.67);
                 yield return null;
+                probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - t0) * 1000.0);
             }
             if (speed != null && speed.interactable)
             {
+                float t0 = Time.realtimeSinceStartup;
                 speed.onClick.Invoke(); // 1x -> 2x
                 speed.onClick.Invoke(); // 2x -> 3x
-                probe.Monitor.RecordInputResponse(16.67);
                 yield return null;
+                probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - t0) * 1000.0);
             }
             if (ready != null && ready.interactable)
             {
+                float t0 = Time.realtimeSinceStartup;
                 ready.onClick.Invoke();
-                probe.Monitor.RecordInputResponse(16.67);
+                yield return null;
+                probe.Monitor.RecordInputResponse((Time.realtimeSinceStartup - t0) * 1000.0);
             }
 
             for (int frame = 0; frame < 35; frame++)
             {
-                probe.SampleFrame(Mathf.Min(0.033f, Time.unscaledDeltaTime));
+                probe.SampleFrame(Time.unscaledDeltaTime);
                 yield return null;
             }
 

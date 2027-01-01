@@ -1,0 +1,28 @@
+[
+  {
+    "Id": 1,
+    "Name": "Moonlit Causeway",
+    "ThemeKey": "TrunkDuel/RealmCauseway",
+    "RequiredStageId": 0,
+    "Seed": 41151,
+    "OpponentLife": 1,
+    "EnemySlots": [1],
+    "EnemyHeroes": [1],
+    "RewardStars": 2,
+    "RewardGold": 4,
+    "RewardShards": 0
+  },
+  {
+    "Id": 2,
+    "Name": "Hollow Observatory",
+    "ThemeKey": "TrunkDuel/RealmObservatory",
+    "RequiredStageId": 1,
+    "Seed": 41152,
+    "OpponentLife": 1,
+    "EnemySlots": [0, 2],
+    "EnemyHeroes": [2, 3],
+    "RewardStars": 5,
+    "RewardGold": 0,
+    "RewardShards": 2
+  }
+]

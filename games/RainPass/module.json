@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "id": "game-rain-pass",
+  "purpose": "Rain Pass 3D Unity game, portable rules and dedicated server.",
+  "sourcePaths": [
+    "games/RainPass/src",
+    "games/RainPass/server",
+    "games/RainPass/client/Unity/Assets/Scripts"
+  ],
+  "entryPoints": [
+    "games/RainPass/game.json",
+    "games/RainPass/playtest.json",
+    "games/RainPass/client/Unity/Assets/Scenes/ShowcaseHub.unity"
+  ],
+  "readme": "games/RainPass/README.md",
+  "dependencies": [
+    "core",
+    "data",
+    "gameplay",
+    "networking"
+  ],
+  "verificationTools": [
+    "game-build",
+    "game-dev",
+    "game-unity-tests"
+  ]
+}

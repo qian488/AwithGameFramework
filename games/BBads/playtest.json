@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "scenarios": [
+    {
+      "id": "campaign",
+      "kind": "godot",
+      "arguments": ["--bbads-smoke"],
+      "successMarkers": ["BBADS_GODOT_SMOKE_PASSED", "audio=played-and-drained"]
+    },
+    {
+      "id": "offline-pvp",
+      "kind": "godot",
+      "arguments": ["--bbads-pvp-smoke"],
+      "successMarkers": ["BBADS_GODOT_PVP_SMOKE_PASSED", "audio=played-and-drained"]
+    },
+    {
+      "id": "online-client",
+      "kind": "godot",
+      "arguments": ["--bbads-online-smoke", "--bbads-server=http://127.0.0.1:{port}"],
+      "successMarkers": ["BBADS_GODOT_ONLINE_SMOKE_PASSED", "audio=played-and-drained"],
+      "server": {
+        "portSetting": "HealthPort",
+        "readyPath": "/readyz"
+      }
+    },
+    {
+      "id": "http-room",
+      "kind": "server-script",
+      "script": "scripts/verify/verify-online.ps1",
+      "successMarkers": ["BBADS_HTTP_ROOM_PASSED"]
+    }
+  ]
+}

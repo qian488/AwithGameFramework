@@ -1,0 +1,9 @@
+{
+  "bossId": 101,
+  "playerHealth": 100,
+  "playerPosture": 60,
+  "rescueWindowTicks": 600,
+  "rescueHoldTicks": 120,
+  "rescueReach": 1.8,
+  "rescuedHealth": 42
+}

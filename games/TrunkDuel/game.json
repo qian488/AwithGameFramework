@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "name": "TrunkDuel",
+  "engine": "godot",
+  "applicationProject": "src/TrunkDuel.Application/TrunkDuel.Application.csproj",
+  "serverProject": "server/TrunkDuel.Server/TrunkDuel.Server.csproj",
+  "configurations": [
+    {
+      "schema": "configuration/Activities/schema.json",
+      "data": "configuration/Activities/Data",
+      "output": "Runtime/Generated/Activities"
+    },
+    {
+      "schema": "configuration/Journey/schema.json",
+      "data": "configuration/Journey/Data",
+      "output": "Runtime/Generated/Journey"
+    },
+    {
+      "schema": "configuration/Realm/schema.json",
+      "data": "configuration/Realm/Data",
+      "output": "Runtime/Generated/Realm"
+    }
+  ]
+}

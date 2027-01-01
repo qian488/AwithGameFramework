@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 1,
+  "id": "game-particlelab",
+  "purpose": "Godot 2D particle previews with portable launch formulas and host-driven playback.",
+  "sourcePaths": [
+    "games/ParticleLab/src",
+    "games/ParticleLab/client/Godot",
+    "games/ParticleLab/tests",
+    "games/ParticleLab/configuration",
+    "games/ParticleLab/protocol"
+  ],
+  "entryPoints": [
+    "games/ParticleLab/game.json",
+    "games/ParticleLab/playtest.json",
+    "games/ParticleLab/client/Godot/project.godot",
+    "games/ParticleLab/client/Godot/Main.tscn",
+    "games/ParticleLab/client/Godot/ParticleLabRoot.cs",
+    "games/ParticleLab/src/ParticleLab.Application/ParticleLab.Application.csproj",
+    "games/ParticleLab/configuration/README.md",
+    "games/ParticleLab/protocol/README.md"
+  ],
+  "readme": "games/ParticleLab/README.md",
+  "dependencies": [
+    "core",
+    "data",
+    "gameplay",
+    "godot"
+  ],
+  "verificationTools": [
+    "game-build",
+    "game-dev"
+  ]
+}

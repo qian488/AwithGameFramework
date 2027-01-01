@@ -541,42 +541,18 @@ namespace Test.Application.Tests
                 }
 
                 BBadsStageDefinition def = session.CurrentStage;
-                BBadsCombatStatsSnapshot stats = session.GetEffectiveCombatSnapshot();
-                BBadsUnitCombatModifiers mods = session.GetPlayerUnitCombatModifiers();
+                BBadsRealLaneSim.StageSimResult sim = BBadsRealLaneSim.SimulateStage(session, def, rng);
+                totalSimSeconds += sim.SimulatedSeconds;
 
-                // Deterministic combat power vs stage wave pressure model grounded in effective campaign stats.
-                double stageDuration = def.WaveCount * 16.0;
-                double playerPower =
-                    (stats.AttackPower * mods.AttackMultiplier * stats.ChargeRate * (1.0 + stats.ActiveSynergyCount * 0.14)) +
-                    (stats.Armor * 4.5) +
-                    (stats.BaseHullMax * 0.35);
-
-                double hazardPenalty = def.Hazard switch
+                if (sim.Victory)
                 {
-                    BBadsHazardKind.FrostMist => 1.06,
-                    BBadsHazardKind.IronFortification => 1.08,
-                    BBadsHazardKind.FrenzySwarm => 1.10,
-                    BBadsHazardKind.VenomSpore => 1.07,
-                    BBadsHazardKind.ThunderStorm => 0.96,
-                    _ => 1.0
-                };
-                double requiredPower = (52.0 + (def.EnemyWaveBudget * 0.85)) * hazardPenalty * (def.IsBossStage ? 1.10 : 1.0);
-                double variance = 0.92 + (rng.NextDouble() * 0.16);
-                double effectivePower = playerPower * variance;
-
-                session.Tick(stageDuration);
-                totalSimSeconds += stageDuration;
-
-                if (effectivePower >= requiredPower)
-                {
-                    float remainingHull = (float)Math.Clamp(0.45 + ((effectivePower - requiredPower) / Math.Max(1.0, requiredPower)) * 0.85, 0.25, 1.0);
-                    session.CompleteStageVictory(remainingHull);
+                    session.CompleteStageVictory(sim.RemainingHullFraction);
                     stagesCleared++;
                 }
                 else
                 {
                     session.CompleteStageDefeat();
-                    failureReason = $"Overwhelmed at stage {stage} ({effectivePower:F0} < {requiredPower:F0})";
+                    failureReason = $"Base fallen at stage {stage} (friendly={sim.FriendlySpawns}, enemy={sim.EnemySpawns}, shots={sim.ProjectilesLaunched})";
                     break;
                 }
             }

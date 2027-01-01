@@ -1,0 +1,34 @@
+{
+  "schemaVersion": 1,
+  "id": "game-trunkduel",
+  "purpose": "M001 TrunkDuel 2D Godot game, portable rules and local HTTP server.",
+  "sourcePaths": [
+    "games/TrunkDuel/src",
+    "games/TrunkDuel/tests",
+    "games/TrunkDuel/server",
+    "games/TrunkDuel/configuration",
+    "games/TrunkDuel/protocol",
+    "games/TrunkDuel/client/Godot"
+  ],
+  "entryPoints": [
+    "games/TrunkDuel/game.json",
+    "games/TrunkDuel/playtest.json",
+    "games/TrunkDuel/src/TrunkDuel.Application/TrunkDuel.Application.csproj",
+    "games/TrunkDuel/configuration/README.md",
+    "games/TrunkDuel/protocol/README.md",
+    "games/TrunkDuel/client/Godot/project.godot",
+    "games/TrunkDuel/client/Godot/Main.tscn"
+  ],
+  "readme": "games/TrunkDuel/README.md",
+  "dependencies": [
+    "core",
+    "data",
+    "gameplay",
+    "networking",
+    "godot"
+  ],
+  "verificationTools": [
+    "game-build",
+    "game-dev"
+  ]
+}
